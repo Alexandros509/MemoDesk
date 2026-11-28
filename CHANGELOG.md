@@ -6,6 +6,13 @@
 
 ## 2026-11-28
 
+### [v0.1.1 핫픽스] Android 네이티브 Google 로그인 `scopes` 오류 수정 · 모바일 동기화 모달 스크롤 개선
+- **원인 및 수정**:
+  - `@capgo/capacitor-social-login` Android `GoogleProvider`는 기본 스콥(`openid`, `email`, `profile`)을 자동 포함하며 `BridgeActivity`에서 명시적 `scopes` 배열 전달 시 `You CANNOT use scopes without modifying the main activity` 오류로 거부하는 동작을 확인 → `FirebaseAuthAdapter`의 `SocialLogin.login()` 호출에서 중복 `scopes` 옵션을 제거해 네이티브 Google 계정 선택 창이 즉시 열리도록 수정.
+  - Firebase Android SHA-1 미등록(`28444`) 시 원인과 해결 경로를 한국어로 명확히 안내하도록 오류 메시지 보강.
+  - 모바일 화면 및 소프트 키보드 표시 시 `SyncAccountModal`이 잘리지 않도록 `max-h-[90dvh]` 내부 스크롤 적용 및 Android 로그인 대기 문구 구분.
+  - 버전 범프: `v0.1.0` → `v0.1.1` (`android versionCode 2`).
+
 ### [라이선스 · 릴리스 · 인앱 자동 업데이트] PolyForm Noncommercial 1.0.0 · Tauri 자동 업데이터 · Android APK 인앱 업데이터
 - **설계 합의 (ADR)**:
   - **라이선스**: 출처 표시 의무 + 비상업 무료 사용·수정·재배포 허용 + 상업적 이용 금지를 모두 충족하는 소프트웨어 전용 표준 **PolyForm Noncommercial 1.0.0** 채택 (`LICENSE` + `THIRD_PARTY_NOTICES.md` + `README.md` 고지).

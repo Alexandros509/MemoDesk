@@ -103,10 +103,10 @@ export function SyncAccountModal() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="sync-modal-title"
-        className="w-full max-w-md overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg)] shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg)] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-3">
           <div className="flex items-center gap-2">
             <Icon name="cloud" size={16} />
             <h2 id="sync-modal-title" className="text-sm font-semibold">
@@ -118,7 +118,7 @@ export function SyncAccountModal() {
           </Button>
         </div>
 
-        <div className="space-y-4 p-4 text-xs">
+        <div className="space-y-4 overflow-y-auto p-4 text-xs">
           {/* Fluent 2 Presence Sync Status Summary */}
           <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] p-3">
             <div className="flex items-center justify-between gap-2">
@@ -238,7 +238,13 @@ export function SyncAccountModal() {
                   onClick={() => void signInWithGoogle()}
                 >
                   <Icon name="cloud" size={14} />
-                  <span>{authLoading ? '브라우저에서 Google 로그인 대기 중...' : 'Google 계정으로 로그인'}</span>
+                  <span>
+                    {authLoading
+                      ? isMobileNative
+                        ? 'Google 계정 선택 창 대기 중...'
+                        : '브라우저에서 Google 로그인 대기 중...'
+                      : 'Google 계정으로 로그인'}
+                  </span>
                 </Button>
 
                 <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]">

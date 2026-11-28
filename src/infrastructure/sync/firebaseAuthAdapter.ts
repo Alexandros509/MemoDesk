@@ -72,6 +72,14 @@ function formatAuthError(err: unknown): Error {
   if (code === 'auth/network-request-failed') {
     return new Error('네트워크 연결을 확인한 뒤 다시 로그인해 주세요.');
   }
+  if (
+    rawMessage.includes('28444') ||
+    rawMessage.toLowerCase().includes('developer console is not set up correctly')
+  ) {
+    return new Error(
+      'Firebase 콘솔에 Android 앱(com.memodesk.app)의 SHA-1 지문이 등록되지 않았거나 웹 클라이언트 ID가 일치하지 않습니다. 프로젝트 설정 → 내 앱 → Android 앱에서 SHA-1 디지털 지문 추가 후 다시 시도해 주세요.',
+    );
+  }
   return new Error(rawMessage || 'Google 로그인 중 오류가 발생했습니다.');
 }
 
@@ -147,10 +155,11 @@ export class FirebaseAuthAdapter implements AuthPort {
             skipAuthOnlyAuthorizationAfterSignIn: true,
           },
         });
+        // Do not pass `scopes` here: @capgo/capacitor-social-login already includes
+        // openid/email/profile by default and rejects any explicit `scopes` array on BridgeActivity.
         const response = await SocialLogin.login({
           provider: 'google',
           options: {
-            scopes: ['email', 'profile'],
             style: 'standard',
           },
         });
