@@ -247,4 +247,131 @@ describe('mergeInitialSnapshots', () => {
     expect(plan.conflicts[0]?.memoId).toBe('memo-shared');
     expect(plan.memosToPushRemotely.map((m) => m.id)).toContain('memo-local-extra');
   });
+
+  it('propagates remote hard-deletes locally instead of resurrecting deleted memos', () => {
+    const deletedRemotely = makeMemo({
+      id: asMemoId('memo-deleted-on-phone'),
+      revision: asRevision(4),
+    });
+    const stillAlive = makeMemo({
+      id: asMemoId('memo-alive'),
+      revision: asRevision(2),
+    });
+
+    const plan = mergeInitialSnapshots(
+      {
+        memos: [deletedRemotely, stillAlive],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+        pendingMemoIds: new Set(),
+        lastSyncedRevisions: {
+          'memo-deleted-on-phone': 4,
+          'memo-alive': 2,
+        },
+      },
+      {
+        memos: [stillAlive],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+      },
+    );
+
+    expect(plan.memosToDeleteLocally).toEqual([asMemoId('memo-deleted-on-phone')]);
+    expect(plan.memosToPushRemotely).toHaveLength(0);
+    expect(plan.conflicts).toHaveLength(0);
+  });
+
+  it('preserves offline local edits when another device concurrently hard-deleted the same memo', () => {
+    const editedOffline = makeMemo({
+      id: asMemoId('memo-race'),
+      contentMd: '오프라인에서 중요한 내용 추가',
+      revision: asRevision(5),
+    });
+
+    const plan = mergeInitialSnapshots(
+      {
+        memos: [editedOffline],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+        pendingMemoIds: new Set(['memo-race']),
+        lastSyncedRevisions: { 'memo-race': 4 },
+      },
+      {
+        memos: [],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+      },
+    );
+
+    expect(plan.memosToDeleteLocally).toHaveLength(0);
+    expect(plan.memosToPushRemotely.map((m) => m.id)).toEqual([asMemoId('memo-race')]);
+  });
+
+  it('does not raise false conflicts when only the remote device edited or trashed a synced memo', () => {
+    const localMemo = makeMemo({
+      id: asMemoId('memo-one-sided'),
+      status: 'active',
+      contentMd: '기존 내용',
+      revision: asRevision(2),
+      updatedByDevice: asDeviceId('pc-a'),
+    });
+    const remoteTrashed = makeMemo({
+      id: asMemoId('memo-one-sided'),
+      status: 'trashed',
+      deletedAt: 9000,
+      contentMd: '기존 내용',
+      revision: asRevision(3),
+      updatedByDevice: asDeviceId('android-phone'),
+      updatedAt: 9000,
+    });
+
+    const plan = mergeInitialSnapshots(
+      {
+        memos: [localMemo],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+        pendingMemoIds: new Set(),
+        lastSyncedRevisions: { 'memo-one-sided': 2 },
+      },
+      {
+        memos: [remoteTrashed],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+      },
+    );
+
+    expect(plan.conflicts).toHaveLength(0);
+    expect(plan.memosToApplyLocally).toHaveLength(1);
+    expect(plan.memosToApplyLocally[0]?.status).toBe('trashed');
+  });
+
+  it('skips re-applying a remote memo when a local hard-delete is pending in outbox', () => {
+    const remoteStillThere = makeMemo({ id: asMemoId('memo-just-deleted') });
+
+    const plan = mergeInitialSnapshots(
+      {
+        memos: [],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+        pendingMemoIds: new Set(),
+        pendingDeleteMemoIds: new Set(['memo-just-deleted']),
+        lastSyncedRevisions: {},
+      },
+      {
+        memos: [remoteStillThere],
+        workspaces: [makeWorkspace()],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+      },
+    );
+
+    expect(plan.memosToApplyLocally).toHaveLength(0);
+  });
 });

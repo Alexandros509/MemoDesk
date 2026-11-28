@@ -6,6 +6,7 @@ import {
   filterAndSortMemos,
   isPristineEmptyMemo,
   isStrictlyEmptyMemo,
+  isTrashBlankMemo,
   restoreMemoEntity,
   trashMemoEntity,
   updateMemoEntity,
@@ -17,8 +18,8 @@ describe('memoLifecycle domain service', () => {
   const ws = asWorkspaceId('ws-work');
 
   it('strips markdown syntax cleanly for search plainText', () => {
-    const md = '### 회의록\n- [x] **핵심** 기능 `SPEC` 확인\n- [링크](https://example.com)';
-    expect(extractPlainText(md)).toBe('회의록\n핵심 기능 SPEC 확인\n링크');
+    const md = '### 회의록\n> 인용 문장\n---\n- [x] **핵심** ~~삭제됨~~ 기능 `SPEC` 확인\n- [링크](https://example.com)';
+    expect(extractPlainText(md)).toBe('회의록\n인용 문장\n핵심 삭제됨 기능 SPEC 확인\n링크');
   });
 
   it('transitions active -> archived -> trashed -> restored while preserving color and incrementing revision', () => {
@@ -105,5 +106,15 @@ describe('memoLifecycle domain service', () => {
     expect(clearedBack.hasEverHadContent).toBe(true);
     expect(isStrictlyEmptyMemo(clearedBack)).toBe(true);
     expect(isPristineEmptyMemo(clearedBack)).toBe(false);
+
+    // Inside Trash, cleared blank memos and empty checked checkboxes are eligible for 1-click blank cleanup
+    const trashedBlank = trashMemoEntity(clearedBack, device, 350);
+    expect(isTrashBlankMemo(trashedBlank)).toBe(true);
+    const trashedCheckedBlank = trashMemoEntity(checkedBox, device, 360);
+    expect(isTrashBlankMemo(trashedCheckedBlank)).toBe(true);
+    const trashedWithText = trashMemoEntity(written, device, 370);
+    expect(isTrashBlankMemo(trashedWithText)).toBe(false);
+    // Active memos are never matched by isTrashBlankMemo
+    expect(isTrashBlankMemo(pristine)).toBe(false);
   });
 });

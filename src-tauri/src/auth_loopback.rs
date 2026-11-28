@@ -214,7 +214,15 @@ fn send_response(stream: &mut TcpStream, status_line: &str, content_type: &str, 
     let _ = stream.flush();
 }
 
-fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
+struct ParsedHttpRequest {
+    method: String,
+    path: String,
+    query: String,
+    host: Option<String>,
+    body: Vec<u8>,
+}
+
+fn read_http_request(stream: &mut TcpStream) -> Option<ParsedHttpRequest> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
@@ -243,13 +251,20 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
     let mut parts = request_line.split_whitespace();
     let method = parts.next()?.to_string();
     let raw_path = parts.next()?.to_string();
-    let path = raw_path.split('?').next().unwrap_or("/").to_string();
+    let (path_part, query_part) = raw_path
+        .split_once('?')
+        .map(|(p, q)| (p.to_string(), q.to_string()))
+        .unwrap_or_else(|| (raw_path.clone(), String::new()));
 
     let mut content_length: usize = 0;
+    let mut host: Option<String> = None;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
+            let key = k.trim();
+            if key.eq_ignore_ascii_case("content-length") {
                 content_length = v.trim().parse::<usize>().unwrap_or(0);
+            } else if key.eq_ignore_ascii_case("host") {
+                host = Some(v.trim().to_ascii_lowercase());
             }
         }
     }
@@ -265,28 +280,61 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
     }
     body.truncate(target_len);
 
-    Some((method, path, body))
+    Some(ParsedHttpRequest {
+        method,
+        path: path_part,
+        query: query_part,
+        host,
+        body,
+    })
+}
+
+fn is_allowed_loopback_host(host: Option<&str>, port: u16) -> bool {
+    let Some(h) = host else {
+        return false;
+    };
+    h == format!("localhost:{port}")
+        || h == format!("127.0.0.1:{port}")
+        || h == format!("[::1]:{port}")
+}
+
+fn has_valid_state_query(query: &str, expected_state: &str) -> bool {
+    query.split('&').any(|pair| {
+        pair.split_once('=')
+            .map(|(k, v)| k == "state" && v == expected_state)
+            .unwrap_or(false)
+    })
 }
 
 fn handle_client(
     mut stream: TcpStream,
     html_body: &str,
     expected_state: &str,
+    port: u16,
 ) -> Option<Result<LoopbackAuthResult, String>> {
-    let (method, path, body) = read_http_request(&mut stream)?;
+    let req = read_http_request(&mut stream)?;
 
-    if method == "GET" && (path == "/" || path == "/auth") {
+    if !is_allowed_loopback_host(req.host.as_deref(), port) {
+        send_response(&mut stream, "403 Forbidden", "text/plain; charset=utf-8", "Forbidden Host");
+        return None;
+    }
+
+    if req.method == "GET" && (req.path == "/" || req.path == "/auth") {
+        if !has_valid_state_query(&req.query, expected_state) {
+            send_response(&mut stream, "403 Forbidden", "text/plain; charset=utf-8", "Invalid state");
+            return None;
+        }
         send_response(&mut stream, "200 OK", "text/html; charset=utf-8", html_body);
         return None;
     }
 
-    if method == "OPTIONS" && path == "/callback" {
+    if req.method == "OPTIONS" && req.path == "/callback" {
         send_response(&mut stream, "204 No Content", "text/plain; charset=utf-8", "");
         return None;
     }
 
-    if method == "POST" && path == "/callback" {
-        match serde_json::from_slice::<CallbackPayload>(&body) {
+    if req.method == "POST" && req.path == "/callback" {
+        match serde_json::from_slice::<CallbackPayload>(&req.body) {
             Ok(payload) => {
                 if payload.state != expected_state {
                     send_response(
@@ -332,6 +380,7 @@ fn spawn_listener_worker(
     listener: TcpListener,
     html_body: Arc<String>,
     expected_state: Arc<String>,
+    port: u16,
     done: Arc<AtomicBool>,
     tx: mpsc::Sender<Result<LoopbackAuthResult, String>>,
     deadline: Instant,
@@ -341,7 +390,7 @@ fn spawn_listener_worker(
         while !done.load(Ordering::Relaxed) && Instant::now() < deadline {
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(outcome) = handle_client(stream, &html_body, &expected_state) {
+                    if let Some(outcome) = handle_client(stream, &html_body, &expected_state, port) {
                         done.store(true, Ordering::Relaxed);
                         let _ = tx.send(outcome);
                         return;
@@ -387,6 +436,7 @@ pub async fn start_firebase_loopback_auth(
         listener_v4,
         Arc::clone(&html_arc),
         Arc::clone(&state_arc),
+        port,
         Arc::clone(&done),
         tx.clone(),
         deadline,
@@ -396,6 +446,7 @@ pub async fn start_firebase_loopback_auth(
             v6,
             Arc::clone(&html_arc),
             Arc::clone(&state_arc),
+            port,
             Arc::clone(&done),
             tx,
             deadline,

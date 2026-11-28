@@ -1,18 +1,29 @@
 import { useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import type { SplitDirection, SplitNode } from '@/domain/models/types';
-import { countLeaves } from '@/domain/services/splitTree';
+import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
 import { asMemoId, type LeafId, type SplitId } from '@/domain/value-objects/ids';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
 import { Icon } from '../icons/UntitledIcons';
 import { Button } from '../ui/primitives';
 import { MemoTileCard } from './MemoTileCard';
 
-function EmptySlot({ leafId, canCollapse }: { leafId: LeafId; canCollapse: boolean }) {
+function EmptySlot({
+  leafId,
+  canCollapse,
+  collapsibleEmptyCount,
+}: {
+  leafId: LeafId;
+  canCollapse: boolean;
+  collapsibleEmptyCount: number;
+}) {
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const closeMemoFromBoard = useMemoDeskStore((s) => s.closeMemoFromBoard);
+  const pruneEmptySlotsInActiveWorkspace = useMemoDeskStore(
+    (s) => s.pruneEmptySlotsInActiveWorkspace,
+  );
   const [dragOver, setDragOver] = useState(false);
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -64,6 +75,15 @@ function EmptySlot({ leafId, canCollapse }: { leafId: LeafId; canCollapse: boole
             <Icon name="close" size={13} /> 이 칸 없애기
           </Button>
         )}
+        {collapsibleEmptyCount >= 2 && (
+          <Button
+            variant="ghost"
+            data-testid={`empty-slot-prune-all-${leafId}`}
+            onClick={() => void pruneEmptySlotsInActiveWorkspace()}
+          >
+            <Icon name="minimize" size={13} /> 빈 칸 {collapsibleEmptyCount}개 모두 정리
+          </Button>
+        )}
       </div>
       <div className="text-center text-[11px] opacity-75">또는 보관함에서 메모를 끌어놓으세요</div>
     </div>
@@ -77,9 +97,18 @@ interface SplitBranchProps {
   a: SplitNode;
   b: SplitNode;
   canCollapse: boolean;
+  collapsibleEmptyCount: number;
 }
 
-function SplitBranch({ splitId, dir, ratio, a, b, canCollapse }: SplitBranchProps) {
+function SplitBranch({
+  splitId,
+  dir,
+  ratio,
+  a,
+  b,
+  canCollapse,
+  collapsibleEmptyCount,
+}: SplitBranchProps) {
   const resizeSplit = useMemoDeskStore((s) => s.resizeSplit);
   const commitLayout = useMemoDeskStore((s) => s.commitActiveWorkspaceLayout);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -126,7 +155,11 @@ function SplitBranch({ splitId, dir, ratio, a, b, canCollapse }: SplitBranchProp
         className="flex min-h-0 min-w-0 overflow-hidden"
         style={{ flex: `0 0 calc(${pctA} - (var(--md-gap) / 2))` }}
       >
-        <SplitTreeNode node={a} canCollapse={canCollapse} />
+        <SplitTreeNode
+          node={a}
+          canCollapse={canCollapse}
+          collapsibleEmptyCount={collapsibleEmptyCount}
+        />
       </div>
 
       <div
@@ -142,19 +175,37 @@ function SplitBranch({ splitId, dir, ratio, a, b, canCollapse }: SplitBranchProp
         className="flex min-h-0 min-w-0 overflow-hidden"
         style={{ flex: `1 1 calc(${pctB} - (var(--md-gap) / 2))` }}
       >
-        <SplitTreeNode node={b} canCollapse={canCollapse} />
+        <SplitTreeNode
+          node={b}
+          canCollapse={canCollapse}
+          collapsibleEmptyCount={collapsibleEmptyCount}
+        />
       </div>
     </div>
   );
 }
 
-function SplitTreeNode({ node, canCollapse }: { node: SplitNode; canCollapse: boolean }) {
+function SplitTreeNode({
+  node,
+  canCollapse,
+  collapsibleEmptyCount,
+}: {
+  node: SplitNode;
+  canCollapse: boolean;
+  collapsibleEmptyCount: number;
+}) {
   const memos = useMemoDeskStore((s) => s.memos);
 
   if (node.type === 'leaf') {
     const memo = node.memoId ? memos[node.memoId] : undefined;
     if (!memo || memo.status !== 'active') {
-      return <EmptySlot leafId={node.id} canCollapse={canCollapse} />;
+      return (
+        <EmptySlot
+          leafId={node.id}
+          canCollapse={canCollapse}
+          collapsibleEmptyCount={collapsibleEmptyCount}
+        />
+      );
     }
     return <MemoTileCard leafId={node.id} memo={memo} />;
   }
@@ -167,6 +218,7 @@ function SplitTreeNode({ node, canCollapse }: { node: SplitNode; canCollapse: bo
       a={node.a}
       b={node.b}
       canCollapse={canCollapse}
+      collapsibleEmptyCount={collapsibleEmptyCount}
     />
   );
 }
@@ -179,14 +231,22 @@ export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
   const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
 
   const focusedMemo = focusedMemoId ? memos[focusedMemoId] : undefined;
-  const canCollapse = countLeaves(layout) > 1;
+  const totalLeaves = countLeaves(layout);
+  const canCollapse = totalLeaves > 1;
+  const emptyLeaves = countEmptyLeaves(layout, (id) => memos[id]?.status === 'active');
+  const collapsibleEmptyCount =
+    emptyLeaves === totalLeaves ? Math.max(0, totalLeaves - 1) : emptyLeaves;
 
   return (
     <main
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
       style={{ padding: 'var(--md-gap)' }}
     >
-      <SplitTreeNode node={layout} canCollapse={canCollapse} />
+      <SplitTreeNode
+        node={layout}
+        canCollapse={canCollapse}
+        collapsibleEmptyCount={collapsibleEmptyCount}
+      />
 
       {focusedMemo && (
         <div

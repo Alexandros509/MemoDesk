@@ -48,7 +48,6 @@ import {
   updateCanvasItemGeometry,
 } from '@/domain/services/canvasLayout';
 import {
-  detectMemoConflict,
   resolveConflict,
   type ConflictResolutionChoice,
 } from '@/domain/services/conflictDetector';
@@ -56,6 +55,7 @@ import {
   archiveMemoEntity,
   createNewMemo,
   isPristineEmptyMemo,
+  isTrashBlankMemo,
   restoreMemoEntity,
   trashMemoEntity,
   unarchiveMemoEntity,
@@ -69,9 +69,12 @@ import {
   clearMemoFromTree,
   closeLeaf,
   collectLeafMemoIds,
+  countEmptyLeaves,
+  countLeaves,
   extractSkeleton,
   findLeafById,
   hydrateSkeletonWithMemos,
+  pruneEmptyLeaves,
   splitLeafWithMemo,
   swapLeafMemos,
   updateSplitRatio,
@@ -177,6 +180,7 @@ export interface MemoDeskState {
   conflictQueue: ConflictRecord[];
   activeConflict: ConflictRecord | null;
   pendingPermanentDeleteId: MemoId | null;
+  pendingBulkDelete: { mode: 'selected' | 'all'; memoIds: MemoId[] } | null;
   toast: ToastNotice | null;
   lastTrashUndo: TrashUndoSnapshot | null;
 
@@ -192,6 +196,7 @@ export interface MemoDeskState {
   setCommandOpen: (open: boolean) => void;
   setSyncModalOpen: (open: boolean) => void;
   setPendingPermanentDeleteId: (memoId: MemoId | null) => void;
+  setPendingBulkDelete: (target: { mode: 'selected' | 'all'; memoIds: MemoId[] } | null) => void;
   clearToast: () => void;
 
   // Cloud Auth & Config
@@ -221,6 +226,10 @@ export interface MemoDeskState {
   undoLastTrash: () => Promise<void>;
   restoreMemo: (memoId: MemoId) => Promise<void>;
   permanentDeleteMemo: (memoId: MemoId) => Promise<void>;
+  purgeEmptyTrashedMemos: () => Promise<number>;
+  bulkRestoreMemos: (memoIds: MemoId[]) => Promise<void>;
+  bulkPermanentDeleteMemos: (memoIds: MemoId[]) => Promise<void>;
+  emptyAllTrash: () => Promise<void>;
 
   // Split tree & freeform variable-size canvas layouts
   setWorkspaceViewMode: (mode: BoardViewMode, boardWidth?: number) => Promise<void>;
@@ -230,6 +239,7 @@ export interface MemoDeskState {
   fitCanvasMemoHeight: (memoId: MemoId) => Promise<void>;
   autoArrangeCanvas: (boardWidth: number, fitContentHeight?: boolean) => Promise<void>;
   splitPane: (leafId: LeafId, dir: SplitDirection) => Promise<MemoId | null>;
+  pruneEmptySlotsInActiveWorkspace: () => Promise<void>;
   resizeSplit: (splitId: SplitId, ratio: number) => void;
   commitActiveWorkspaceLayout: () => Promise<void>;
   swapLeaves: (leafA: LeafId, leafB: LeafId) => Promise<void>;
@@ -249,8 +259,6 @@ export interface MemoDeskState {
   checkForAppUpdate: (silent?: boolean) => Promise<void>;
   installAvailableUpdate: () => Promise<void>;
   triggerSync: (opts?: { pullRemote?: boolean; showFeedback?: boolean }) => Promise<void>;
-  cycleSyncStatusPreview: () => void;
-  simulateConflictPreview: () => void;
   resolveActiveConflict: (choice: ConflictResolutionChoice) => Promise<void>;
   dismissConflict: () => void;
   exportBackupJson: () => Promise<string>;
@@ -269,6 +277,13 @@ let portSubscriptions: Array<() => void> = [];
 let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncIntervalTimer: ReturnType<typeof setInterval> | null = null;
 let toastSeq = 0;
+let lastTypedAt = 0;
+
+function isCheckboxToggleOnly(prevMd: string, nextMd: string): boolean {
+  if (prevMd === nextMd) return false;
+  const normalizeChecks = (s: string) => s.replace(/^(\s*[-*+]\s+\[)[ xX](\])/gm, '$1 $2');
+  return normalizeChecks(prevMd) === normalizeChecks(nextMd);
+}
 
 const SYNC_POLICY_STORAGE_KEY = 'memodesk_sync_policy_v1';
 const MOBILE_PREFS_STORAGE_KEY = 'memodesk_mobile_prefs_v1';
@@ -394,6 +409,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     syncIntervalTimer = setInterval(() => {
       const st = get();
       if (!st.authUser || !portsRef) return;
+      // Yield periodic upload briefly while the user is actively typing
+      if (Date.now() - lastTypedAt < 3000) return;
       if (st.pendingSyncCount > 0 || !st.syncPolicy.realtimePull) {
         void st.triggerSync({ pullRemote: !st.syncPolicy.realtimePull });
       }
@@ -452,9 +469,18 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         if (event.op === 'delete') {
           const nextMemos = { ...s.memos };
           delete nextMemos[event.memoId];
+          const nextBulk = s.pendingBulkDelete
+            ? {
+                ...s.pendingBulkDelete,
+                memoIds: s.pendingBulkDelete.memoIds.filter((id) => id !== event.memoId),
+              }
+            : null;
           return {
             memos: nextMemos,
             focusedMemoId: s.focusedMemoId === event.memoId ? null : s.focusedMemoId,
+            pendingPermanentDeleteId:
+              s.pendingPermanentDeleteId === event.memoId ? null : s.pendingPermanentDeleteId,
+            pendingBulkDelete: nextBulk && nextBulk.memoIds.length > 0 ? nextBulk : null,
           };
         }
         return {
@@ -555,6 +581,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     conflictQueue: [],
     activeConflict: null,
     pendingPermanentDeleteId: null,
+    pendingBulkDelete: null,
     toast: null,
     lastTrashUndo: null,
 
@@ -669,6 +696,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
             set({ commandOpen: false });
             return true;
           }
+          if (st.pendingBulkDelete) {
+            set({ pendingBulkDelete: null });
+            return true;
+          }
           if (st.pendingPermanentDeleteId) {
             set({ pendingPermanentDeleteId: null });
             return true;
@@ -746,6 +777,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     setCommandOpen: (open) => set({ commandOpen: open }),
     setSyncModalOpen: (open) => set({ syncModalOpen: open, authError: open ? get().authError : null }),
     setPendingPermanentDeleteId: (memoId) => set({ pendingPermanentDeleteId: memoId }),
+    setPendingBulkDelete: (target) => set({ pendingBulkDelete: target }),
     clearToast: () => set({ toast: null }),
 
     saveFirebaseConfig: async (rawInput, googleWebClientId) => {
@@ -933,7 +965,18 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }));
       await ports.memoRepo.upsert(updated);
       await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
-      scheduleAutoSync('typing');
+      const isDiscreteAction =
+        patch.color !== undefined ||
+        patch.tags !== undefined ||
+        (patch.title === undefined &&
+          patch.contentMd !== undefined &&
+          isCheckboxToggleOnly(existing.contentMd, patch.contentMd));
+      if (isDiscreteAction) {
+        scheduleAutoSync('action');
+      } else {
+        lastTypedAt = Date.now();
+        scheduleAutoSync('typing');
+      }
     },
 
     closeMemoFromBoard: async (leafId, collapseSlot = true) => {
@@ -1384,6 +1427,130 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       showToast('메모를 영구 삭제했습니다.');
     },
 
+    purgeEmptyTrashedMemos: async () => {
+      const blankIds = Object.values(get().memos)
+        .filter((m) => isTrashBlankMemo(m))
+        .map((m) => m.id);
+      if (blankIds.length === 0) {
+        showToast('휴지통에 정리할 빈 메모가 없습니다.');
+        return 0;
+      }
+      await get().bulkPermanentDeleteMemos(blankIds);
+      showToast(`휴지통의 빈 메모 ${blankIds.length}개를 비웠습니다.`);
+      return blankIds.length;
+    },
+
+    bulkRestoreMemos: async (memoIds) => {
+      const ports = requirePorts();
+      const { memos, workspaces, activeWorkspaceId, settings, deviceId } = get();
+      const targets = memoIds
+        .map((id) => memos[id])
+        .filter((m): m is Memo => Boolean(m && m.status === 'trashed'));
+      if (targets.length === 0) return;
+
+      const now = Date.now();
+      const nextMemos: Record<string, Memo> = { ...memos };
+      const restoredList: Memo[] = [];
+      let nextWorkspaces = [...workspaces];
+      const changedWsIds = new Set<WorkspaceId>();
+
+      for (const existing of targets) {
+        const restored = restoreMemoEntity(existing, deviceId, now);
+        nextMemos[restored.id] = restored;
+        restoredList.push(restored);
+
+        const targetWs =
+          nextWorkspaces.find((w) => w.id === restored.originWorkspaceId) ??
+          nextWorkspaces.find((w) => w.id === activeWorkspaceId) ??
+          nextWorkspaces[0];
+        if (targetWs) {
+          const nextCanvas =
+            targetWs.viewMode === 'canvas' || (targetWs.canvasItems && targetWs.canvasItems.length > 0)
+              ? ensureCanvasItemsForMemos(
+                  targetWs.canvasItems,
+                  [...getOpenMemoIdsForWorkspace(targetWs), restored.id],
+                  nextMemos,
+                  typeof window !== 'undefined' ? window.innerWidth - 40 : 1200,
+                  settings.tileGap + 4,
+                )
+              : targetWs.canvasItems;
+          const updatedWs: Workspace = {
+            ...targetWs,
+            layout: appendMemoToTree(targetWs.layout, restored.id),
+            canvasItems: nextCanvas,
+            updatedAt: now,
+          };
+          nextWorkspaces = nextWorkspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w));
+          changedWsIds.add(updatedWs.id);
+        }
+      }
+
+      set({
+        memos: nextMemos,
+        workspaces: nextWorkspaces,
+        syncStatus: 'local',
+      });
+
+      await Promise.all([
+        ...restoredList.map((m) => ports.memoRepo.upsert(m)),
+        ports.workspaceRepo.bulkReplace(nextWorkspaces),
+        ...restoredList.map((m) =>
+          ports.outbox.enqueue({ entityType: 'memo', entityId: m.id, op: 'upsert' }),
+        ),
+        ...Array.from(changedWsIds).map((wsId) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: wsId, op: 'upsert' }),
+        ),
+      ]);
+      scheduleAutoSync(300);
+      showToast(`선택한 메모 ${restoredList.length}개를 복원했습니다.`);
+    },
+
+    bulkPermanentDeleteMemos: async (memoIds) => {
+      const ports = requirePorts();
+      const currentMemos = get().memos;
+      const targets = memoIds.filter((id) => currentMemos[id]?.status === 'trashed');
+      if (targets.length === 0) {
+        set({ pendingBulkDelete: null });
+        return;
+      }
+
+      const nextMemos = { ...currentMemos };
+      for (const id of targets) {
+        delete nextMemos[id];
+      }
+
+      set((s) => ({
+        memos: nextMemos,
+        pendingBulkDelete: null,
+        pendingPermanentDeleteId:
+          s.pendingPermanentDeleteId && targets.includes(s.pendingPermanentDeleteId)
+            ? null
+            : s.pendingPermanentDeleteId,
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ...targets.map((id) => ports.memoRepo.hardDelete(id)),
+        ...targets.map((id) =>
+          ports.outbox.enqueue({ entityType: 'memo', entityId: id, op: 'delete' }),
+        ),
+      ]);
+      scheduleAutoSync(250);
+      showToast(`메모 ${targets.length}개를 영구 삭제했습니다.`);
+    },
+
+    emptyAllTrash: async () => {
+      const trashedIds = Object.values(get().memos)
+        .filter((m) => m.status === 'trashed')
+        .map((m) => m.id);
+      if (trashedIds.length === 0) {
+        set({ pendingBulkDelete: null });
+        return;
+      }
+      await get().bulkPermanentDeleteMemos(trashedIds);
+      showToast(`휴지통을 모두 비웠습니다 (${trashedIds.length}개 영구 삭제).`);
+    },
+
     setWorkspaceViewMode: async (mode, boardWidth) => {
       const ports = requirePorts();
       const { activeWorkspaceId, workspaces, memos, settings } = get();
@@ -1546,6 +1713,36 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       ]);
       scheduleAutoSync(300);
       return memo.id;
+    },
+
+    pruneEmptySlotsInActiveWorkspace: async () => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, memos } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const isActiveMemo = (id: MemoId) => memos[id]?.status === 'active';
+      const totalLeaves = countLeaves(activeWs.layout);
+      const emptyCount = countEmptyLeaves(activeWs.layout, isActiveMemo);
+      const collapsibleCount = emptyCount === totalLeaves ? Math.max(0, totalLeaves - 1) : emptyCount;
+
+      if (collapsibleCount <= 0) {
+        showToast('정리할 빈 메모 칸이 없습니다.');
+        return;
+      }
+
+      const nextLayout = pruneEmptyLeaves(activeWs.layout, isActiveMemo);
+      const updatedWs: Workspace = { ...activeWs, layout: nextLayout, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await Promise.all([
+        ports.workspaceRepo.upsert(updatedWs),
+        ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' }),
+      ]);
+      scheduleAutoSync(300);
+      showToast(`비어 있는 메모 칸 ${collapsibleCount}개를 정리했습니다.`);
     },
 
     resizeSplit: (splitId, ratio) => {
@@ -1801,36 +1998,6 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }
     },
 
-    cycleSyncStatusPreview: () => {
-      const order: SyncStatus[] = ['synced', 'syncing', 'local', 'retry'];
-      const idx = order.indexOf(get().syncStatus);
-      const next = order[(idx + 1) % order.length] ?? 'local';
-      set({ syncStatus: next });
-      const labels: Record<SyncStatus, string> = {
-        local: '기기에 저장됨 (오프라인 로컬 영속)',
-        syncing: '동기화 중...',
-        synced: '동기화 완료',
-        retry: '재시도 필요 (네트워크 확인)',
-      };
-      showToast(`동기화 상태: ${labels[next]}`);
-    },
-
-    simulateConflictPreview: () => {
-      const activeMemos = Object.values(get().memos).filter((m) => m.status === 'active');
-      const base = activeMemos[0];
-      if (!base) return;
-      const remoteMemo: Memo = {
-        ...base,
-        contentMd: `${base.contentMd}\n- [ ] Android 휴대폰에서 오프라인 추가된 항목`,
-        updatedAt: Date.now() - 120_000,
-        updatedByDevice: asDeviceId('android-phone'),
-      };
-      const conflict = detectMemoConflict(base, remoteMemo, true);
-      if (conflict) {
-        enqueueConflict(conflict);
-      }
-    },
-
     resolveActiveConflict: async (choice) => {
       const ports = requirePorts();
       const conflict = get().activeConflict;
@@ -1841,11 +2008,22 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
       await ports.sync.acknowledgeRemoteRevision(conflict.memoId, conflict.remoteMemo.revision);
       await ports.memoRepo.upsert(result.primaryMemo);
-      await ports.outbox.enqueue({
-        entityType: 'memo',
-        entityId: result.primaryMemo.id,
-        op: 'upsert',
-      });
+
+      if (result.needsCloudPush) {
+        await ports.outbox.enqueue({
+          entityType: 'memo',
+          entityId: result.primaryMemo.id,
+          op: 'upsert',
+        });
+      } else {
+        // Adopted remote version as-is: drop stale local pending ops so we don't bounce back to cloud
+        const pending = await ports.outbox.listPending();
+        for (const op of pending) {
+          if (op.entityType === 'memo' && op.entityId === conflict.memoId) {
+            await ports.outbox.remove(op.id);
+          }
+        }
+      }
 
       if (result.duplicateCopy) {
         nextMemos[result.duplicateCopy.id] = result.duplicateCopy;
@@ -1863,16 +2041,20 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           memos: nextMemos,
           conflictQueue: remaining,
           activeConflict: remaining[0] ?? null,
-          syncStatus: 'local',
+          syncStatus: result.needsCloudPush ? 'local' : s.syncStatus,
         };
       });
 
-      scheduleAutoSync(150);
+      refreshPendingSyncCount();
+      if (result.needsCloudPush && get().authUser) {
+        // Always propagate an explicit user conflict decision to cloud immediately (even in manual mode)
+        void get().triggerSync({ pullRemote: false });
+      }
       showToast(
         choice === 'both'
           ? '양쪽 버전을 모두 보존했습니다 (충돌 사본 생성).'
           : choice === 'local'
-            ? '현재 기기 버전을 유지했습니다.'
+            ? '현재 기기 버전을 유지하고 클라우드에 반영합니다.'
             : '원격 기기 버전을 적용했습니다.',
       );
     },

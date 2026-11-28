@@ -10,8 +10,11 @@ import {
 export function extractPlainText(contentMd: string): string {
   return contentMd
     .replace(/^#{1,6}\s+/gm, '')
-    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
+    .replace(/^>\s?/gm, '')
+    .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+    .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/~~(.*?)~~/g, '$1')
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/\*(.*?)\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
@@ -166,6 +169,25 @@ export function isStrictlyEmptyMemo(memo: Memo): boolean {
     memo.tags.length === 0 &&
     isEmptyOrBlankChecklistMd(memo.contentMd)
   );
+}
+
+/**
+ * Identifies blank memos and empty checklists inside Trash (regardless of past edit history,
+ * and including empty checked checkboxes `- [x]` with zero text) for 1-click Trash cleanup.
+ */
+export function isTrashBlankMemo(memo: Memo): boolean {
+  if (memo.status !== 'trashed') return false;
+  if (memo.title.trim().length > 0) return false;
+  if (memo.plainText.trim().length > 0) return false;
+  if (memo.tags.length > 0) return false;
+  const trimmed = memo.contentMd.trim();
+  if (trimmed.length === 0) return true;
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return true;
+  return lines.every((line) => /^[-*+]\s+\[[ xX]\]$/.test(line));
 }
 
 /**

@@ -6,6 +6,7 @@ import type {
   SavedLayoutPreset,
   Workspace,
 } from '../models/types';
+import type { LayoutPresetId, MemoId, WorkspaceId } from '../value-objects/ids';
 import { detectMemoConflict } from './conflictDetector';
 
 const REQUIRED_FIREBASE_KEYS: Array<keyof FirebaseConfigInput> = [
@@ -176,7 +177,14 @@ export interface LocalSyncSnapshot {
   presets: SavedLayoutPreset[];
   settings: AppearanceSettings;
   pendingMemoIds: Set<string>;
+  pendingDeleteMemoIds?: Set<string>;
+  pendingWorkspaceIds?: Set<string>;
+  pendingDeleteWorkspaceIds?: Set<string>;
+  pendingPresetIds?: Set<string>;
+  pendingDeletePresetIds?: Set<string>;
   lastSyncedRevisions: Record<string, number>;
+  knownSyncedWorkspaceIds?: Set<string>;
+  knownSyncedPresetIds?: Set<string>;
 }
 
 export interface RemoteSyncSnapshot {
@@ -190,17 +198,23 @@ export interface InitialMergePlan {
   replaceLocalWithRemoteSeed: boolean;
   memosToApplyLocally: Memo[];
   memosToPushRemotely: Memo[];
+  memosToDeleteLocally: MemoId[];
   workspacesToApplyLocally: Workspace[];
   workspacesToPushRemotely: Workspace[];
+  workspacesToDeleteLocally: WorkspaceId[];
   presetsToApplyLocally: SavedLayoutPreset[];
   presetsToPushRemotely: SavedLayoutPreset[];
+  presetsToDeleteLocally: LayoutPresetId[];
   settingsToApplyLocally: AppearanceSettings | null;
   pushLocalSettings: boolean;
   conflicts: ConflictRecord[];
 }
 
 /**
- * Pure first-sign-in merge plan between local Dexie data and cloud Firestore data.
+ * Pure snapshot reconciliation between local Dexie data and cloud Firestore data.
+ * Propagates remote hard-deletes cleanly without resurrecting deleted memos,
+ * protects offline edits against concurrent remote deletion, and avoids false conflicts
+ * when only one device modified or deleted a memo.
  */
 export function mergeInitialSnapshots(
   local: LocalSyncSnapshot,
@@ -216,107 +230,164 @@ export function mergeInitialSnapshots(
       replaceLocalWithRemoteSeed: false,
       memosToApplyLocally: [],
       memosToPushRemotely: local.memos,
+      memosToDeleteLocally: [],
       workspacesToApplyLocally: [],
       workspacesToPushRemotely: local.workspaces,
+      workspacesToDeleteLocally: [],
       presetsToApplyLocally: [],
       presetsToPushRemotely: local.presets,
+      presetsToDeleteLocally: [],
       settingsToApplyLocally: null,
       pushLocalSettings: true,
       conflicts: [],
     };
   }
 
-  // Case 2: Second computer/phone with untouched default seed data -> cleanly adopt cloud
-  if (isUntouchedSeedWorkspace(local.memos, local.workspaces)) {
+  // Case 2: Second computer/phone with untouched default seed data (and zero sync/pending history) -> cleanly adopt cloud
+  const hasAnySyncOrPendingHistory =
+    local.pendingMemoIds.size > 0 ||
+    (local.pendingDeleteMemoIds?.size ?? 0) > 0 ||
+    (local.pendingWorkspaceIds?.size ?? 0) > 0 ||
+    (local.pendingDeleteWorkspaceIds?.size ?? 0) > 0 ||
+    Object.keys(local.lastSyncedRevisions).length > 0 ||
+    (local.knownSyncedWorkspaceIds?.size ?? 0) > 0;
+  if (!hasAnySyncOrPendingHistory && isUntouchedSeedWorkspace(local.memos, local.workspaces)) {
     return {
       replaceLocalWithRemoteSeed: true,
       memosToApplyLocally: remote.memos,
       memosToPushRemotely: [],
+      memosToDeleteLocally: [],
       workspacesToApplyLocally: [...remote.workspaces].sort(
         (a, b) => (a.order ?? 0) - (b.order ?? 0),
       ),
       workspacesToPushRemotely: [],
+      workspacesToDeleteLocally: [],
       presetsToApplyLocally: remote.presets,
       presetsToPushRemotely: [],
+      presetsToDeleteLocally: [],
       settingsToApplyLocally: remote.settings,
       pushLocalSettings: remote.settings === null,
       conflicts: [],
     };
   }
 
-  // Case 3: Both local and remote contain real user data -> non-destructive ID merge
+  // Case 3: Both local and remote contain real user data -> deterministic sync reconciliation
   const localMemoMap = new Map(local.memos.map((m) => [m.id, m]));
   const remoteMemoMap = new Map(remote.memos.map((m) => [m.id, m]));
+  const pendingDeleteMemoIds = local.pendingDeleteMemoIds ?? new Set<string>();
+  const pendingWsIds = local.pendingWorkspaceIds ?? new Set<string>();
+  const pendingDeleteWsIds = local.pendingDeleteWorkspaceIds ?? new Set<string>();
+  const pendingPresetIds = local.pendingPresetIds ?? new Set<string>();
+  const pendingDeletePresetIds = local.pendingDeletePresetIds ?? new Set<string>();
+  const knownSyncedWsIds = local.knownSyncedWorkspaceIds ?? new Set<string>();
+  const knownSyncedPresetIds = local.knownSyncedPresetIds ?? new Set<string>();
 
   const memosToApplyLocally: Memo[] = [];
   const memosToPushRemotely: Memo[] = [];
+  const memosToDeleteLocally: MemoId[] = [];
   const conflicts: ConflictRecord[] = [];
 
   for (const remoteMemo of remote.memos) {
+    // Respect pending local hard-delete; do not pull the memo back before outbox deletes it
+    if (pendingDeleteMemoIds.has(remoteMemo.id)) {
+      continue;
+    }
+
     const localMemo = localMemoMap.get(remoteMemo.id);
     if (!localMemo) {
       memosToApplyLocally.push(remoteMemo);
       continue;
     }
 
-    const hasPending =
-      local.pendingMemoIds.has(remoteMemo.id) ||
-      !isSameMemoContent(localMemo, remoteMemo);
     const baseRev = local.lastSyncedRevisions[remoteMemo.id] ?? 0;
+    const hasExplicitPending = local.pendingMemoIds.has(remoteMemo.id);
+    // Only treat differing content without an outbox op as a conflict on a first-time merge
+    // (baseRev === 0) where two devices independently created/edited the same ID.
+    // Once synced (baseRev > 0), absence of an outbox op means this device did NOT edit it.
+    const isFirstMergeDivergence =
+      baseRev === 0 &&
+      !isSameMemoContent(localMemo, remoteMemo) &&
+      localMemo.updatedByDevice !== remoteMemo.updatedByDevice;
+    const hasPending = hasExplicitPending || isFirstMergeDivergence;
 
-    // If first-time merge without prior sync history and both differ with distinct devices, treat as conflict
     const decision = reconcileRemoteMemo(localMemo, remoteMemo, hasPending, baseRev, now);
     if (decision.action === 'apply-remote') {
       memosToApplyLocally.push(decision.memo);
     } else if (decision.action === 'keep-local') {
-      memosToPushRemotely.push(localMemo);
+      if (hasExplicitPending || (localMemo.revision as number) > (remoteMemo.revision as number)) {
+        memosToPushRemotely.push(localMemo);
+      }
     } else if (decision.action === 'conflict') {
       conflicts.push(decision.conflict);
     }
   }
 
   for (const localMemo of local.memos) {
-    if (!remoteMemoMap.has(localMemo.id)) {
+    if (remoteMemoMap.has(localMemo.id)) continue;
+
+    const baseRev = local.lastSyncedRevisions[localMemo.id] ?? 0;
+    const hasExplicitPending = local.pendingMemoIds.has(localMemo.id);
+
+    if (baseRev > 0) {
+      // Previously synced memo no longer exists in cloud -> another device permanently deleted it.
+      // Preserve offline local edit if pending (zero data loss); otherwise propagate deletion locally.
+      if (hasExplicitPending) {
+        memosToPushRemotely.push(localMemo);
+      } else {
+        memosToDeleteLocally.push(localMemo.id);
+      }
+    } else {
+      // Brand new offline memo never synced yet -> push to cloud
       memosToPushRemotely.push(localMemo);
     }
   }
 
-  // Merge workspaces by id (newer updatedAt wins)
+  // Merge workspaces by id (newer updatedAt wins + remote delete propagation)
   const localWsMap = new Map(local.workspaces.map((w) => [w.id, w]));
   const remoteWsMap = new Map(remote.workspaces.map((w) => [w.id, w]));
   const workspacesToApplyLocally: Workspace[] = [];
   const workspacesToPushRemotely: Workspace[] = [];
+  const workspacesToDeleteLocally: WorkspaceId[] = [];
 
   for (const rWs of remote.workspaces) {
+    if (pendingDeleteWsIds.has(rWs.id)) continue;
     const lWs = localWsMap.get(rWs.id);
-    if (!lWs || rWs.updatedAt >= lWs.updatedAt) {
+    if (!lWs || (!pendingWsIds.has(rWs.id) && rWs.updatedAt >= lWs.updatedAt) || rWs.updatedAt > lWs.updatedAt) {
       workspacesToApplyLocally.push(rWs);
-    } else {
+    } else if (pendingWsIds.has(rWs.id) || lWs.updatedAt > rWs.updatedAt) {
       workspacesToPushRemotely.push(lWs);
     }
   }
   for (const lWs of local.workspaces) {
-    if (!remoteWsMap.has(lWs.id)) {
+    if (remoteWsMap.has(lWs.id)) continue;
+    if (knownSyncedWsIds.has(lWs.id) && !pendingWsIds.has(lWs.id) && remote.workspaces.length > 0) {
+      workspacesToDeleteLocally.push(lWs.id);
+    } else {
       workspacesToPushRemotely.push(lWs);
     }
   }
 
-  // Merge presets by id
+  // Merge presets by id (with remote delete propagation)
   const localPresetMap = new Map(local.presets.map((p) => [p.id, p]));
   const remotePresetMap = new Map(remote.presets.map((p) => [p.id, p]));
   const presetsToApplyLocally: SavedLayoutPreset[] = [];
   const presetsToPushRemotely: SavedLayoutPreset[] = [];
+  const presetsToDeleteLocally: LayoutPresetId[] = [];
 
   for (const rPreset of remote.presets) {
+    if (pendingDeletePresetIds.has(rPreset.id)) continue;
     const lPreset = localPresetMap.get(rPreset.id);
     if (!lPreset || rPreset.createdAt >= lPreset.createdAt) {
       presetsToApplyLocally.push(rPreset);
-    } else {
+    } else if (pendingPresetIds.has(rPreset.id) || lPreset.createdAt > rPreset.createdAt) {
       presetsToPushRemotely.push(lPreset);
     }
   }
   for (const lPreset of local.presets) {
-    if (!remotePresetMap.has(lPreset.id)) {
+    if (remotePresetMap.has(lPreset.id)) continue;
+    if (knownSyncedPresetIds.has(lPreset.id) && !pendingPresetIds.has(lPreset.id)) {
+      presetsToDeleteLocally.push(lPreset.id);
+    } else {
       presetsToPushRemotely.push(lPreset);
     }
   }
@@ -325,10 +396,13 @@ export function mergeInitialSnapshots(
     replaceLocalWithRemoteSeed: false,
     memosToApplyLocally,
     memosToPushRemotely,
+    memosToDeleteLocally,
     workspacesToApplyLocally,
     workspacesToPushRemotely,
+    workspacesToDeleteLocally,
     presetsToApplyLocally,
     presetsToPushRemotely,
+    presetsToDeleteLocally,
     settingsToApplyLocally: remote.settings,
     pushLocalSettings: remote.settings === null,
     conflicts,

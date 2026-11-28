@@ -1,12 +1,17 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   getAllOpenMemoIds,
   MEMO_COLOR_OPTIONS,
   useMemoDeskStore,
 } from '@/application/store/useMemoDeskStore';
-import { filterAndSortMemos, getDisplayTitle } from '@/domain/services/memoLifecycle';
-import { Icon } from '../icons/UntitledIcons';
+import {
+  filterAndSortMemos,
+  getDisplayTitle,
+  isTrashBlankMemo,
+} from '@/domain/services/memoLifecycle';
+import type { MemoId } from '@/domain/value-objects/ids';
 import { formatRelativeTime } from '../board/MemoTileCard';
+import { Icon } from '../icons/UntitledIcons';
 import { Button } from '../ui/primitives';
 
 export interface SidebarForgeProps {
@@ -31,20 +36,60 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
   const restoreMemo = useMemoDeskStore((s) => s.restoreMemo);
   const setPendingPermanentDeleteId = useMemoDeskStore((s) => s.setPendingPermanentDeleteId);
+  const setPendingBulkDelete = useMemoDeskStore((s) => s.setPendingBulkDelete);
+  const purgeEmptyTrashedMemos = useMemoDeskStore((s) => s.purgeEmptyTrashedMemos);
+  const bulkRestoreMemos = useMemoDeskStore((s) => s.bulkRestoreMemos);
   const exportBackupJson = useMemoDeskStore((s) => s.exportBackupJson);
   const importBackupJson = useMemoDeskStore((s) => s.importBackupJson);
   const updateSettings = useMemoDeskStore((s) => s.updateSettings);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [trashSelectMode, setTrashSelectMode] = useState(false);
+  const [selectedTrashIds, setSelectedTrashIds] = useState<Set<MemoId>>(() => new Set());
 
   const allMemos = Object.values(memosMap);
-  const trashCount = allMemos.filter((m) => m.status === 'trashed').length;
+  const trashedMemos = allMemos.filter((m) => m.status === 'trashed');
+  const trashCount = trashedMemos.length;
+  const blankTrashCount = trashedMemos.filter((m) => isTrashBlankMemo(m)).length;
   const openIds = getAllOpenMemoIds(workspaces);
   const filtered = filterAndSortMemos(allMemos, {
     tab: sidebarTab,
     query: searchQuery,
     sortBy,
   });
+
+  useEffect(() => {
+    if (sidebarTab !== 'trash' || trashCount === 0) {
+      setTrashSelectMode(false);
+      setSelectedTrashIds(new Set());
+    }
+  }, [sidebarTab, trashCount]);
+
+  // Prune any selected IDs that were deleted or restored
+  const validSelectedIds = Array.from(selectedTrashIds).filter(
+    (id) => memosMap[id]?.status === 'trashed',
+  );
+  const filteredTrashedIds = sidebarTab === 'trash' ? filtered.map((m) => m.id) : [];
+  const allFilteredSelected =
+    filteredTrashedIds.length > 0 &&
+    filteredTrashedIds.every((id) => selectedTrashIds.has(id));
+
+  const toggleTrashSelection = (memoId: MemoId) => {
+    setSelectedTrashIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(memoId)) next.delete(memoId);
+      else next.add(memoId);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      setSelectedTrashIds(new Set());
+    } else {
+      setSelectedTrashIds(new Set(filteredTrashedIds));
+    }
+  };
 
   const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -133,9 +178,110 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
 
       <div className="flex flex-1 flex-col gap-1 overflow-y-auto p-2">
         {sidebarTab === 'trash' && (
-          <div className="flex items-center justify-between px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)]">
-            <span>자동 비우기: 꺼짐</span>
-            <span>복원 시 원래 배치 회복</span>
+          <div className="mb-1 space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-muted)]/60 p-2">
+            <div className="flex items-center justify-between text-[10.5px] text-[var(--fg-muted)]">
+              <span>자동 비우기: 꺼짐</span>
+              <span>복원 시 원래 배치 회복</span>
+            </div>
+
+            {trashCount > 0 && !trashSelectMode && (
+              <div className="flex flex-wrap items-center gap-1">
+                {blankTrashCount > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="trash-purge-blank-btn"
+                    title="제목·내용·태그가 없는 빈 메모와 빈 체크리스트만 한 번에 영구 삭제"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() => void purgeEmptyTrashedMemos()}
+                  >
+                    <Icon name="trash" size={11} /> 빈 메모 비우기 ({blankTrashCount})
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="trash-select-mode-btn"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    setTrashSelectMode(true);
+                    setSelectedTrashIds(new Set());
+                  }}
+                >
+                  <Icon name="checkSquare" size={11} /> 선택
+                </Button>
+                <Button
+                  variant="dangerGhost"
+                  size="sm"
+                  data-testid="trash-empty-all-btn"
+                  className="ml-auto h-6 px-2 text-[11px]"
+                  onClick={() =>
+                    setPendingBulkDelete({
+                      mode: 'all',
+                      memoIds: trashedMemos.map((m) => m.id),
+                    })
+                  }
+                >
+                  전체 비우기
+                </Button>
+              </div>
+            )}
+
+            {trashCount > 0 && trashSelectMode && (
+              <div
+                data-testid="trash-select-bar"
+                className="flex flex-wrap items-center gap-1"
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="trash-select-all-btn"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={toggleSelectAllFiltered}
+                >
+                  {allFilteredSelected ? '선택 해제' : '전체 선택'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={validSelectedIds.length === 0}
+                  data-testid="trash-bulk-restore-btn"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={async () => {
+                    await bulkRestoreMemos(validSelectedIds);
+                    setSelectedTrashIds(new Set());
+                    setTrashSelectMode(false);
+                  }}
+                >
+                  <Icon name="restore" size={11} /> 복원 ({validSelectedIds.length})
+                </Button>
+                <Button
+                  variant="dangerGhost"
+                  size="sm"
+                  disabled={validSelectedIds.length === 0}
+                  data-testid="trash-bulk-delete-btn"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() =>
+                    setPendingBulkDelete({
+                      mode: 'selected',
+                      memoIds: validSelectedIds,
+                    })
+                  }
+                >
+                  영구삭제 ({validSelectedIds.length})
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrashSelectMode(false);
+                    setSelectedTrashIds(new Set());
+                  }}
+                  className="ml-auto cursor-pointer px-1 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                >
+                  취소
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -150,6 +296,7 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
             const isOpen = openIds.has(memo.id);
             const displayTitle = getDisplayTitle(memo);
             const snippet = memo.plainText || '(내용 없음)';
+            const isSelected = memo.status === 'trashed' && selectedTrashIds.has(memo.id);
 
             return (
               <div
@@ -158,25 +305,49 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                 draggable={memo.status !== 'trashed'}
                 onDragStart={(e) => e.dataTransfer.setData('text/memo-id', memo.id)}
                 onClick={() => {
-                  if (memo.status !== 'trashed') {
-                    void openMemoInBoard(memo.id);
-                    onItemOpened?.();
+                  if (memo.status === 'trashed') {
+                    if (trashSelectMode) toggleTrashSelection(memo.id);
+                    return;
                   }
+                  void openMemoInBoard(memo.id);
+                  onItemOpened?.();
                 }}
                 className={`rounded-lg border p-2.5 transition-colors ${
-                  memo.status !== 'trashed' ? 'cursor-grab' : ''
+                  memo.status !== 'trashed'
+                    ? 'cursor-grab'
+                    : trashSelectMode
+                      ? 'cursor-pointer'
+                      : ''
                 } ${
-                  isOpen && memo.status === 'active'
-                    ? 'border-[var(--border)] bg-[var(--bg-muted)]'
-                    : 'border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-muted)]'
+                  isSelected
+                    ? 'border-[var(--primary)] bg-[var(--ring)]/35'
+                    : isOpen && memo.status === 'active'
+                      ? 'border-[var(--border)] bg-[var(--bg-muted)]'
+                      : 'border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-muted)]'
                 }`}
               >
                 <div className="mb-1 flex items-center gap-1.5">
+                  {memo.status === 'trashed' && trashSelectMode && (
+                    <input
+                      type="checkbox"
+                      aria-label={`${displayTitle} 선택`}
+                      data-testid={`trash-checkbox-${memo.id}`}
+                      checked={isSelected}
+                      onChange={() => toggleTrashSelection(memo.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-3.5 w-3.5 shrink-0 accent-[var(--primary)]"
+                    />
+                  )}
                   <span
                     className="h-2 w-2 shrink-0 rounded-full border border-black/15"
                     style={{ backgroundColor: colorObj?.dot ?? '#e2e8f0' }}
                   />
                   <span className="flex-1 truncate text-xs font-semibold">{displayTitle}</span>
+                  {memo.status === 'trashed' && isTrashBlankMemo(memo) && (
+                    <span className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-1.5 text-[9.5px] text-[var(--fg-muted)]">
+                      빈 메모
+                    </span>
+                  )}
                   {isOpen && memo.status === 'active' && (
                     <span className="rounded-full border border-emerald-600/30 bg-emerald-600/10 px-1.5 py-0.2 text-[10px] font-medium text-emerald-600">
                       열림
@@ -205,62 +376,64 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                     </span>
                   </div>
 
-                  <div
-                    className="flex items-center gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {memo.status === 'trashed' ? (
-                      <>
-                        <Button
-                          variant="outline"
-                          className="h-5.5 px-2 text-[11px]"
-                          data-testid={`restore-memo-${memo.id}`}
-                          onClick={() => void restoreMemo(memo.id)}
-                        >
-                          <Icon name="restore" size={11} /> 복원
-                        </Button>
-                        <Button
-                          variant="dangerGhost"
-                          className="h-5.5 px-1.5 text-[11px]"
-                          data-testid={`perm-delete-${memo.id}`}
-                          onClick={() => setPendingPermanentDeleteId(memo.id)}
-                        >
-                          영구삭제
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        {memo.status === 'active' ? (
-                          <Button
-                            size="xsIcon"
-                            title="보관처리"
-                            onClick={() => void archiveMemo(memo.id)}
-                          >
-                            <Icon name="archive" size={12} />
-                          </Button>
-                        ) : (
+                  {!(memo.status === 'trashed' && trashSelectMode) && (
+                    <div
+                      className="flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {memo.status === 'trashed' ? (
+                        <>
                           <Button
                             variant="outline"
                             className="h-5.5 px-2 text-[11px]"
-                            onClick={() => {
-                              void openMemoInBoard(memo.id);
-                              onItemOpened?.();
-                            }}
+                            data-testid={`restore-memo-${memo.id}`}
+                            onClick={() => void restoreMemo(memo.id)}
                           >
-                            열기
+                            <Icon name="restore" size={11} /> 복원
                           </Button>
-                        )}
-                        <Button
-                          size="xsIcon"
-                          variant="dangerGhost"
-                          title="휴지통으로 이동"
-                          onClick={() => void trashMemo(memo.id)}
-                        >
-                          <Icon name="trash" size={12} />
-                        </Button>
-                      </>
-                    )}
-                  </div>
+                          <Button
+                            variant="dangerGhost"
+                            className="h-5.5 px-1.5 text-[11px]"
+                            data-testid={`perm-delete-${memo.id}`}
+                            onClick={() => setPendingPermanentDeleteId(memo.id)}
+                          >
+                            영구삭제
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          {memo.status === 'active' ? (
+                            <Button
+                              size="xsIcon"
+                              title="보관처리"
+                              onClick={() => void archiveMemo(memo.id)}
+                            >
+                              <Icon name="archive" size={12} />
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              className="h-5.5 px-2 text-[11px]"
+                              onClick={() => {
+                                void openMemoInBoard(memo.id);
+                                onItemOpened?.();
+                              }}
+                            >
+                              열기
+                            </Button>
+                          )}
+                          <Button
+                            size="xsIcon"
+                            variant="dangerGhost"
+                            title="휴지통으로 이동"
+                            onClick={() => void trashMemo(memo.id)}
+                          >
+                            <Icon name="trash" size={12} />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

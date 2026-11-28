@@ -183,24 +183,54 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     await expect(page.getByTestId('sync-modal')).toContainText('memodesk-e2e');
   });
 
-  test('conflict resolution dialog keeps both versions when choosing duplicate copy', async ({
+  test('Ctrl+Shift+S triggers sync without toggling strikethrough, and rich Markdown round-trips across reload', async ({
     page,
   }) => {
     await page.goto('/');
     await expect(page.getByTestId('desktop-shell')).toBeVisible();
+
+    // Production Command Palette must not expose the removed conflict-simulation preview item
     await page.keyboard.press('Control+k');
     await expect(page.getByTestId('command-palette')).toBeVisible();
+    await expect(page.getByTestId('command-palette')).not.toContainText('동기화 충돌 해결 UI 테스트');
+    await page.keyboard.press('Escape');
 
-    await page.getByText('동기화 충돌 해결 UI 테스트').click();
-    await expect(page.getByTestId('conflict-dialog')).toBeVisible();
-    await expect(page.getByTestId('conflict-dialog')).toContainText('Android 휴대폰에서 오프라인 추가된 항목');
+    // Focusing editor + pressing Ctrl+Shift+S opens Sync without applying <s>/<del> strikethrough
+    const editor = page.getByTestId('memo-editor-memo-seed-1');
+    await editor.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+Shift+S');
+    await expect(page.getByTestId('sync-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor.locator('s, del')).toHaveCount(0);
 
-    await page.getByRole('button', { name: '둘 다 남기기 (사본 생성)' }).click();
-    await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
+    // Rich Markdown round-trip (strikethrough, hr, multi-paragraph blockquote, nested list) survives reload
+    await editor.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('~~취소선~~ 일반');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('---');
+    await page.keyboard.type('> quote one');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('quote two');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('- 상위 항목');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('하위 항목');
 
-    // Open archive sidebar and confirm conflict copy was created
-    await page.getByTestId('toggle-sidebar-btn').click();
-    await expect(page.getByTestId('archive-sidebar')).toContainText('(충돌 사본)');
+    await page.waitForTimeout(300);
+    await page.reload();
+
+    const reloadedEditor = page.getByTestId('memo-editor-memo-seed-1');
+    await expect(reloadedEditor.locator('s, del')).toContainText('취소선');
+    await expect(reloadedEditor.locator('hr')).toHaveCount(1);
+    await expect(reloadedEditor.locator('blockquote p')).toHaveCount(2);
+    await expect(reloadedEditor.locator('blockquote p').nth(0)).toHaveText('quote one');
+    await expect(reloadedEditor.locator('blockquote p').nth(1)).toHaveText('quote two');
+    await expect(reloadedEditor.locator('ul ul li')).toContainText('하위 항목');
   });
 
   test('freeform variable-size board allows independent card resize and persists across reload', async ({
@@ -283,5 +313,72 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
 
     await page.getByTestId('toggle-sidebar-btn').click();
     await expect(page.getByTestId('archive-sidebar')).not.toContainText('제목 없음');
+  });
+
+  test('prunes multiple empty split slots in 1 click and supports Trash bulk blank purge, select restore, and confirmed empty-all', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('desktop-shell')).toBeVisible();
+
+    // Trash 2 seed memos to create 2 empty slots in the 1+2 layout
+    const tile2 = page.getByTestId('memo-tile-memo-seed-2');
+    await tile2.hover();
+    await page.getByTestId('trash-tile-memo-seed-2').click();
+
+    const tile3 = page.getByTestId('memo-tile-memo-seed-3');
+    await tile3.hover();
+    await page.getByTestId('trash-tile-memo-seed-3').click();
+
+    // Auto-appearing top-bar button prunes both empty slots at once
+    const pruneBtn = page.getByTestId('prune-empty-slots-btn');
+    await expect(pruneBtn).toBeVisible();
+    await expect(pruneBtn).toContainText('빈 칸 정리 (2)');
+    await pruneBtn.click();
+    await expect(page.locator('[data-testid^="empty-slot-"]')).toHaveCount(0);
+    await expect(pruneBtn).toHaveCount(0);
+
+    // Create a memo, type then clear it so it safely enters Trash as a blank memo
+    const tile1 = page.getByTestId('memo-tile-memo-seed-1');
+    await tile1.hover();
+    await tile1.getByRole('button', { name: '오른쪽으로 세로 분할' }).click();
+    const blankTile = page
+      .locator('[data-testid^="memo-tile-"]:not([data-testid*="memo-seed-"])')
+      .first();
+    await expect(blankTile).toBeVisible();
+    const blankEditor = blankTile.locator('[data-testid^="memo-editor-"]');
+    await blankEditor.click();
+    await page.keyboard.type('임시');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await blankTile.hover();
+    await blankTile.locator('[data-testid^="trash-tile-"]').click();
+
+    // Open Trash tab: blank trashed memo + 2 seed memos are present
+    await page.getByTestId('toggle-sidebar-btn').click();
+    await page.getByTestId('sidebar-tab-trash').click();
+
+    // 1. 1-click purge blank memos in Trash
+    const purgeBlankBtn = page.getByTestId('trash-purge-blank-btn');
+    await expect(purgeBlankBtn).toBeVisible();
+    await expect(purgeBlankBtn).toContainText('(1)');
+    await purgeBlankBtn.click();
+    await expect(purgeBlankBtn).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-item-memo-seed-2')).toBeVisible();
+    await expect(page.getByTestId('sidebar-item-memo-seed-3')).toBeVisible();
+
+    // 2. Multi-select mode -> restore memo-seed-2
+    await page.getByTestId('trash-select-mode-btn').click();
+    await expect(page.getByTestId('trash-select-bar')).toBeVisible();
+    await page.getByTestId('trash-checkbox-memo-seed-2').click();
+    await page.getByTestId('trash-bulk-restore-btn').click();
+    await expect(page.getByTestId('memo-tile-memo-seed-2')).toBeVisible();
+
+    // 3. Empty all Trash -> requires explicit Confirmation Dialog first
+    await page.getByTestId('trash-empty-all-btn').click();
+    await expect(page.getByTestId('bulk-delete-dialog')).toBeVisible();
+    await page.getByTestId('confirm-bulk-delete').click();
+    await expect(page.getByTestId('bulk-delete-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-item-memo-seed-3')).toHaveCount(0);
   });
 });

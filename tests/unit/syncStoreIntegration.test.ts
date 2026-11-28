@@ -85,6 +85,7 @@ class FakeCloudSyncAdapter implements SyncPort {
   lastError: string | null = null;
   startedForUser: string | null = null;
   failNextSync = false;
+  syncCallCount = 0;
   acknowledgedRevisions = new Map<string, number>();
 
   private statusListeners = new Set<(status: SyncStatus, error: string | null) => void>();
@@ -121,6 +122,7 @@ class FakeCloudSyncAdapter implements SyncPort {
     this.emitStatus('local', null);
   }
   async triggerSync(): Promise<SyncStatus> {
+    this.syncCallCount += 1;
     if (!this.startedForUser) {
       this.emitStatus('local', null);
       return 'local';
@@ -330,5 +332,105 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     await useMemoDeskStore.getState().updateMemo(writtenChecklistId, { contentMd: '- [ ] ' });
     await useMemoDeskStore.getState().trashMemo(writtenChecklistId);
     expect(useMemoDeskStore.getState().memos[writtenChecklistId]?.status).toBe('trashed');
+  });
+
+  it('pushes conflict resolutions immediately even in manual mode and adopts remote cleanly without re-pushing', async () => {
+    await useMemoDeskStore.getState().saveFirebaseConfig(
+      JSON.stringify({
+        apiKey: 'AIzaTest',
+        authDomain: 'a.firebaseapp.com',
+        projectId: 'proj-a',
+        appId: '1:2:web:3',
+      }),
+    );
+    await useMemoDeskStore.getState().signInWithGoogle();
+    await new Promise((r) => setTimeout(r, 10));
+    useMemoDeskStore.getState().applySyncPolicyPreset('manual');
+
+    const baseMemo = Object.values(useMemoDeskStore.getState().memos)[0]!;
+    const remoteMemo: Memo = {
+      ...baseMemo,
+      contentMd: '휴대폰 최신본',
+      revision: asRevision(7),
+      updatedByDevice: asDeviceId('android-phone'),
+    };
+
+    // 1. Choosing 'remote' adopts remote as-is, removes stale pending op, and does not push back
+    await outbox.enqueue({ entityType: 'memo', entityId: baseMemo.id, op: 'upsert' });
+    const countBeforeRemote = fakeSync.syncCallCount;
+    fakeSync.pushConflict({
+      id: 'conflict-remote-1',
+      memoId: baseMemo.id,
+      localMemo: baseMemo,
+      remoteMemo,
+      detectedAt: Date.now(),
+    });
+    await useMemoDeskStore.getState().resolveActiveConflict('remote');
+    expect(useMemoDeskStore.getState().memos[baseMemo.id]?.contentMd).toBe('휴대폰 최신본');
+    expect(useMemoDeskStore.getState().memos[baseMemo.id]?.revision).toBe(7);
+    expect(fakeSync.syncCallCount).toBe(countBeforeRemote);
+    expect((await outbox.listPending()).some((o) => o.entityId === baseMemo.id)).toBe(false);
+
+    // 2. Choosing 'local' immediately triggers cloud push even in manual mode
+    const countBeforeLocal = fakeSync.syncCallCount;
+    fakeSync.pushConflict({
+      id: 'conflict-local-2',
+      memoId: baseMemo.id,
+      localMemo: { ...baseMemo, contentMd: 'PC 유지본', revision: asRevision(8) },
+      remoteMemo: { ...remoteMemo, revision: asRevision(8) },
+      detectedAt: Date.now(),
+    });
+    await useMemoDeskStore.getState().resolveActiveConflict('local');
+    expect(fakeSync.syncCallCount).toBeGreaterThan(countBeforeLocal);
+    expect(useMemoDeskStore.getState().memos[baseMemo.id]?.revision).toBe(9);
+  });
+
+  it('prunes all empty split slots and supports Trash blank purge, bulk restore, and empty all', async () => {
+    const store = useMemoDeskStore.getState();
+    await store.applyPreset('2x2');
+    const wsBefore = useMemoDeskStore
+      .getState()
+      .workspaces.find((w) => w.id === useMemoDeskStore.getState().activeWorkspaceId)!;
+    expect(wsBefore.layout.type).toBe('split');
+
+    // Trash 2 memos so empty slots appear, plus create a cleared-back blank trashed memo
+    const blankId = await useMemoDeskStore.getState().createMemo({ template: 'checklist' });
+    await useMemoDeskStore.getState().updateMemo(blankId, { contentMd: '- [ ] 임시' });
+    await useMemoDeskStore.getState().updateMemo(blankId, { contentMd: '- [ ] ' });
+    await useMemoDeskStore.getState().trashMemo(blankId);
+
+    const contentId = await useMemoDeskStore.getState().createMemo();
+    await useMemoDeskStore.getState().updateMemo(contentId, {
+      title: '중요 메모',
+      contentMd: '복원할 내용',
+    });
+    await useMemoDeskStore.getState().trashMemo(contentId);
+
+    await useMemoDeskStore.getState().pruneEmptySlotsInActiveWorkspace();
+    const trashedBeforePurge = Object.values(useMemoDeskStore.getState().memos).filter(
+      (m) => m.status === 'trashed',
+    );
+    expect(trashedBeforePurge.map((m) => m.id)).toContain(blankId);
+    expect(trashedBeforePurge.map((m) => m.id)).toContain(contentId);
+
+    // 1. Purge only blank trashed memos -> blankId gone, contentId preserved
+    const purged = await useMemoDeskStore.getState().purgeEmptyTrashedMemos();
+    expect(purged).toBe(1);
+    expect(useMemoDeskStore.getState().memos[blankId]).toBeUndefined();
+    expect(useMemoDeskStore.getState().memos[contentId]?.status).toBe('trashed');
+
+    // 2. Bulk restore contentId -> active again
+    await useMemoDeskStore.getState().bulkRestoreMemos([contentId]);
+    expect(useMemoDeskStore.getState().memos[contentId]?.status).toBe('active');
+
+    // 3. Re-trash and empty all Trash
+    await useMemoDeskStore.getState().trashMemo(contentId);
+    await useMemoDeskStore.getState().emptyAllTrash();
+    expect(useMemoDeskStore.getState().memos[contentId]).toBeUndefined();
+    const pendingDeletes = (await outbox.listPending()).filter(
+      (o) => o.entityType === 'memo' && o.op === 'delete',
+    );
+    expect(pendingDeletes.map((o) => o.entityId)).toContain(blankId);
+    expect(pendingDeletes.map((o) => o.entityId)).toContain(contentId);
   });
 });

@@ -1,4 +1,63 @@
-import { marked } from 'marked';
+import { marked, Renderer, type Tokens } from 'marked';
+
+/**
+ * Custom marked renderer that converts GFM task items into TipTap TaskList markup
+ * cleanly at the AST level — supporting loose lists, nested lists, and mixed lists
+ * without fragile HTML regexes.
+ */
+function createTipTapRenderer(): Renderer {
+  const renderer = new Renderer();
+
+  renderer.checkbox = function () {
+    return '';
+  };
+
+  renderer.list = function (token: Tokens.List): string {
+    if (token.ordered || !token.items.some((item) => item.task)) {
+      return Renderer.prototype.list.call(this, token);
+    }
+
+    // Split mixed regular bullets and task items into separate <ul> and <ul data-type="taskList"> runs
+    const chunks: string[] = [];
+    let currentKind: 'task' | 'bullet' | null = null;
+    let currentHtml: string[] = [];
+
+    const flush = () => {
+      if (!currentKind || currentHtml.length === 0) return;
+      if (currentKind === 'task') {
+        chunks.push(`<ul data-type="taskList">${currentHtml.join('')}</ul>`);
+      } else {
+        chunks.push(`<ul>${currentHtml.join('')}</ul>`);
+      }
+      currentHtml = [];
+    };
+
+    for (const item of token.items) {
+      const kind: 'task' | 'bullet' = item.task ? 'task' : 'bullet';
+      if (currentKind !== kind) {
+        flush();
+        currentKind = kind;
+      }
+      if (kind === 'task') {
+        const checked = Boolean(item.checked);
+        const parsedBody = this.parser.parse(item.tokens).trim();
+        const wrapped = parsedBody.startsWith('<p>') ? parsedBody : `<p>${parsedBody}</p>`;
+        currentHtml.push(
+          `<li data-type="taskItem" data-checked="${checked ? 'true' : 'false'}"><label><input type="checkbox"${checked ? ' checked="checked"' : ''}><span></span></label><div>${wrapped}</div></li>`,
+        );
+      } else {
+        currentHtml.push(this.listitem(item));
+      }
+    }
+    flush();
+
+    return chunks.join('\n');
+  };
+
+  return renderer;
+}
+
+const tipTapRenderer = createTipTapRenderer();
 
 /**
  * Converts GFM Markdown (stored in domain Memo.contentMd) into TipTap-compatible HTML,
@@ -8,22 +67,11 @@ export function markdownToTipTapHtml(md: string): string {
   const normalized = md.replace(/\r\n/g, '\n');
   if (!normalized.trim()) return '<p></p>';
 
-  const rawHtml = marked.parse(normalized, { gfm: true, breaks: true }) as string;
-
-  // Transform standard marked checkbox <li><input type="checkbox" ...> into TipTap TaskList markup
-  return rawHtml
-    .replace(/<ul>\s*(<li>\s*<input[^>]*type="checkbox"[\s\S]*?)<\/ul>/g, (_, inner: string) => {
-      const transformed = inner.replace(
-        /<li>\s*<input([^>]*)type="checkbox"([^>]*)>\s*([\s\S]*?)<\/li>/g,
-        (_m: string, pre: string, post: string, content: string) => {
-          const isChecked = /checked/i.test(pre + post);
-          const clean = content.trim();
-          const wrapped = clean.startsWith('<p>') ? clean : `<p>${clean}</p>`;
-          return `<li data-type="taskItem" data-checked="${isChecked ? 'true' : 'false'}"><label><input type="checkbox"${isChecked ? ' checked="checked"' : ''}><span></span></label><div>${wrapped}</div></li>`;
-        },
-      );
-      return `<ul data-type="taskList">${transformed}</ul>`;
-    });
+  return marked.parse(normalized, {
+    gfm: true,
+    breaks: true,
+    renderer: tipTapRenderer,
+  }) as string;
 }
 
 function inlineNodeToMarkdown(node: ChildNode): string {
@@ -42,8 +90,17 @@ function inlineNodeToMarkdown(node: ChildNode): string {
     case 'em':
     case 'i':
       return children ? `*${children}*` : '';
-    case 'code':
-      return children ? `\`${children}\`` : '';
+    case 'del':
+    case 's':
+    case 'strike':
+      return children ? `~~${children}~~` : '';
+    case 'code': {
+      if (!children) return '';
+      if (children.includes('`')) {
+        return `\`\` ${children} \`\``;
+      }
+      return `\`${children}\``;
+    }
     case 'a': {
       const href = el.getAttribute('href') ?? '';
       return href ? `[${children || href}](${href})` : children;
@@ -55,7 +112,51 @@ function inlineNodeToMarkdown(node: ChildNode): string {
   }
 }
 
-function blockNodeToMarkdown(node: ChildNode): string {
+function serializeListItemChildren(
+  container: ParentNode,
+  prefix: string,
+  indent: string,
+): string {
+  const textParts: string[] = [];
+  const nestedLists: string[] = [];
+
+  for (const child of Array.from(container.childNodes)) {
+    if (child.nodeType === 3) {
+      const raw = (child.textContent ?? '').trim();
+      if (raw) textParts.push(raw);
+      continue;
+    }
+    if (child.nodeType !== 1) continue;
+    const childEl = child as HTMLElement;
+    const childTag = childEl.tagName.toLowerCase();
+    if (childTag === 'ul' || childTag === 'ol') {
+      const nested = blockNodeToMarkdown(childEl, `${indent}  `);
+      if (nested) nestedLists.push(nested);
+    } else if (childTag === 'p') {
+      const line = Array.from(childEl.childNodes).map(inlineNodeToMarkdown).join('').trim();
+      textParts.push(line);
+    } else if (childTag === 'label') {
+      // Skip TipTap TaskItem checkbox <label> wrapper
+      continue;
+    } else {
+      const block = blockNodeToMarkdown(childEl, `${indent}  `);
+      if (block) textParts.push(block);
+    }
+  }
+
+  const nonEmptyText = textParts.filter((p) => p.length > 0);
+  const head =
+    nonEmptyText.length > 0
+      ? nonEmptyText
+          .map((part, idx) => (idx === 0 ? `${prefix}${part}` : `${indent}  ${part}`))
+          .join('\n')
+      : prefix;
+
+  if (nestedLists.length === 0) return head;
+  return [head, ...nestedLists].join('\n');
+}
+
+function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
   if (node.nodeType === 3) {
     return (node.textContent ?? '').trim();
   }
@@ -71,9 +172,28 @@ function blockNodeToMarkdown(node: ChildNode): string {
     return Array.from(el.childNodes).map(inlineNodeToMarkdown).join('');
   }
 
+  if (tag === 'hr') {
+    return '---';
+  }
+
+  if (tag === 'blockquote') {
+    const innerBlocks = Array.from(el.childNodes)
+      .map((child) => blockNodeToMarkdown(child, ''))
+      .filter((chunk) => chunk.length > 0);
+    if (innerBlocks.length === 0) return '';
+    return innerBlocks
+      .join('\n\n')
+      .split('\n')
+      .map((line) => (line.length > 0 ? `> ${line}` : '>'))
+      .join('\n');
+  }
+
   if (tag === 'pre') {
-    const codeText = el.textContent ?? '';
-    return `\`\`\`\n${codeText.replace(/\n$/, '')}\n\`\`\``;
+    const codeEl = el.querySelector('code');
+    const langMatch = codeEl?.className.match(/language-([^\s]+)/);
+    const lang = langMatch?.[1] ?? '';
+    const codeText = (codeEl?.textContent ?? el.textContent ?? '').replace(/\n$/, '');
+    return `\`\`\`${lang}\n${codeText}\n\`\`\``;
   }
 
   if (tag === 'ul') {
@@ -84,24 +204,20 @@ function blockNodeToMarkdown(node: ChildNode): string {
         if (isTaskList || li.getAttribute('data-type') === 'taskItem') {
           const checked = li.getAttribute('data-checked') === 'true';
           const div = li.querySelector(':scope > div');
-          const text = div
-            ? Array.from(div.childNodes).map(blockNodeToMarkdown).join(' ').trim()
-            : Array.from(li.childNodes).map(inlineNodeToMarkdown).join('').trim();
-          return `- [${checked ? 'x' : ' '}] ${text}`;
+          const prefix = `${indent}- [${checked ? 'x' : ' '}] `;
+          return serializeListItemChildren(div ?? li, prefix, indent);
         }
-        const text = Array.from(li.childNodes).map(blockNodeToMarkdown).join(' ').trim();
-        return `- ${text}`;
+        return serializeListItemChildren(li, `${indent}- `, indent);
       });
     return items.join('\n');
   }
 
   if (tag === 'ol') {
+    const startAttr = Number.parseInt(el.getAttribute('start') ?? '1', 10);
+    const start = Number.isFinite(startAttr) && startAttr > 0 ? startAttr : 1;
     const items = Array.from(el.children)
       .filter((c) => c.tagName.toLowerCase() === 'li')
-      .map((li, idx) => {
-        const text = Array.from(li.childNodes).map(blockNodeToMarkdown).join(' ').trim();
-        return `${idx + 1}. ${text}`;
-      });
+      .map((li, idx) => serializeListItemChildren(li, `${indent}${start + idx}. `, indent));
     return items.join('\n');
   }
 
@@ -109,13 +225,15 @@ function blockNodeToMarkdown(node: ChildNode): string {
 }
 
 /**
- * Serializes TipTap editor HTML back into clean, deterministic GFM Markdown.
+ * Serializes TipTap editor HTML back into clean, deterministic GFM Markdown
+ * preserving strikethrough, blockquotes (multi-paragraph), horizontal rules,
+ * nested lists, code blocks, and task checklists.
  */
 export function tipTapHtmlToMarkdown(html: string): string {
   if (typeof DOMParser === 'undefined') return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const blocks = Array.from(doc.body.childNodes)
-    .map(blockNodeToMarkdown)
+    .map((node) => blockNodeToMarkdown(node, ''))
     .filter((chunk, idx, arr) => chunk.length > 0 || (idx > 0 && idx < arr.length - 1));
   return blocks.join('\n\n').replace(/\n{3,}/g, '\n\n').trimEnd();
 }

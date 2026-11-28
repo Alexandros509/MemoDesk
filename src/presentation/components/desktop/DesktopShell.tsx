@@ -4,6 +4,7 @@ import {
   useMemoDeskStore,
 } from '@/application/store/useMemoDeskStore';
 import type { SyncStatus } from '@/domain/models/types';
+import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
 import { describeSyncPolicy } from '@/domain/services/syncPolicy';
 import { FreeformCanvasBoard } from '../board/FreeformCanvasBoard';
 import { SplitTreeBoard } from '../board/SplitTreeView';
@@ -43,6 +44,9 @@ export function DesktopShell() {
   const autoArrangeCanvas = useMemoDeskStore((s) => s.autoArrangeCanvas);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const applyPreset = useMemoDeskStore((s) => s.applyPreset);
+  const pruneEmptySlotsInActiveWorkspace = useMemoDeskStore(
+    (s) => s.pruneEmptySlotsInActiveWorkspace,
+  );
   const saveCurrentLayout = useMemoDeskStore((s) => s.saveCurrentLayout);
   const loadSavedLayout = useMemoDeskStore((s) => s.loadSavedLayout);
   const updateSettings = useMemoDeskStore((s) => s.updateSettings);
@@ -63,6 +67,12 @@ export function DesktopShell() {
   const activeMemoCount = Object.values(memos).filter((m) => m.status === 'active').length;
   const syncMeta = SYNC_META[syncStatus];
   const isWindowExpanded = isMaximized || isFullscreen;
+  const collapsibleEmptyCount = (() => {
+    if (!activeWs || activeViewMode !== 'split') return 0;
+    const total = countLeaves(activeWs.layout);
+    const empty = countEmptyLeaves(activeWs.layout, (id) => memos[id]?.status === 'active');
+    return empty === total ? Math.max(0, total - 1) : empty;
+  })();
 
   return (
     <div
@@ -177,6 +187,20 @@ export function DesktopShell() {
           </button>
         </div>
 
+        {/* Auto-appearing 1-click Empty Slot Cleanup Button (Split Mode only, when empty slots exist) */}
+        {collapsibleEmptyCount > 0 && (
+          <Button
+            variant="outline"
+            data-testid="prune-empty-slots-btn"
+            title={`비어 있는 메모 칸 ${collapsibleEmptyCount}개를 한 번에 접기`}
+            onClick={() => void pruneEmptySlotsInActiveWorkspace()}
+            className="h-7 gap-1 px-2 text-[11.5px]"
+          >
+            <Icon name="minimize" size={12} />
+            <span>빈 칸 정리 ({collapsibleEmptyCount})</span>
+          </Button>
+        )}
+
         {/* Command Palette Trigger */}
         <Button
           variant="ghost"
@@ -235,6 +259,19 @@ export function DesktopShell() {
                   }
                 >
                   <Icon name="fitHeight" size={13} /> 내용 길이 맞춤 + 자동 정리
+                </Button>
+              </div>
+            )}
+
+            {activeViewMode === 'split' && collapsibleEmptyCount > 0 && (
+              <div className="mb-3 border-b border-[var(--border)] pb-3">
+                <Button
+                  variant="outline"
+                  className="w-full justify-center"
+                  data-testid="popover-prune-empty-btn"
+                  onClick={() => void pruneEmptySlotsInActiveWorkspace()}
+                >
+                  <Icon name="minimize" size={13} /> 비어 있는 메모 칸 {collapsibleEmptyCount}개 한 번에 정리
                 </Button>
               </div>
             )}

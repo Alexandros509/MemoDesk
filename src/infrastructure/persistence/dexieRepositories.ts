@@ -110,30 +110,46 @@ export class DexieOutboxAdapter implements OutboxPort {
   constructor(private readonly db: MemoDeskDexieDb) {}
 
   async enqueue(op: Omit<OutboxOperation, 'id' | 'createdAt' | 'retryCount'>): Promise<void> {
-    // Coalesce pending ops for the same entity so rapid typing doesn't flood outbox
-    const existing = await this.db.outbox
-      .where('entityId')
-      .equals(op.entityId)
-      .filter((item) => item.entityType === op.entityType)
-      .first();
+    await this.db.transaction('rw', this.db.outbox, async () => {
+      // Coalesce pending ops for the same entity while strictly advancing createdAt
+      // so an in-flight sync cannot accidentally erase an edit made during upload.
+      const existing = await this.db.outbox
+        .where('entityId')
+        .equals(op.entityId)
+        .filter((item) => item.entityType === op.entityType)
+        .first();
 
-    const row: OutboxOperation = {
-      id: existing ? existing.id : `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      entityType: op.entityType,
-      entityId: op.entityId,
-      op: op.op,
-      createdAt: Date.now(),
-      retryCount: 0,
-    };
-    await this.db.outbox.put(row);
+      const now = Date.now();
+      const createdAt = existing ? Math.max(now, existing.createdAt + 1) : now;
+      const row: OutboxOperation = {
+        id: existing
+          ? existing.id
+          : `op-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        entityType: op.entityType,
+        entityId: op.entityId,
+        op: op.op,
+        createdAt,
+        retryCount: 0,
+      };
+      await this.db.outbox.put(row);
+    });
   }
 
   async listPending(): Promise<OutboxOperation[]> {
     return this.db.outbox.orderBy('createdAt').toArray();
   }
 
-  async remove(id: string): Promise<void> {
-    await this.db.outbox.delete(id);
+  async remove(id: string, expectedCreatedAt?: number): Promise<boolean> {
+    return this.db.transaction('rw', this.db.outbox, async () => {
+      if (expectedCreatedAt !== undefined) {
+        const current = await this.db.outbox.get(id);
+        if (!current || current.createdAt !== expectedCreatedAt) {
+          return false;
+        }
+      }
+      await this.db.outbox.delete(id);
+      return true;
+    });
   }
 
   async clear(): Promise<void> {

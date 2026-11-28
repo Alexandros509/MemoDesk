@@ -61,14 +61,16 @@ export function App() {
     return () => window.removeEventListener('scroll', onScroll, true);
   }, []);
 
-  // Global keyboard shortcuts inside the app
+  // Global keyboard shortcuts inside the app (capture phase so Ctrl+Shift+S sync never collides with TipTap Strike)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        e.stopPropagation();
         setCommandOpen(!useMemoDeskStore.getState().commandOpen);
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
+        e.stopPropagation();
         const st = useMemoDeskStore.getState();
         if (st.authUser) {
           void triggerSync({ pullRemote: true, showFeedback: true });
@@ -91,8 +93,8 @@ export function App() {
         else if (st.focusedMemoId) setFocusedMemoId(null);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [setCommandOpen, setFocusedMemoId, hideToTray, restoreFromTray, toggleFullscreen, triggerSync, setSyncModalOpen]);
 
   if (!initialized) {

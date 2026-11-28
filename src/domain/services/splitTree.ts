@@ -143,6 +143,53 @@ export function clearMemoFromTree(root: SplitNode, memoId: MemoId): SplitNode {
   return { ...root, a: nextA, b: nextB };
 }
 
+/**
+ * Counts how many leaves are empty (`memoId === null` or pointing to an inactive/missing memo).
+ */
+export function countEmptyLeaves(
+  root: SplitNode,
+  isActiveMemo?: (memoId: MemoId) => boolean,
+): number {
+  if (root.type === 'leaf') {
+    if (!root.memoId) return 1;
+    if (isActiveMemo && !isActiveMemo(root.memoId)) return 1;
+    return 0;
+  }
+  return countEmptyLeaves(root.a, isActiveMemo) + countEmptyLeaves(root.b, isActiveMemo);
+}
+
+/**
+ * Collapses all empty leaves (`memoId === null` or inactive memo) in a single pass
+ * so remaining active memos expand to fill the workspace cleanly.
+ * If every leaf in the tree is empty, collapses down to a single clean empty leaf.
+ */
+export function pruneEmptyLeaves(
+  root: SplitNode,
+  isActiveMemo?: (memoId: MemoId) => boolean,
+): SplitNode {
+  function walk(node: SplitNode): SplitNode | null {
+    if (node.type === 'leaf') {
+      if (!node.memoId) return null;
+      if (isActiveMemo && !isActiveMemo(node.memoId)) return null;
+      return node;
+    }
+    const nextA = walk(node.a);
+    const nextB = walk(node.b);
+    if (!nextA && !nextB) return null;
+    if (!nextA) return nextB;
+    if (!nextB) return nextA;
+    if (nextA === node.a && nextB === node.b) return node;
+    return { ...node, a: nextA, b: nextB };
+  }
+
+  const pruned = walk(root);
+  if (pruned) return pruned;
+  if (root.type === 'leaf') {
+    return root.memoId === null ? root : { ...root, memoId: null };
+  }
+  return { type: 'leaf', id: createLeafId(), memoId: null };
+}
+
 export function applyBuiltInPreset(preset: BuiltInPresetKey, memoIds: MemoId[]): SplitNode {
   const m = (idx: number): MemoId | null => memoIds[idx] ?? null;
 

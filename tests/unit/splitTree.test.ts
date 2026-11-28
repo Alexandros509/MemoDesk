@@ -6,9 +6,11 @@ import {
   clearMemoFromTree,
   closeLeaf,
   collectLeafMemoIds,
+  countEmptyLeaves,
   countLeaves,
   extractSkeleton,
   hydrateSkeletonWithMemos,
+  pruneEmptyLeaves,
   splitLeafWithMemo,
   swapLeafMemos,
   updateSplitRatio,
@@ -80,5 +82,29 @@ describe('splitTree domain service', () => {
 
     const cleared = clearMemoFromTree(appended, asMemoId('m2'));
     expect(collectLeafMemoIds(cleared)).toEqual([asMemoId('m1')]);
+  });
+
+  it('prunes all empty and inactive leaves at once while preserving one clean slot when all are empty', () => {
+    const grid = applyBuiltInPreset('2x2', [asMemoId('m1'), asMemoId('m2')]);
+    expect(countLeaves(grid)).toBe(4);
+    expect(countEmptyLeaves(grid)).toBe(2);
+
+    const pruned = pruneEmptyLeaves(grid);
+    expect(countLeaves(pruned)).toBe(2);
+    expect(countEmptyLeaves(pruned)).toBe(0);
+    expect(collectLeafMemoIds(pruned)).toEqual([asMemoId('m1'), asMemoId('m2')]);
+
+    // Inactive/trashed memo reference is treated as empty too
+    const activeSet = new Set([asMemoId('m1')]);
+    const prunedInactive = pruneEmptyLeaves(grid, (id) => activeSet.has(id));
+    expect(countLeaves(prunedInactive)).toBe(1);
+    expect(collectLeafMemoIds(prunedInactive)).toEqual([asMemoId('m1')]);
+
+    // All empty -> collapses down to a single clean empty leaf
+    const allEmpty = applyBuiltInPreset('2x2', []);
+    const collapsed = pruneEmptyLeaves(allEmpty);
+    expect(collapsed.type).toBe('leaf');
+    expect(countLeaves(collapsed)).toBe(1);
+    expect(collectLeafMemoIds(collapsed)).toEqual([]);
   });
 });

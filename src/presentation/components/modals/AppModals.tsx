@@ -1,11 +1,13 @@
 import { Command } from 'cmdk';
 import { useEffect } from 'react';
 import {
+  getActiveWorkspace,
   MEMO_COLOR_OPTIONS,
   useMemoDeskStore,
 } from '@/application/store/useMemoDeskStore';
 import { computeLineDiff } from '@/domain/services/conflictDetector';
 import { getDisplayTitle } from '@/domain/services/memoLifecycle';
+import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
 import { Icon } from '../icons/UntitledIcons';
 import {
   AlertDialog,
@@ -27,19 +29,26 @@ export function AppModals() {
   const checkForAppUpdate = useMemoDeskStore((s) => s.checkForAppUpdate);
   const memos = useMemoDeskStore((s) => s.memos);
   const workspaces = useMemoDeskStore((s) => s.workspaces);
+  const activeWorkspaceId = useMemoDeskStore((s) => s.activeWorkspaceId);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
   const setWorkspaceViewMode = useMemoDeskStore((s) => s.setWorkspaceViewMode);
   const toggleFullscreen = useMemoDeskStore((s) => s.toggleFullscreen);
   const applyPreset = useMemoDeskStore((s) => s.applyPreset);
+  const pruneEmptySlotsInActiveWorkspace = useMemoDeskStore(
+    (s) => s.pruneEmptySlotsInActiveWorkspace,
+  );
   const updateSettings = useMemoDeskStore((s) => s.updateSettings);
   const exportBackupJson = useMemoDeskStore((s) => s.exportBackupJson);
-  const simulateConflictPreview = useMemoDeskStore((s) => s.simulateConflictPreview);
 
   const pendingDeleteId = useMemoDeskStore((s) => s.pendingPermanentDeleteId);
   const setPendingDeleteId = useMemoDeskStore((s) => s.setPendingPermanentDeleteId);
   const permanentDeleteMemo = useMemoDeskStore((s) => s.permanentDeleteMemo);
+  const pendingBulkDelete = useMemoDeskStore((s) => s.pendingBulkDelete);
+  const setPendingBulkDelete = useMemoDeskStore((s) => s.setPendingBulkDelete);
+  const bulkPermanentDeleteMemos = useMemoDeskStore((s) => s.bulkPermanentDeleteMemos);
+  const emptyAllTrash = useMemoDeskStore((s) => s.emptyAllTrash);
 
   const conflictQueue = useMemoDeskStore((s) => s.conflictQueue);
   const activeConflict = useMemoDeskStore((s) => s.activeConflict);
@@ -57,6 +66,18 @@ export function AppModals() {
   }, [toast, clearToast]);
 
   const deleteTarget = pendingDeleteId ? memos[pendingDeleteId] : undefined;
+  const bulkTargets = pendingBulkDelete
+    ? pendingBulkDelete.memoIds
+        .map((id) => memos[id])
+        .filter((m): m is NonNullable<typeof m> => Boolean(m && m.status === 'trashed'))
+    : [];
+  const activeWs = getActiveWorkspace({ workspaces, activeWorkspaceId });
+  const collapsibleEmptyCount = (() => {
+    if (!activeWs || (activeWs.viewMode ?? 'split') !== 'split') return 0;
+    const total = countLeaves(activeWs.layout);
+    const empty = countEmptyLeaves(activeWs.layout, (id) => memos[id]?.status === 'active');
+    return empty === total ? Math.max(0, total - 1) : empty;
+  })();
   const diffLines = activeConflict
     ? computeLineDiff(activeConflict.localMemo.contentMd, activeConflict.remoteMemo.contentMd)
     : [];
@@ -232,17 +253,19 @@ export function AppModals() {
                     <Icon name="download" size={14} /> 앱 업데이트 확인 (GitHub Releases)
                   </span>
                 </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    setCommandOpen(false);
-                    simulateConflictPreview();
-                  }}
-                  className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Icon name="alert" size={14} /> 동기화 충돌 해결 UI 테스트
-                  </span>
-                </Command.Item>
+                {collapsibleEmptyCount > 0 && (
+                  <Command.Item
+                    onSelect={() => {
+                      setCommandOpen(false);
+                      void pruneEmptySlotsInActiveWorkspace();
+                    }}
+                    className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Icon name="minimize" size={14} /> 비어 있는 메모 칸 {collapsibleEmptyCount}개 한 번에 정리
+                    </span>
+                  </Command.Item>
+                )}
               </Command.Group>
 
               <Command.Group
@@ -333,6 +356,64 @@ export function AppModals() {
                 }}
               >
                 영구 삭제
+              </Button>
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 2b. Bulk Permanent Delete / Empty Trash Confirmation Alert Dialog */}
+      <AlertDialog
+        open={Boolean(pendingBulkDelete && bulkTargets.length > 0)}
+        onOpenChange={(open) => {
+          if (!open) setPendingBulkDelete(null);
+        }}
+      >
+        <AlertDialogContent data-testid="bulk-delete-dialog">
+          <AlertDialogTitle>
+            {pendingBulkDelete?.mode === 'all'
+              ? '휴지통을 모두 비우시겠습니까?'
+              : `선택한 메모 ${bulkTargets.length}개를 영구 삭제하시겠습니까?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            이 작업은 되돌릴 수 없으며,{' '}
+            <strong>{bulkTargets.length}개</strong>의 메모가 모든 기기에서 완전히 제거됩니다.
+          </AlertDialogDescription>
+          {bulkTargets.length > 0 && (
+            <div className="mt-3 max-h-36 space-y-1 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--fg)]">
+              {bulkTargets.slice(0, 5).map((m) => (
+                <div key={m.id} className="truncate font-medium">
+                  • {getDisplayTitle(m)}
+                </div>
+              ))}
+              {bulkTargets.length > 5 && (
+                <div className="text-[11px] text-[var(--fg-muted)]">
+                  외 {bulkTargets.length - 5}개 더 있음
+                </div>
+              )}
+            </div>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <AlertDialogCancel asChild>
+              <Button variant="outline" size="md">
+                취소
+              </Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button
+                variant="danger"
+                size="md"
+                data-testid="confirm-bulk-delete"
+                onClick={() => {
+                  if (!pendingBulkDelete) return;
+                  if (pendingBulkDelete.mode === 'all') {
+                    void emptyAllTrash();
+                  } else {
+                    void bulkPermanentDeleteMemos(bulkTargets.map((m) => m.id));
+                  }
+                }}
+              >
+                {pendingBulkDelete?.mode === 'all' ? '휴지통 비우기' : '영구 삭제'}
               </Button>
             </AlertDialogAction>
           </div>

@@ -44,17 +44,31 @@ pub fn run() {
         .setup(|app| {
             // Register default global summon shortcut: Ctrl+Alt+M
             let summon_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM);
-            let _ = app.global_shortcut().register(summon_shortcut);
+            let shortcut_registered = match app.global_shortcut().register(summon_shortcut) {
+                Ok(()) => true,
+                Err(err) => {
+                    eprintln!(
+                        "MemoDesk warning: global shortcut Ctrl+Alt+M unavailable (possibly in use by another app): {err}"
+                    );
+                    false
+                }
+            };
 
             // System tray with show/toggle & explicit Quit
             let toggle_item = MenuItem::with_id(app, "toggle", "MemoDesk 열기 / 숨기기", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "완전 종료", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&toggle_item, &quit_item])?;
 
+            let tray_tooltip = if shortcut_registered {
+                "MemoDesk (Ctrl+Alt+M)"
+            } else {
+                "MemoDesk (Ctrl+Alt+M 단축키 충돌 — 트레이 클릭으로 열기)"
+            };
+
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
-                .tooltip("MemoDesk (Ctrl+Alt+M)")
+                .tooltip(tray_tooltip)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle" => toggle_main_window(app),
                     "quit" => app.exit(0),

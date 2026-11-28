@@ -53,24 +53,23 @@ MemoDesk/
 │   │   └── ports/                   # MemoRepository, WorkspaceRepository, OutboxPort,
 │   │                                # SyncPort, AuthPort, PlatformWindowPort, BackupPort
 │   ├── application/                 # [유스케이스 & 상태 오케스트레이션]
-│   │   ├── usecases/                # createMemo, closeFromBoard, archiveMemo, trashWithUndo,
-│   │   │                            # restoreMemo, splitPane, resolveConflict, export/importBackup
-│   │   └── store/                   # Zustand store (포트 주입, UI에서 호출하는 단일 진입점)
+│   │   ├── seed/                    # initialData.ts (초기 예시 시드)
+│   │   └── store/                   # useMemoDeskStore.ts (Zustand 스토어·유스케이스 단일 진입점)
 │   ├── infrastructure/              # [Port Adapter 구현체 — 교체 가능]
-│   │   ├── persistence/             # DexieDb.ts, DexieMemoRepository.ts, DexieOutboxAdapter.ts
-│   │   ├── sync/                    # LocalOnlySyncAdapter.ts (Phase 1) → FirebaseSyncAdapter.ts (Phase 2)
-│   │   ├── platform/                # TauriWindowAdapter.ts, CapacitorMobileAdapter.ts, WebFallbackAdapter.ts
-│   │   └── backup/                  # FileBackupAdapter.ts (Tauri/Web JSON 파일 저장·불러오기)
+│   │   ├── persistence/             # dexieDb.ts, dexieRepositories.ts (Dexie v2 + Outbox + syncMeta)
+│   │   ├── sync/                    # firebaseRuntime.ts, firebaseAuthAdapter.ts, firebaseSyncAdapter.ts
+│   │   ├── platform/                # platformWindowAdapter.ts, appUpdaterAdapter.ts
+│   │   └── backup/                  # browserBackupAdapter.ts (JSON 백업 내보내기)
 │   └── presentation/                # [React UI — 도메인 로직 직접 작성 금지]
 │       ├── theme/                   # light / paper (미세 그레인) / dark CSS 토큰
 │       ├── components/
-│       │   ├── ui/                  # shadcn/ui (Tabs, Popover, AlertDialog, Command, Button, Input, Slider)
+│       │   ├── ui/                  # primitives.tsx (Radix Popover/AlertDialog/Slider + 커스텀 버튼/탭)
 │       │   ├── icons/               # Untitled UI (2차-048) 원본 SVG React 컴포넌트
-│       │   ├── editor/              # TipTap WYSIWYG ↔ GFM Markdown 어댑터 컴포넌트
-│       │   ├── board/               # SplitTreeRenderer, MemoTileCard, EmptySlot, FocusOverlay
-│       │   ├── sidebar/             # SidebarForge (검색/정렬/전체·보관·휴지통/드래그 열기)
-│       │   ├── modals/              # CommandPalette (Ctrl+K), ConflictDialog, PermanentDeleteDialog
-│       │   └── mobile/              # Material 3 DockedSearch, FilterChips, VerticalCardStack, FabMenu
+│       │   ├── editor/              # MemoMarkdownEditor.tsx + markdownCodec.ts (TipTap ↔ GFM Markdown)
+│       │   ├── board/               # SplitTreeView.tsx, FreeformCanvasBoard.tsx, MemoTileCard.tsx
+│       │   ├── sidebar/             # SidebarForge.tsx (검색/정렬/전체·보관·휴지통 일괄 정리)
+│       │   ├── modals/              # AppModals.tsx (CommandPalette Ctrl+K, Conflict/Delete Dialog), SyncAccountModal.tsx
+│       │   └── mobile/              # MobileM3Shell.tsx (DockedSearch, FilterChips, 키보드 슬림 바, FAB)
 │       └── App.tsx                  # 뷰포트/플랫폼 감지 → PC Desktop Shell / Mobile M3 Shell
 ├── src-tauri/                       # Phase 1: Windows .exe (프레임리스, 트레이, 항상 위, 전역 단축키)
 ├── android/                         # Phase 3: Capacitor Android 프로젝트 (로컬 직접 .apk 빌드)
@@ -92,14 +91,14 @@ MemoDesk/
 
 ### 4.1 PC 데스크톱 (`.exe` — shadcn/ui + Fluent 2 + Untitled UI)
 * **제목 표시줄 없는 일반 창 (`decorations: false`)**:
-  * 상단 44px 반투명 크롬 바: 좌측 `보관함` 사이드바 토글 + `shadcn Tabs` 작업공간 전환(`업무 · 아이디어 · 개인` + `+`), 중앙 창 이동 드래그 영역, 우측 `배치` Popover · `스타일` Popover · Fluent 2 Presence `동기화 상태` 배지 · 호버/포커스 시 나타나는 모서리 미니 창 컨트롤(`항상 위 고정`, `최소화`, `전체화면`, `트레이로 닫기`).
+  * 상단 44px 반투명 크롬 바: 좌측 `보관함` 사이드바 토글 + 작업공간 전환 탭(`업무 · 아이디어 · 개인` + `+`), 중앙 창 이동 드래그 영역(더블클릭 시 최대화/복원), 우측 `분할 | 자유 크기` 모드 전환 · 빈 칸 정리(빈 칸 존재 시 자동 표시) · `Ctrl+K` · `배치` Popover · `스타일` Popover · 1클릭 `동기화` 버튼 · Fluent 2 Presence `동기화 상태` 배지 · 모서리 미니 창 컨트롤(`항상 위 고정`, `최소화`, `창 최대화/복원(□↔❐)`, `트레이로 닫기`). *(전체화면은 `F11` 단축키로 분리)*
   * **시스템 트레이 상주**: 닫기 버튼 클릭 시 백그라운드 유지, 트레이 아이콘 클릭 또는 **전역 단축키(`Ctrl+Alt+M`)**로 즉시 토글, 트레이 컨텍스트 메뉴에서 완전 종료.
 * **겹치지 않는 이진 분할 타일링**:
   * 프리셋(`2열`, `3열`, `2×2`, `대형1+소형2`) 즉시 적용 및 임의 칸 가로/세로 분할, 경계선 드래그 리사이즈, 타일 `⋮⋮` 드래그 위치 맞바꾸기.
   * 현재 분할 구조를 이름 붙여 저장·불러오기.
   * 한 메모 집중 확대(같은 창 내부 오버레이, `Esc`로 기존 배치 복원).
 * **원클릭 즉시 편집**:
-  * 타일 본문 클릭 즉시 TipTap 커서 진입(투클릭 진입 없음). 제목·굵게(`Ctrl+B`)·기울임·목록·체크리스트·인라인 코드·링크 지원.
+  * 타일 본문 클릭 즉시 TipTap 커서 진입(투클릭 진입 없음). 제목·굵게(`Ctrl+B`)·기울임·취소선(`~~`)·인용(`>`)·구분선(`---`)·목록(중첩 포함)·체크리스트·인라인/블록 코드·링크 지원 (`Ctrl+Shift+S`는 동기화 전용으로 분리).
   * 분할·색상·확대·닫기·삭제 액션은 타일 상단 30px 호버 핸들로 분리해 본문 클릭과 충돌 차단.
 * **`Ctrl+K` 커맨드 팔레트 (shadcn Command)**:
   * 키보드만으로 모든 메모 즉시 검색·열기, 새 메모 작성, 분할 프리셋 전환, 테마 변경 실행.

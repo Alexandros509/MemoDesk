@@ -6,12 +6,14 @@ import {
   getDocs,
   onSnapshot,
   setDoc,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
   AppearanceSettings,
   ConflictRecord,
   Memo,
+  OutboxOperation,
   RemoteChangeEvent,
   SavedLayoutPreset,
   SyncStatus,
@@ -69,6 +71,11 @@ function formatSyncError(err: unknown): string {
 interface RemoteSettingsDoc {
   settings: AppearanceSettings;
   updatedAt: number;
+}
+
+interface RemoteDocChange {
+  type: 'added' | 'modified' | 'removed';
+  doc: { id: string; data: () => unknown };
 }
 
 export interface FirebaseSyncAdapterDeps {
@@ -173,10 +180,9 @@ export class FirebaseSyncAdapter implements SyncPort {
       const presetsCol = collection(db, 'users', userId, 'presets');
       const settingsDocRef = doc(db, 'users', userId, 'settings', 'appearance');
 
-      // 1. Optional initial pull & deterministic reconciliation
+      // 1. Optional initial sync: flush local deletes first, pull & reconcile, then flush remaining upserts
       if (initialSync) {
-        this.setStatus('syncing', null);
-        await this.pullAndReconcile(userId);
+        await this.triggerSync({ pullRemote: true });
       }
 
       // 2. Optional real-time Firestore snapshot streams
@@ -196,7 +202,20 @@ export class FirebaseSyncAdapter implements SyncPort {
             workspacesCol,
             (snap) => {
               if (snap.metadata.hasPendingWrites) return;
-              void this.handleRemoteWorkspaceChanges(snap.docChanges());
+              void this.handleRemoteEntityChanges<Workspace, WorkspaceId>(
+                'workspace',
+                snap.docChanges(),
+                {
+                  getAll: () => this.deps.workspaceRepo.getAll(),
+                  upsert: (w) => this.deps.workspaceRepo.upsert(w),
+                  remove: (id) => this.deps.workspaceRepo.delete(id),
+                  getTimestamp: (w) => w.updatedAt,
+                  emitUpsert: (workspace) =>
+                    this.emitRemoteChange({ entityType: 'workspace', op: 'upsert', workspace }),
+                  emitDelete: (workspaceId) =>
+                    this.emitRemoteChange({ entityType: 'workspace', op: 'delete', workspaceId }),
+                },
+              );
             },
             (err) => {
               this.setStatus('retry', formatSyncError(err));
@@ -206,7 +225,20 @@ export class FirebaseSyncAdapter implements SyncPort {
             presetsCol,
             (snap) => {
               if (snap.metadata.hasPendingWrites) return;
-              void this.handleRemotePresetChanges(snap.docChanges());
+              void this.handleRemoteEntityChanges<SavedLayoutPreset, LayoutPresetId>(
+                'preset',
+                snap.docChanges(),
+                {
+                  getAll: () => this.deps.presetRepo.getAll(),
+                  upsert: (p) => this.deps.presetRepo.upsert(p),
+                  remove: (id) => this.deps.presetRepo.delete(id),
+                  getTimestamp: (p) => p.createdAt,
+                  emitUpsert: (preset) =>
+                    this.emitRemoteChange({ entityType: 'preset', op: 'upsert', preset }),
+                  emitDelete: (presetId) =>
+                    this.emitRemoteChange({ entityType: 'preset', op: 'delete', presetId }),
+                },
+              );
             },
             (err) => {
               this.setStatus('retry', formatSyncError(err));
@@ -234,11 +266,6 @@ export class FirebaseSyncAdapter implements SyncPort {
         this.networkCleanup = () => {
           window.removeEventListener('offline', onOffline);
         };
-      }
-
-      // 4. Flush any remaining outbox operations after initial pull
-      if (initialSync) {
-        await this.triggerSync({ pullRemote: false });
       }
     } catch (err) {
       this.setStatus('retry', formatSyncError(err));
@@ -287,14 +314,39 @@ export class FirebaseSyncAdapter implements SyncPort {
       : null;
 
     const lastSyncedRevisions: Record<string, number> = {};
+    const knownSyncedWorkspaceIds = new Set<string>();
+    const knownSyncedPresetIds = new Set<string>();
     for (const m of metaList) {
       if (m.entityType === 'memo') {
         lastSyncedRevisions[m.entityId] = m.lastSyncedRevision;
+      } else if (m.entityType === 'workspace') {
+        knownSyncedWorkspaceIds.add(m.entityId);
+      } else if (m.entityType === 'preset') {
+        knownSyncedPresetIds.add(m.entityId);
       }
     }
-    const pendingMemoIds = new Set(
-      pendingOps.filter((o) => o.entityType === 'memo').map((o) => o.entityId),
-    );
+
+    const pendingMemoIds = new Set<string>();
+    const pendingDeleteMemoIds = new Set<string>();
+    const pendingWorkspaceIds = new Set<string>();
+    const pendingDeleteWorkspaceIds = new Set<string>();
+    const pendingPresetIds = new Set<string>();
+    const pendingDeletePresetIds = new Set<string>();
+    const pendingOpSnapshot = new Map<string, OutboxOperation>();
+
+    for (const op of pendingOps) {
+      pendingOpSnapshot.set(`${op.entityType}:${op.entityId}`, op);
+      if (op.entityType === 'memo') {
+        if (op.op === 'delete') pendingDeleteMemoIds.add(op.entityId);
+        else pendingMemoIds.add(op.entityId);
+      } else if (op.entityType === 'workspace') {
+        if (op.op === 'delete') pendingDeleteWorkspaceIds.add(op.entityId);
+        else pendingWorkspaceIds.add(op.entityId);
+      } else if (op.entityType === 'preset') {
+        if (op.op === 'delete') pendingDeletePresetIds.add(op.entityId);
+        else pendingPresetIds.add(op.entityId);
+      }
+    }
 
     const plan = mergeInitialSnapshots(
       {
@@ -303,7 +355,14 @@ export class FirebaseSyncAdapter implements SyncPort {
         presets: localPresets,
         settings: localSettings ?? { ...DEFAULT_APPEARANCE },
         pendingMemoIds,
+        pendingDeleteMemoIds,
+        pendingWorkspaceIds,
+        pendingDeleteWorkspaceIds,
+        pendingPresetIds,
+        pendingDeletePresetIds,
         lastSyncedRevisions,
+        knownSyncedWorkspaceIds,
+        knownSyncedPresetIds,
       },
       {
         memos: remoteMemos,
@@ -324,6 +383,7 @@ export class FirebaseSyncAdapter implements SyncPort {
           ? this.deps.settingsRepo.save(plan.settingsToApplyLocally)
           : Promise.resolve(),
         this.deps.outbox.clear(),
+        this.deps.syncMeta.clear(),
       ]);
 
       for (const memo of plan.memosToApplyLocally) {
@@ -331,6 +391,22 @@ export class FirebaseSyncAdapter implements SyncPort {
           entityType: 'memo',
           entityId: memo.id,
           lastSyncedRevision: memo.revision as number,
+          lastSyncedAt: now,
+        });
+      }
+      for (const ws of plan.workspacesToApplyLocally) {
+        await this.deps.syncMeta.set({
+          entityType: 'workspace',
+          entityId: ws.id,
+          lastSyncedRevision: 1,
+          lastSyncedAt: now,
+        });
+      }
+      for (const preset of plan.presetsToApplyLocally) {
+        await this.deps.syncMeta.set({
+          entityType: 'preset',
+          entityId: preset.id,
+          lastSyncedRevision: 1,
           lastSyncedAt: now,
         });
       }
@@ -343,6 +419,23 @@ export class FirebaseSyncAdapter implements SyncPort {
         settings: plan.settingsToApplyLocally,
       });
     } else {
+      // Apply remote hard-deletes locally (never resurrect permanently deleted records)
+      for (const memoId of plan.memosToDeleteLocally) {
+        await this.deps.memoRepo.hardDelete(memoId);
+        await this.deps.syncMeta.remove('memo', memoId);
+        this.emitRemoteChange({ entityType: 'memo', op: 'delete', memoId });
+      }
+      for (const wsId of plan.workspacesToDeleteLocally) {
+        await this.deps.workspaceRepo.delete(wsId);
+        await this.deps.syncMeta.remove('workspace', wsId);
+        this.emitRemoteChange({ entityType: 'workspace', op: 'delete', workspaceId: wsId });
+      }
+      for (const presetId of plan.presetsToDeleteLocally) {
+        await this.deps.presetRepo.delete(presetId);
+        await this.deps.syncMeta.remove('preset', presetId);
+        this.emitRemoteChange({ entityType: 'preset', op: 'delete', presetId });
+      }
+
       for (const memo of plan.memosToApplyLocally) {
         await this.deps.memoRepo.upsert(memo);
         await this.deps.syncMeta.set({
@@ -355,10 +448,22 @@ export class FirebaseSyncAdapter implements SyncPort {
       }
       for (const ws of plan.workspacesToApplyLocally) {
         await this.deps.workspaceRepo.upsert(ws);
+        await this.deps.syncMeta.set({
+          entityType: 'workspace',
+          entityId: ws.id,
+          lastSyncedRevision: 1,
+          lastSyncedAt: now,
+        });
         this.emitRemoteChange({ entityType: 'workspace', op: 'upsert', workspace: ws });
       }
       for (const preset of plan.presetsToApplyLocally) {
         await this.deps.presetRepo.upsert(preset);
+        await this.deps.syncMeta.set({
+          entityType: 'preset',
+          entityId: preset.id,
+          lastSyncedRevision: 1,
+          lastSyncedAt: now,
+        });
         this.emitRemoteChange({ entityType: 'preset', op: 'upsert', preset });
       }
       if (plan.settingsToApplyLocally) {
@@ -376,6 +481,7 @@ export class FirebaseSyncAdapter implements SyncPort {
       }
 
       for (const memo of plan.memosToPushRemotely) {
+        const snapOp = pendingOpSnapshot.get(`memo:${memo.id}`);
         await setDoc(doc(memosCol, memo.id), stripUndefined(memo));
         await this.deps.syncMeta.set({
           entityType: 'memo',
@@ -383,25 +489,169 @@ export class FirebaseSyncAdapter implements SyncPort {
           lastSyncedRevision: memo.revision as number,
           lastSyncedAt: now,
         });
-        await this.removeOutboxOps('memo', memo.id);
+        if (snapOp) {
+          await this.deps.outbox.remove(snapOp.id, snapOp.createdAt);
+        }
       }
       for (const ws of plan.workspacesToPushRemotely) {
+        const snapOp = pendingOpSnapshot.get(`workspace:${ws.id}`);
         await setDoc(doc(workspacesCol, ws.id), stripUndefined(ws));
-        await this.removeOutboxOps('workspace', ws.id);
+        await this.deps.syncMeta.set({
+          entityType: 'workspace',
+          entityId: ws.id,
+          lastSyncedRevision: 1,
+          lastSyncedAt: now,
+        });
+        if (snapOp) {
+          await this.deps.outbox.remove(snapOp.id, snapOp.createdAt);
+        }
       }
       for (const preset of plan.presetsToPushRemotely) {
+        const snapOp = pendingOpSnapshot.get(`preset:${preset.id}`);
         await setDoc(doc(presetsCol, preset.id), stripUndefined(preset));
-        await this.removeOutboxOps('preset', preset.id);
+        await this.deps.syncMeta.set({
+          entityType: 'preset',
+          entityId: preset.id,
+          lastSyncedRevision: 1,
+          lastSyncedAt: now,
+        });
+        if (snapOp) {
+          await this.deps.outbox.remove(snapOp.id, snapOp.createdAt);
+        }
       }
       if (plan.pushLocalSettings) {
+        const snapOp = pendingOpSnapshot.get('settings:appearance');
         const settingsToPush = localSettings ?? { ...DEFAULT_APPEARANCE };
         await setDoc(
           settingsDocRef,
           stripUndefined({ settings: settingsToPush, updatedAt: now }),
         );
-        await this.removeOutboxOps('settings', 'appearance');
+        if (snapOp) {
+          await this.deps.outbox.remove(snapOp.id, snapOp.createdAt);
+        }
       }
     }
+  }
+
+  private async flushPendingOps(
+    uid: string,
+    db: Firestore,
+    mode: 'deletes-only' | 'all',
+  ): Promise<{ hadUnresolvedConflict: boolean }> {
+    const pending = (await this.deps.outbox.listPending()).filter((op) =>
+      mode === 'deletes-only' ? op.op === 'delete' : true,
+    );
+    let hadUnresolvedConflict = false;
+    if (pending.length === 0) return { hadUnresolvedConflict };
+
+    const [allMemos, allWorkspaces, allPresets, settings] =
+      mode === 'deletes-only'
+        ? [[], [], [], null]
+        : await Promise.all([
+            this.deps.memoRepo.getAll(),
+            this.deps.workspaceRepo.getAll(),
+            this.deps.presetRepo.getAll(),
+            this.deps.settingsRepo.get(),
+          ]);
+
+    const memoMap = new Map(allMemos.map((m) => [m.id, m]));
+    const wsMap = new Map(allWorkspaces.map((w) => [w.id, w]));
+    const presetMap = new Map(allPresets.map((p) => [p.id, p]));
+
+    for (const op of pending) {
+      if (op.entityType === 'memo') {
+        const ref = doc(db, 'users', uid, 'memos', op.entityId);
+        if (op.op === 'delete') {
+          await deleteDoc(ref);
+          await this.deps.syncMeta.remove('memo', op.entityId);
+          await this.deps.outbox.remove(op.id, op.createdAt);
+          continue;
+        }
+
+        const localMemo = memoMap.get(op.entityId as MemoId);
+        if (!localMemo) {
+          await this.deps.outbox.remove(op.id, op.createdAt);
+          continue;
+        }
+
+        // Conflict guard before writing: check remote revision vs lastSyncedRevision
+        const remoteSnap = await getDoc(ref);
+        if (remoteSnap.exists()) {
+          const remoteMemo = remoteSnap.data() as Memo;
+          const meta = await this.deps.syncMeta.get('memo', localMemo.id);
+          const decision = reconcileRemoteMemo(
+            localMemo,
+            remoteMemo,
+            true,
+            meta?.lastSyncedRevision ?? 0,
+          );
+          if (decision.action === 'conflict') {
+            hadUnresolvedConflict = true;
+            this.emitConflict(decision.conflict);
+            continue;
+          }
+        }
+
+        await setDoc(ref, stripUndefined(localMemo));
+        await this.deps.syncMeta.set({
+          entityType: 'memo',
+          entityId: localMemo.id,
+          lastSyncedRevision: localMemo.revision as number,
+          lastSyncedAt: Date.now(),
+        });
+        // Atomic compare-and-delete: if the user typed a newer edit while setDoc was in flight,
+        // `createdAt` will have advanced and the newer outbox entry stays queued safely.
+        await this.deps.outbox.remove(op.id, op.createdAt);
+      } else if (op.entityType === 'workspace') {
+        const ref = doc(db, 'users', uid, 'workspaces', op.entityId);
+        if (op.op === 'delete') {
+          await deleteDoc(ref);
+          await this.deps.syncMeta.remove('workspace', op.entityId);
+        } else {
+          const ws = wsMap.get(op.entityId as WorkspaceId);
+          if (ws) {
+            await setDoc(ref, stripUndefined(ws));
+            await this.deps.syncMeta.set({
+              entityType: 'workspace',
+              entityId: ws.id,
+              lastSyncedRevision: 1,
+              lastSyncedAt: Date.now(),
+            });
+          }
+        }
+        await this.deps.outbox.remove(op.id, op.createdAt);
+      } else if (op.entityType === 'preset') {
+        const ref = doc(db, 'users', uid, 'presets', op.entityId);
+        if (op.op === 'delete') {
+          await deleteDoc(ref);
+          await this.deps.syncMeta.remove('preset', op.entityId);
+        } else {
+          const preset = presetMap.get(op.entityId as LayoutPresetId);
+          if (preset) {
+            await setDoc(ref, stripUndefined(preset));
+            await this.deps.syncMeta.set({
+              entityType: 'preset',
+              entityId: preset.id,
+              lastSyncedRevision: 1,
+              lastSyncedAt: Date.now(),
+            });
+          }
+        }
+        await this.deps.outbox.remove(op.id, op.createdAt);
+      } else if (op.entityType === 'settings') {
+        const ref = doc(db, 'users', uid, 'settings', 'appearance');
+        await setDoc(
+          ref,
+          stripUndefined({
+            settings: settings ?? { ...DEFAULT_APPEARANCE },
+            updatedAt: Date.now(),
+          }),
+        );
+        await this.deps.outbox.remove(op.id, op.createdAt);
+      }
+    }
+
+    return { hadUnresolvedConflict };
   }
 
   async triggerSync(options?: TriggerSyncOptions): Promise<SyncStatus> {
@@ -428,101 +678,29 @@ export class FirebaseSyncAdapter implements SyncPort {
       const uid = this.activeUserId;
       const db = instances.db;
 
-      // Pull fresh remote state on explicit pullRemote or whenever live snapshot streams are turned off
-      if (options?.pullRemote === true || (options?.pullRemote !== false && this.unsubscribers.length === 0)) {
+      // 1. Always push local hard-deletes BEFORE pulling remote state so just-deleted memos never reappear
+      await this.flushPendingOps(uid, db, 'deletes-only');
+
+      // 2. Pull fresh remote state on explicit pullRemote or whenever live snapshot streams are turned off
+      if (
+        options?.pullRemote === true ||
+        (options?.pullRemote !== false && this.unsubscribers.length === 0)
+      ) {
         await this.pullAndReconcile(uid);
       }
 
-      const pending = await this.deps.outbox.listPending();
-      let hadUnresolvedConflict = false;
-
-      if (pending.length > 0) {
-        const [allMemos, allWorkspaces, allPresets, settings] = await Promise.all([
-          this.deps.memoRepo.getAll(),
-          this.deps.workspaceRepo.getAll(),
-          this.deps.presetRepo.getAll(),
-          this.deps.settingsRepo.get(),
-        ]);
-        const memoMap = new Map(allMemos.map((m) => [m.id, m]));
-        const wsMap = new Map(allWorkspaces.map((w) => [w.id, w]));
-        const presetMap = new Map(allPresets.map((p) => [p.id, p]));
-
-        for (const op of pending) {
-          if (op.entityType === 'memo') {
-            const ref = doc(db, 'users', uid, 'memos', op.entityId);
-            if (op.op === 'delete') {
-              await deleteDoc(ref);
-              await this.deps.syncMeta.remove('memo', op.entityId);
-              await this.deps.outbox.remove(op.id);
-              continue;
-            }
-
-            const localMemo = memoMap.get(op.entityId as MemoId);
-            if (!localMemo) {
-              await this.deps.outbox.remove(op.id);
-              continue;
-            }
-
-            // Conflict guard before writing: check remote revision vs lastSyncedRevision
-            const remoteSnap = await getDoc(ref);
-            if (remoteSnap.exists()) {
-              const remoteMemo = remoteSnap.data() as Memo;
-              const meta = await this.deps.syncMeta.get('memo', localMemo.id);
-              const decision = reconcileRemoteMemo(
-                localMemo,
-                remoteMemo,
-                true,
-                meta?.lastSyncedRevision ?? 0,
-              );
-              if (decision.action === 'conflict') {
-                hadUnresolvedConflict = true;
-                this.emitConflict(decision.conflict);
-                continue;
-              }
-            }
-
-            await setDoc(ref, stripUndefined(localMemo));
-            await this.deps.syncMeta.set({
-              entityType: 'memo',
-              entityId: localMemo.id,
-              lastSyncedRevision: localMemo.revision as number,
-              lastSyncedAt: Date.now(),
-            });
-            await this.deps.outbox.remove(op.id);
-          } else if (op.entityType === 'workspace') {
-            const ref = doc(db, 'users', uid, 'workspaces', op.entityId);
-            if (op.op === 'delete') {
-              await deleteDoc(ref);
-            } else {
-              const ws = wsMap.get(op.entityId as WorkspaceId);
-              if (ws) await setDoc(ref, stripUndefined(ws));
-            }
-            await this.deps.outbox.remove(op.id);
-          } else if (op.entityType === 'preset') {
-            const ref = doc(db, 'users', uid, 'presets', op.entityId);
-            if (op.op === 'delete') {
-              await deleteDoc(ref);
-            } else {
-              const preset = presetMap.get(op.entityId as LayoutPresetId);
-              if (preset) await setDoc(ref, stripUndefined(preset));
-            }
-            await this.deps.outbox.remove(op.id);
-          } else if (op.entityType === 'settings') {
-            const ref = doc(db, 'users', uid, 'settings', 'appearance');
-            await setDoc(
-              ref,
-              stripUndefined({
-                settings: settings ?? { ...DEFAULT_APPEARANCE },
-                updatedAt: Date.now(),
-              }),
-            );
-            await this.deps.outbox.remove(op.id);
-          }
-        }
-      }
+      // 3. Flush remaining local upserts/deletes
+      const { hadUnresolvedConflict } = await this.flushPendingOps(uid, db, 'all');
 
       if (hadUnresolvedConflict) {
         this.setStatus('local', '동시 수정 충돌을 해결해 주세요.');
+        return 'local';
+      }
+
+      // 4. Verify no new edits arrived mid-upload before claiming "synced"
+      const remaining = await this.deps.outbox.listPending();
+      if (remaining.length > 0) {
+        this.setStatus('local', null);
         return 'local';
       }
 
@@ -541,9 +719,7 @@ export class FirebaseSyncAdapter implements SyncPort {
     }
   }
 
-  private async handleRemoteMemoChanges(
-    changes: Array<{ type: 'added' | 'modified' | 'removed'; doc: { id: string; data: () => unknown } }>,
-  ): Promise<void> {
+  private async handleRemoteMemoChanges(changes: RemoteDocChange[]): Promise<void> {
     if (!this.activeUserId) return;
     const [localMemos, pendingOps] = await Promise.all([
       this.deps.memoRepo.getAll(),
@@ -592,70 +768,52 @@ export class FirebaseSyncAdapter implements SyncPort {
     }
   }
 
-  private async handleRemoteWorkspaceChanges(
-    changes: Array<{ type: 'added' | 'modified' | 'removed'; doc: { id: string; data: () => unknown } }>,
+  private async handleRemoteEntityChanges<T extends { id: TId }, TId extends string>(
+    entityType: 'workspace' | 'preset',
+    changes: RemoteDocChange[],
+    ops: {
+      getAll: () => Promise<T[]>;
+      upsert: (item: T) => Promise<void>;
+      remove: (id: TId) => Promise<void>;
+      getTimestamp: (item: T) => number;
+      emitUpsert: (item: T) => void;
+      emitDelete: (id: TId) => void;
+    },
   ): Promise<void> {
     if (!this.activeUserId) return;
-    const [localWs, pendingOps] = await Promise.all([
-      this.deps.workspaceRepo.getAll(),
+    const [localItems, pendingOps] = await Promise.all([
+      ops.getAll(),
       this.deps.outbox.listPending(),
     ]);
-    const localMap = new Map(localWs.map((w) => [w.id, w]));
-    const pendingWsIds = new Set(
-      pendingOps.filter((o) => o.entityType === 'workspace').map((o) => o.entityId),
-    );
-
-    for (const change of changes) {
-      const wsId = change.doc.id as WorkspaceId;
-      if (pendingWsIds.has(wsId)) continue;
-
-      if (change.type === 'removed') {
-        if (localMap.has(wsId)) {
-          await this.deps.workspaceRepo.delete(wsId);
-          this.emitRemoteChange({ entityType: 'workspace', op: 'delete', workspaceId: wsId });
-        }
-        continue;
-      }
-
-      const remoteWs = change.doc.data() as Workspace;
-      const existing = localMap.get(remoteWs.id);
-      if (!existing || remoteWs.updatedAt > existing.updatedAt) {
-        await this.deps.workspaceRepo.upsert(remoteWs);
-        this.emitRemoteChange({ entityType: 'workspace', op: 'upsert', workspace: remoteWs });
-      }
-    }
-  }
-
-  private async handleRemotePresetChanges(
-    changes: Array<{ type: 'added' | 'modified' | 'removed'; doc: { id: string; data: () => unknown } }>,
-  ): Promise<void> {
-    if (!this.activeUserId) return;
-    const [localPresets, pendingOps] = await Promise.all([
-      this.deps.presetRepo.getAll(),
-      this.deps.outbox.listPending(),
-    ]);
-    const localMap = new Map(localPresets.map((p) => [p.id, p]));
+    const localMap = new Map(localItems.map((item) => [item.id, item]));
     const pendingIds = new Set(
-      pendingOps.filter((o) => o.entityType === 'preset').map((o) => o.entityId),
+      pendingOps.filter((o) => o.entityType === entityType).map((o) => o.entityId),
     );
 
     for (const change of changes) {
-      const presetId = change.doc.id as LayoutPresetId;
-      if (pendingIds.has(presetId)) continue;
+      const entityId = change.doc.id as TId;
+      if (pendingIds.has(entityId)) continue;
 
       if (change.type === 'removed') {
-        if (localMap.has(presetId)) {
-          await this.deps.presetRepo.delete(presetId);
-          this.emitRemoteChange({ entityType: 'preset', op: 'delete', presetId });
+        if (localMap.has(entityId)) {
+          await ops.remove(entityId);
+          await this.deps.syncMeta.remove(entityType, entityId);
+          ops.emitDelete(entityId);
         }
         continue;
       }
 
-      const remotePreset = change.doc.data() as SavedLayoutPreset;
-      const existing = localMap.get(remotePreset.id);
-      if (!existing || remotePreset.createdAt > existing.createdAt) {
-        await this.deps.presetRepo.upsert(remotePreset);
-        this.emitRemoteChange({ entityType: 'preset', op: 'upsert', preset: remotePreset });
+      const remoteItem = change.doc.data() as T;
+      const existing = localMap.get(remoteItem.id);
+      if (!existing || ops.getTimestamp(remoteItem) > ops.getTimestamp(existing)) {
+        await ops.upsert(remoteItem);
+        await this.deps.syncMeta.set({
+          entityType,
+          entityId: remoteItem.id,
+          lastSyncedRevision: 1,
+          lastSyncedAt: Date.now(),
+        });
+        ops.emitUpsert(remoteItem);
       }
     }
   }
@@ -672,18 +830,6 @@ export class FirebaseSyncAdapter implements SyncPort {
       settings: data.settings,
       updatedAt: data.updatedAt ?? Date.now(),
     });
-  }
-
-  private async removeOutboxOps(
-    entityType: 'memo' | 'workspace' | 'preset' | 'settings',
-    entityId: string,
-  ): Promise<void> {
-    const pending = await this.deps.outbox.listPending();
-    for (const op of pending) {
-      if (op.entityType === entityType && op.entityId === entityId) {
-        await this.deps.outbox.remove(op.id);
-      }
-    }
   }
 
   private setStatus(status: SyncStatus, error: string | null): void {

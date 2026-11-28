@@ -36,9 +36,16 @@ describe('conflict detection, backup codec & Dexie persistence', () => {
 
     const resolvedBoth = resolveConflict(conflict, 'both', asDeviceId('pc-1'), 3000);
     expect(resolvedBoth.primaryMemo.contentMd).toBe('라인1\nPC 수정');
+    expect(resolvedBoth.needsCloudPush).toBe(true);
     expect(resolvedBoth.duplicateCopy).toBeDefined();
     expect(resolvedBoth.duplicateCopy?.contentMd).toBe('라인1\nAndroid 수정');
     expect(resolvedBoth.duplicateCopy?.id).not.toBe(local.id);
+
+    // Adopting 'remote' keeps remote revision/device untouched and avoids ping-pong re-uploads
+    const resolvedRemote = resolveConflict(conflict, 'remote', asDeviceId('pc-1'), 3000);
+    expect(resolvedRemote.needsCloudPush).toBe(false);
+    expect(resolvedRemote.primaryMemo.revision).toBe(remote.revision);
+    expect(resolvedRemote.primaryMemo.updatedByDevice).toBe(remote.updatedByDevice);
   });
 
   it('round-trips full backup JSON and rejects invalid schema', () => {
@@ -96,6 +103,19 @@ describe('conflict detection, backup codec & Dexie persistence', () => {
     expect(all[0]?.title).toBe('영속성 테스트');
     // Outbox coalesces duplicate updates for the same memoId into a single pending entry
     expect(pending).toHaveLength(1);
+
+    // Compare-and-delete protects edits typed while an earlier upload is in flight
+    const snapshotBeforeEdit = pending[0]!;
+    await outbox.enqueue({ entityType: 'memo', entityId: memo.id, op: 'upsert' });
+    const removedStale = await outbox.remove(snapshotBeforeEdit.id, snapshotBeforeEdit.createdAt);
+    expect(removedStale).toBe(false);
+    const stillPending = await outbox.listPending();
+    expect(stillPending).toHaveLength(1);
+    expect(stillPending[0]!.createdAt).toBeGreaterThan(snapshotBeforeEdit.createdAt);
+
+    const removedCurrent = await outbox.remove(stillPending[0]!.id, stillPending[0]!.createdAt);
+    expect(removedCurrent).toBe(true);
+    expect(await outbox.listPending()).toHaveLength(0);
 
     await db.delete();
   });

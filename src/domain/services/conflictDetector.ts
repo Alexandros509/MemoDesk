@@ -72,6 +72,8 @@ export function computeLineDiff(baseText: string, compareText: string): DiffLine
 export interface ConflictResolutionResult {
   primaryMemo: Memo;
   duplicateCopy?: Memo;
+  /** False when adopting the remote memo as-is so we don't bump revision and trigger ping-pong conflicts */
+  needsCloudPush: boolean;
 }
 
 export function resolveConflict(
@@ -93,6 +95,7 @@ export function resolveConflict(
         updatedAt: now,
         updatedByDevice: deviceId,
       },
+      needsCloudPush: true,
     };
   }
 
@@ -100,10 +103,8 @@ export function resolveConflict(
     return {
       primaryMemo: {
         ...conflict.remoteMemo,
-        revision: nextRevision(maxRev),
-        updatedAt: now,
-        updatedByDevice: deviceId,
       },
+      needsCloudPush: false,
     };
   }
 
@@ -125,5 +126,6 @@ export function resolveConflict(
       updatedByDevice: deviceId,
     },
     duplicateCopy,
+    needsCloudPush: true,
   };
 }

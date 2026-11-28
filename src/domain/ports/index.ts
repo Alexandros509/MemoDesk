@@ -45,7 +45,12 @@ export interface SettingsRepository {
 export interface OutboxPort {
   enqueue(op: Omit<OutboxOperation, 'id' | 'createdAt' | 'retryCount'>): Promise<void>;
   listPending(): Promise<OutboxOperation[]>;
-  remove(id: string): Promise<void>;
+  /**
+   * Removes an outbox entry. When `expectedCreatedAt` is provided, deletion happens
+   * atomically ONLY if no newer edit overwrote the entry while sync was in flight.
+   * Returns true if the entry was removed, false if a newer change superseded it.
+   */
+  remove(id: string, expectedCreatedAt?: number): Promise<boolean>;
   clear(): Promise<void>;
 }
 
