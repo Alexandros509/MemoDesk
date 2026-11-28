@@ -1,0 +1,108 @@
+import Link from '@tiptap/extension-link';
+import Placeholder from '@tiptap/extension-placeholder';
+import TaskItem from '@tiptap/extension-task-item';
+import TaskList from '@tiptap/extension-task-list';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { useEffect, useRef } from 'react';
+import { markdownToTipTapHtml, tipTapHtmlToMarkdown } from './markdownCodec';
+
+export interface MemoMarkdownEditorProps {
+  memoId: string;
+  contentMd: string;
+  onChangeMd: (nextMd: string) => void;
+  onEditorReady?: (editor: Editor | null) => void;
+  autoFocus?: boolean;
+  className?: string;
+}
+
+export function MemoMarkdownEditor({
+  memoId,
+  contentMd,
+  onChangeMd,
+  onEditorReady,
+  autoFocus = false,
+  className = '',
+}: MemoMarkdownEditorProps) {
+  const lastEmittedMdRef = useRef<string>(contentMd);
+  const onChangeRef = useRef(onChangeMd);
+  onChangeRef.current = onChangeMd;
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+      }),
+      TaskList,
+      TaskItem.configure({
+        nested: false,
+      }),
+      Link.configure({
+        openOnClick: false,
+        autolink: true,
+      }),
+      Placeholder.configure({
+        placeholder: '여기를 클릭해 바로 작성하세요... (Ctrl+B 굵게 · - [ ] 체크박스)',
+      }),
+    ],
+    content: markdownToTipTapHtml(contentMd),
+    editorProps: {
+      attributes: {
+        class: 'memodesk-tiptap',
+        'data-testid': `memo-editor-${memoId}`,
+        spellcheck: 'false',
+      },
+      handleClick(_view, _pos, event) {
+        const target = event.target as HTMLElement | null;
+        const anchor = target?.closest('a');
+        if (anchor && (event.ctrlKey || event.metaKey)) {
+          const href = anchor.getAttribute('href');
+          if (href) window.open(href, '_blank', 'noopener,noreferrer');
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate({ editor: ed }) {
+      const md = tipTapHtmlToMarkdown(ed.getHTML());
+      if (md !== lastEmittedMdRef.current) {
+        lastEmittedMdRef.current = md;
+        onChangeRef.current(md);
+      }
+    },
+  });
+
+  useEffect(() => {
+    onEditorReady?.(editor ?? null);
+    return () => onEditorReady?.(null);
+  }, [editor, onEditorReady]);
+
+  // Sync external updates (e.g., switching tabs, conflict resolution, backup import, undo)
+  useEffect(() => {
+    if (!editor) return;
+    if (contentMd !== lastEmittedMdRef.current) {
+      lastEmittedMdRef.current = contentMd;
+      editor.commands.setContent(markdownToTipTapHtml(contentMd), false);
+    }
+  }, [editor, contentMd]);
+
+  useEffect(() => {
+    if (autoFocus && editor) {
+      editor.commands.focus('end');
+    }
+  }, [autoFocus, editor]);
+
+  return (
+    <div
+      className={`flex-1 min-h-0 overflow-y-auto px-3.5 pt-1.5 pb-3.5 cursor-text ${className}`}
+      onClick={(e) => {
+        // Clicking empty bottom space of the memo card immediately focuses cursor at the end (sticky-note UX)
+        if (editor && e.target === e.currentTarget) {
+          editor.commands.focus('end');
+        }
+      }}
+    >
+      <EditorContent editor={editor} className="h-full" />
+    </div>
+  );
+}

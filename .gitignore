@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+
+# Frontend, TypeScript & Tauri build outputs
+dist/
+*.tsbuildinfo
+src-tauri/target/
+src-tauri/gen/schemas/
+*.exe
+*.msi
+*.msix
+*.dmg
+*.AppImage
+*.apk
+*.aab
+
+# Personal memo backups & local runtime databases
+memodesk-backup*.json
+*.backup.json
+*.sqlite
+*.sqlite3
+*.db
+
+# Environment variables & Firebase / Auth credentials
+.env
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+firebase-adminsdk*.json
+*service-account*.json
+.firebaserc
+.firebase/
+firebase-debug*.log
+firestore-debug*.log
+
+# Android signing keys & local SDK config (Phase 3)
+*.keystore
+*.jks
+*.p12
+*.pem
+keystore.properties
+android/local.properties
+android/app/build/
+android/.gradle/
+
+# Test & coverage reports
+playwright-report/
+test-results/
+coverage/
+
+# Logs, OS & editor local files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

@@ -1,0 +1,44 @@
+import Dexie, { type Table } from 'dexie';
+import type {
+  AppearanceSettings,
+  Memo,
+  OutboxOperation,
+  SavedLayoutPreset,
+  SyncMetaRecord,
+  Workspace,
+} from '@/domain/models/types';
+
+export interface StoredSettingRow {
+  key: 'appearance';
+  value: AppearanceSettings;
+}
+
+export class MemoDeskDexieDb extends Dexie {
+  memos!: Table<Memo, string>;
+  workspaces!: Table<Workspace, string>;
+  presets!: Table<SavedLayoutPreset, string>;
+  settings!: Table<StoredSettingRow, string>;
+  outbox!: Table<OutboxOperation, string>;
+  syncMeta!: Table<SyncMetaRecord, string>;
+
+  constructor(dbName: string = 'MemoDeskDB') {
+    super(dbName);
+    this.version(1).stores({
+      memos: 'id, status, updatedAt, deletedAt, originWorkspaceId',
+      workspaces: 'id, updatedAt',
+      presets: 'id, createdAt',
+      settings: 'key',
+      outbox: 'id, entityType, entityId, createdAt',
+    });
+    this.version(2).stores({
+      memos: 'id, status, updatedAt, deletedAt, originWorkspaceId',
+      workspaces: 'id, updatedAt',
+      presets: 'id, createdAt',
+      settings: 'key',
+      outbox: 'id, entityType, entityId, createdAt',
+      syncMeta: 'key, entityType, entityId',
+    });
+  }
+}
+
+export const defaultDexieDb = new MemoDeskDexieDb();

@@ -1,0 +1,101 @@
+import type {
+  AppearanceSettings,
+  AuthUser,
+  ConflictRecord,
+  FirebaseConfigInput,
+  Memo,
+  OutboxOperation,
+  RemoteChangeEvent,
+  SavedLayoutPreset,
+  SyncMetaRecord,
+  SyncStatus,
+  Workspace,
+} from '../models/types';
+import type { LayoutPresetId, MemoId, Revision, WorkspaceId } from '../value-objects/ids';
+
+export interface MemoRepository {
+  getAll(): Promise<Memo[]>;
+  upsert(memo: Memo): Promise<void>;
+  bulkReplace(memos: Memo[]): Promise<void>;
+  hardDelete(memoId: MemoId): Promise<void>;
+}
+
+export interface WorkspaceRepository {
+  getAll(): Promise<Workspace[]>;
+  upsert(workspace: Workspace): Promise<void>;
+  bulkReplace(workspaces: Workspace[]): Promise<void>;
+  delete(workspaceId: WorkspaceId): Promise<void>;
+}
+
+export interface LayoutPresetRepository {
+  getAll(): Promise<SavedLayoutPreset[]>;
+  upsert(preset: SavedLayoutPreset): Promise<void>;
+  bulkReplace(presets: SavedLayoutPreset[]): Promise<void>;
+  delete(presetId: LayoutPresetId): Promise<void>;
+}
+
+export interface SettingsRepository {
+  get(): Promise<AppearanceSettings | null>;
+  save(settings: AppearanceSettings): Promise<void>;
+}
+
+export interface OutboxPort {
+  enqueue(op: Omit<OutboxOperation, 'id' | 'createdAt' | 'retryCount'>): Promise<void>;
+  listPending(): Promise<OutboxOperation[]>;
+  remove(id: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export interface SyncMetaPort {
+  get(entityType: OutboxOperation['entityType'], entityId: string): Promise<SyncMetaRecord | null>;
+  getAll(): Promise<SyncMetaRecord[]>;
+  set(record: Omit<SyncMetaRecord, 'key'>): Promise<void>;
+  remove(entityType: OutboxOperation['entityType'], entityId: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export interface AuthPort {
+  isConfigured(): boolean;
+  getConfig(): FirebaseConfigInput | null;
+  saveConfig(config: FirebaseConfigInput): Promise<void>;
+  clearConfig(): Promise<void>;
+  getCurrentUser(): AuthUser | null;
+  onAuthStateChanged(listener: (user: AuthUser | null) => void): () => void;
+  signInWithGoogle(): Promise<AuthUser>;
+  signOut(): Promise<void>;
+}
+
+export interface SyncPort {
+  readonly mode: 'local-only' | 'firebase';
+  getStatus(): SyncStatus;
+  getLastSyncedAt(): number | null;
+  getLastError(): string | null;
+  onStatusChange(listener: (status: SyncStatus, error: string | null) => void): () => void;
+  onRemoteChange(listener: (event: RemoteChangeEvent) => void): () => void;
+  onConflictDetected(listener: (conflict: ConflictRecord) => void): () => void;
+  startRealtime(userId: string): Promise<void>;
+  stopRealtime(): void;
+  triggerSync(): Promise<SyncStatus>;
+  acknowledgeRemoteRevision(memoId: MemoId, revision: Revision): Promise<void>;
+}
+
+export interface WindowStateSnapshot {
+  maximized: boolean;
+  fullscreen: boolean;
+}
+
+export interface PlatformWindowPort {
+  readonly isDesktopNative: boolean;
+  startDrag(): Promise<void>;
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<boolean>;
+  isMaximized(): Promise<boolean>;
+  toggleFullscreen(): Promise<boolean>;
+  onWindowStateChange(listener: (state: WindowStateSnapshot) => void): () => void;
+  hideToTray(): Promise<void>;
+  setAlwaysOnTop(pinned: boolean): Promise<void>;
+}
+
+export interface BackupPort {
+  downloadJson(filename: string, content: string): Promise<void>;
+}

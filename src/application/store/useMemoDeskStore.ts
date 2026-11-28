@@ -1,0 +1,1564 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_APPEARANCE,
+  type AppearanceSettings,
+  type AuthUser,
+  type BoardViewMode,
+  type BuiltInPresetKey,
+  type CanvasMemoItem,
+  type ConflictRecord,
+  type Memo,
+  type MemoColor,
+  type RemoteChangeEvent,
+  type SavedLayoutPreset,
+  type SidebarTab,
+  type SortMode,
+  type SplitDirection,
+  type SplitNode,
+  type SyncStatus,
+  type Workspace,
+  type WorkspaceIcon,
+} from '@/domain/models/types';
+import type {
+  AuthPort,
+  BackupPort,
+  LayoutPresetRepository,
+  MemoRepository,
+  OutboxPort,
+  PlatformWindowPort,
+  SettingsRepository,
+  SyncMetaPort,
+  SyncPort,
+  WorkspaceRepository,
+} from '@/domain/ports';
+import { parseAndValidateBackup, serializeBackup } from '@/domain/services/backupCodec';
+import {
+  bringCanvasItemToFront,
+  ensureCanvasItemsForMemos,
+  estimateNaturalMemoHeight,
+  packMasonryCanvasItems,
+  removeCanvasItem,
+  updateCanvasItemGeometry,
+} from '@/domain/services/canvasLayout';
+import {
+  detectMemoConflict,
+  resolveConflict,
+  type ConflictResolutionChoice,
+} from '@/domain/services/conflictDetector';
+import {
+  archiveMemoEntity,
+  createNewMemo,
+  restoreMemoEntity,
+  trashMemoEntity,
+  unarchiveMemoEntity,
+  updateMemoEntity,
+  type UpdateMemoPatch,
+} from '@/domain/services/memoLifecycle';
+import {
+  appendMemoToTree,
+  applyBuiltInPreset,
+  assignMemoToLeaf,
+  clearMemoFromTree,
+  closeLeaf,
+  collectLeafMemoIds,
+  extractSkeleton,
+  findLeafById,
+  hydrateSkeletonWithMemos,
+  splitLeafWithMemo,
+  swapLeafMemos,
+  updateSplitRatio,
+} from '@/domain/services/splitTree';
+import { parseFirebaseConfigInput } from '@/domain/services/syncMerge';
+import {
+  asDeviceId,
+  createLayoutPresetId,
+  createLeafId,
+  createSplitId,
+  createWorkspaceId,
+  type DeviceId,
+  type LayoutPresetId,
+  type LeafId,
+  type MemoId,
+  type SplitId,
+  type WorkspaceId,
+} from '@/domain/value-objects/ids';
+import { createSeedData } from '../seed/initialData';
+
+export interface MemoDeskPorts {
+  memoRepo: MemoRepository;
+  workspaceRepo: WorkspaceRepository;
+  presetRepo: LayoutPresetRepository;
+  settingsRepo: SettingsRepository;
+  outbox: OutboxPort;
+  syncMeta: SyncMetaPort;
+  auth: AuthPort;
+  sync: SyncPort;
+  platform: PlatformWindowPort;
+  backup: BackupPort;
+}
+
+export interface ToastNotice {
+  id: number;
+  message: string;
+  canUndoTrash?: boolean;
+}
+
+interface TrashUndoSnapshot {
+  memoId: MemoId;
+  previousMemo: Memo;
+  previousLayouts: Array<{
+    workspaceId: WorkspaceId;
+    layout: SplitNode;
+    canvasItems?: CanvasMemoItem[];
+  }>;
+}
+
+export interface MemoDeskState {
+  initialized: boolean;
+  deviceId: DeviceId;
+  memos: Record<string, Memo>;
+  workspaces: Workspace[];
+  savedLayouts: SavedLayoutPreset[];
+  settings: AppearanceSettings;
+  activeWorkspaceId: WorkspaceId | null;
+
+  // Cloud auth & sync state
+  authUser: AuthUser | null;
+  firebaseConfigured: boolean;
+  firebaseProjectId: string | null;
+  authLoading: boolean;
+  authError: string | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  lastSyncedAt: number | null;
+  syncModalOpen: boolean;
+
+  // UI view & native window state
+  sidebarOpen: boolean;
+  sidebarTab: SidebarTab;
+  searchQuery: string;
+  sortBy: SortMode;
+  focusedMemoId: MemoId | null;
+  alwaysOnTop: boolean;
+  isMaximized: boolean;
+  isFullscreen: boolean;
+  minimizedToTray: boolean;
+  commandOpen: boolean;
+  conflictQueue: ConflictRecord[];
+  activeConflict: ConflictRecord | null;
+  pendingPermanentDeleteId: MemoId | null;
+  toast: ToastNotice | null;
+  lastTrashUndo: TrashUndoSnapshot | null;
+
+  // Actions
+  bootstrap: () => Promise<void>;
+  setSidebarOpen: (open: boolean) => void;
+  setSidebarTab: (tab: SidebarTab) => void;
+  setSearchQuery: (q: string) => void;
+  setSortBy: (sort: SortMode) => void;
+  setActiveWorkspace: (workspaceId: WorkspaceId) => void;
+  addWorkspace: (name?: string, icon?: WorkspaceIcon) => Promise<void>;
+  setFocusedMemoId: (memoId: MemoId | null) => void;
+  setCommandOpen: (open: boolean) => void;
+  setSyncModalOpen: (open: boolean) => void;
+  setPendingPermanentDeleteId: (memoId: MemoId | null) => void;
+  clearToast: () => void;
+
+  // Cloud Auth & Config
+  saveFirebaseConfig: (rawInput: string) => Promise<boolean>;
+  clearFirebaseConfig: () => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  signOut: () => Promise<void>;
+
+  // Memo lifecycle
+  createMemo: (opts?: {
+    targetLeafId?: LeafId;
+    template?: 'blank' | 'checklist';
+    position?: { x: number; y: number };
+    boardWidth?: number;
+  }) => Promise<MemoId>;
+  updateMemo: (memoId: MemoId, patch: UpdateMemoPatch) => Promise<void>;
+  closeMemoFromBoard: (leafId: LeafId, collapseSlot?: boolean) => Promise<void>;
+  closeMemoFromActiveWorkspace: (memoId: MemoId) => Promise<void>;
+  openMemoInBoard: (
+    memoId: MemoId,
+    targetLeafId?: LeafId,
+    position?: { x: number; y: number },
+    boardWidth?: number,
+  ) => Promise<void>;
+  archiveMemo: (memoId: MemoId) => Promise<void>;
+  trashMemo: (memoId: MemoId) => Promise<void>;
+  undoLastTrash: () => Promise<void>;
+  restoreMemo: (memoId: MemoId) => Promise<void>;
+  permanentDeleteMemo: (memoId: MemoId) => Promise<void>;
+
+  // Split tree & freeform variable-size canvas layouts
+  setWorkspaceViewMode: (mode: BoardViewMode, boardWidth?: number) => Promise<void>;
+  moveCanvasMemo: (memoId: MemoId, x: number, y: number) => void;
+  resizeCanvasMemo: (memoId: MemoId, width: number, height: number) => void;
+  bringCanvasMemoToFront: (memoId: MemoId) => void;
+  fitCanvasMemoHeight: (memoId: MemoId) => Promise<void>;
+  autoArrangeCanvas: (boardWidth: number, fitContentHeight?: boolean) => Promise<void>;
+  splitPane: (leafId: LeafId, dir: SplitDirection) => Promise<MemoId | null>;
+  resizeSplit: (splitId: SplitId, ratio: number) => void;
+  commitActiveWorkspaceLayout: () => Promise<void>;
+  swapLeaves: (leafA: LeafId, leafB: LeafId) => Promise<void>;
+  applyPreset: (preset: BuiltInPresetKey) => Promise<void>;
+  saveCurrentLayout: (name: string) => Promise<void>;
+  loadSavedLayout: (presetId: LayoutPresetId) => Promise<void>;
+  deleteSavedLayout: (presetId: LayoutPresetId) => Promise<void>;
+
+  // Theme & appearance
+  updateSettings: (patch: Partial<AppearanceSettings>) => Promise<void>;
+
+  // Sync, conflicts, backup & desktop window
+  triggerSync: () => Promise<void>;
+  cycleSyncStatusPreview: () => void;
+  simulateConflictPreview: () => void;
+  resolveActiveConflict: (choice: ConflictResolutionChoice) => Promise<void>;
+  dismissConflict: () => void;
+  exportBackupJson: () => Promise<string>;
+  importBackupJson: (rawJson: string) => Promise<void>;
+  toggleAlwaysOnTop: () => Promise<void>;
+  hideToTray: () => Promise<void>;
+  restoreFromTray: () => void;
+  startWindowDrag: () => Promise<void>;
+  minimizeWindow: () => Promise<void>;
+  toggleMaximize: () => Promise<void>;
+  toggleFullscreen: () => Promise<void>;
+}
+
+let portsRef: MemoDeskPorts | null = null;
+let portSubscriptions: Array<() => void> = [];
+let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let toastSeq = 0;
+
+function cleanupRuntimeHandles(): void {
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+  }
+  for (const unsub of portSubscriptions) {
+    unsub();
+  }
+  portSubscriptions = [];
+}
+
+function requirePorts(): MemoDeskPorts {
+  if (!portsRef) {
+    throw new Error('MemoDeskPorts have not been initialized. Call configureMemoDeskPorts() first.');
+  }
+  return portsRef;
+}
+
+export function configureMemoDeskPorts(ports: MemoDeskPorts): void {
+  cleanupRuntimeHandles();
+  portsRef = ports;
+}
+
+function getOrCreateDeviceId(): DeviceId {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    const key = 'memodesk_device_id';
+    const existing = window.localStorage.getItem(key);
+    if (existing) return asDeviceId(existing);
+    const created = `device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    window.localStorage.setItem(key, created);
+    return asDeviceId(created);
+  }
+  return asDeviceId('pc-local');
+}
+
+function sortWorkspaces(list: Workspace[]): Workspace[] {
+  return [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+function getOpenMemoIdsForWorkspace(ws: Workspace): MemoId[] {
+  const fromTree = collectLeafMemoIds(ws.layout);
+  const fromCanvas = (ws.canvasItems ?? []).map((c) => c.memoId);
+  const seen = new Set<MemoId>();
+  const combined: MemoId[] = [];
+  for (const id of [...fromCanvas, ...fromTree]) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      combined.push(id);
+    }
+  }
+  return combined;
+}
+
+export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
+  const showToast = (message: string, canUndoTrash = false) => {
+    toastSeq += 1;
+    set({ toast: { id: toastSeq, message, canUndoTrash } });
+  };
+
+  const scheduleAutoSync = (delayMs = 700) => {
+    const ports = portsRef;
+    if (!ports || !get().authUser) return;
+    if (autoSyncTimer) {
+      clearTimeout(autoSyncTimer);
+    }
+    autoSyncTimer = setTimeout(() => {
+      autoSyncTimer = null;
+      if (!get().authUser || !portsRef) return;
+      void portsRef.sync.triggerSync();
+    }, delayMs);
+  };
+
+  const applyRemoteEvent = (event: RemoteChangeEvent) => {
+    set((s) => {
+      if (event.entityType === 'snapshot') {
+        const memoRecord: Record<string, Memo> = {};
+        for (const m of event.memos) {
+          memoRecord[m.id] = m;
+        }
+        const sortedWs = sortWorkspaces(event.workspaces);
+        const stillHasActive = sortedWs.some((w) => w.id === s.activeWorkspaceId);
+        const nextActiveId = stillHasActive ? s.activeWorkspaceId : (sortedWs[0]?.id ?? null);
+        return {
+          memos: memoRecord,
+          workspaces: sortedWs,
+          savedLayouts: event.presets,
+          settings: event.settings ?? s.settings,
+          activeWorkspaceId: nextActiveId,
+          focusedMemoId: s.focusedMemoId && memoRecord[s.focusedMemoId] ? s.focusedMemoId : null,
+        };
+      }
+
+      if (event.entityType === 'memo') {
+        if (event.op === 'delete') {
+          const nextMemos = { ...s.memos };
+          delete nextMemos[event.memoId];
+          return {
+            memos: nextMemos,
+            focusedMemoId: s.focusedMemoId === event.memoId ? null : s.focusedMemoId,
+          };
+        }
+        return {
+          memos: { ...s.memos, [event.memo.id]: event.memo },
+        };
+      }
+
+      if (event.entityType === 'workspace') {
+        if (event.op === 'delete') {
+          const filtered = s.workspaces.filter((w) => w.id !== event.workspaceId);
+          return {
+            workspaces: filtered,
+            activeWorkspaceId:
+              s.activeWorkspaceId === event.workspaceId
+                ? (filtered[0]?.id ?? null)
+                : s.activeWorkspaceId,
+          };
+        }
+        const exists = s.workspaces.some((w) => w.id === event.workspace.id);
+        const updatedList = exists
+          ? s.workspaces.map((w) => (w.id === event.workspace.id ? event.workspace : w))
+          : [...s.workspaces, event.workspace];
+        return {
+          workspaces: sortWorkspaces(updatedList),
+        };
+      }
+
+      if (event.entityType === 'preset') {
+        if (event.op === 'delete') {
+          return {
+            savedLayouts: s.savedLayouts.filter((p) => p.id !== event.presetId),
+          };
+        }
+        const exists = s.savedLayouts.some((p) => p.id === event.preset.id);
+        return {
+          savedLayouts: exists
+            ? s.savedLayouts.map((p) => (p.id === event.preset.id ? event.preset : p))
+            : [...s.savedLayouts, event.preset],
+        };
+      }
+
+      return { settings: event.settings };
+    });
+  };
+
+  const enqueueConflict = (conflict: ConflictRecord) => {
+    set((s) => {
+      const filtered = s.conflictQueue.filter((c) => c.memoId !== conflict.memoId);
+      const nextQueue = [...filtered, conflict];
+      return {
+        conflictQueue: nextQueue,
+        activeConflict: nextQueue[0] ?? null,
+      };
+    });
+  };
+
+  return {
+    initialized: false,
+    deviceId: getOrCreateDeviceId(),
+    memos: {},
+    workspaces: [],
+    savedLayouts: [],
+    settings: { ...DEFAULT_APPEARANCE },
+    activeWorkspaceId: null,
+
+    authUser: null,
+    firebaseConfigured: false,
+    firebaseProjectId: null,
+    authLoading: false,
+    authError: null,
+    syncStatus: 'local',
+    syncError: null,
+    lastSyncedAt: null,
+    syncModalOpen: false,
+
+    sidebarOpen: false,
+    sidebarTab: 'all',
+    searchQuery: '',
+    sortBy: 'updated',
+    focusedMemoId: null,
+    alwaysOnTop: false,
+    isMaximized: false,
+    isFullscreen: false,
+    minimizedToTray: false,
+    commandOpen: false,
+    conflictQueue: [],
+    activeConflict: null,
+    pendingPermanentDeleteId: null,
+    toast: null,
+    lastTrashUndo: null,
+
+    bootstrap: async () => {
+      const ports = requirePorts();
+      cleanupRuntimeHandles();
+
+      const [storedMemos, storedWorkspaces, storedPresets, storedSettings, initialMaximized] =
+        await Promise.all([
+          ports.memoRepo.getAll(),
+          ports.workspaceRepo.getAll(),
+          ports.presetRepo.getAll(),
+          ports.settingsRepo.get(),
+          ports.platform.isMaximized().catch(() => false),
+        ]);
+
+      let memosList = storedMemos;
+      let workspaces = storedWorkspaces;
+      let savedLayouts = storedPresets;
+      const settings = storedSettings ?? { ...DEFAULT_APPEARANCE };
+
+      if (workspaces.length === 0) {
+        const seed = createSeedData(get().deviceId);
+        memosList = seed.memos;
+        workspaces = seed.workspaces;
+        savedLayouts = seed.savedLayouts;
+        await Promise.all([
+          ports.memoRepo.bulkReplace(memosList),
+          ports.workspaceRepo.bulkReplace(workspaces),
+          ports.presetRepo.bulkReplace(savedLayouts),
+          ports.settingsRepo.save(settings),
+        ]);
+      }
+
+      const memoRecord: Record<string, Memo> = {};
+      for (const m of memosList) {
+        memoRecord[m.id] = m;
+      }
+
+      const savedActiveWsId =
+        typeof window !== 'undefined' && window.localStorage
+          ? window.localStorage.getItem('memodesk_active_ws_id')
+          : null;
+      const resolvedActiveWs =
+        workspaces.find((w) => w.id === savedActiveWsId) ?? workspaces[0];
+
+      const cfg = ports.auth.getConfig();
+      const initialUser = ports.auth.getCurrentUser();
+
+      set({
+        initialized: true,
+        memos: memoRecord,
+        workspaces,
+        savedLayouts,
+        settings,
+        activeWorkspaceId: resolvedActiveWs?.id ?? null,
+        firebaseConfigured: ports.auth.isConfigured(),
+        firebaseProjectId: cfg?.projectId ?? null,
+        authUser: initialUser,
+        isMaximized: initialMaximized,
+        syncStatus: ports.sync.getStatus(),
+        syncError: ports.sync.getLastError(),
+        lastSyncedAt: ports.sync.getLastSyncedAt(),
+      });
+
+      // Wire live Sync, Auth & Native Window state subscriptions
+      let activeRealtimeUid: string | null = null;
+
+      portSubscriptions.push(
+        ports.platform.onWindowStateChange(({ maximized, fullscreen }) => {
+          set({ isMaximized: maximized, isFullscreen: fullscreen });
+        }),
+        ports.sync.onStatusChange((status, error) => {
+          set({
+            syncStatus: status,
+            syncError: error,
+            lastSyncedAt: ports.sync.getLastSyncedAt(),
+          });
+        }),
+        ports.sync.onRemoteChange((event) => {
+          applyRemoteEvent(event);
+        }),
+        ports.sync.onConflictDetected((conflict) => {
+          enqueueConflict(conflict);
+        }),
+        ports.auth.onAuthStateChanged((user) => {
+          set({ authUser: user, authError: null });
+          if (user && activeRealtimeUid !== user.uid) {
+            activeRealtimeUid = user.uid;
+            void ports.sync.startRealtime(user.uid);
+          } else if (!user && activeRealtimeUid !== null) {
+            activeRealtimeUid = null;
+            ports.sync.stopRealtime();
+          }
+        }),
+      );
+
+      if (!initialUser) {
+        const status = await ports.sync.triggerSync();
+        set({ syncStatus: status });
+      }
+    },
+
+    setSidebarOpen: (open) => set({ sidebarOpen: open }),
+    setSidebarTab: (tab) => set({ sidebarTab: tab }),
+    setSearchQuery: (q) => set({ searchQuery: q }),
+    setSortBy: (sort) => set({ sortBy: sort }),
+    setActiveWorkspace: (workspaceId) => {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('memodesk_active_ws_id', workspaceId);
+      }
+      set({ activeWorkspaceId: workspaceId, focusedMemoId: null });
+    },
+    setFocusedMemoId: (memoId) => set({ focusedMemoId: memoId }),
+    setCommandOpen: (open) => set({ commandOpen: open }),
+    setSyncModalOpen: (open) => set({ syncModalOpen: open, authError: open ? get().authError : null }),
+    setPendingPermanentDeleteId: (memoId) => set({ pendingPermanentDeleteId: memoId }),
+    clearToast: () => set({ toast: null }),
+
+    saveFirebaseConfig: async (rawInput) => {
+      const ports = requirePorts();
+      try {
+        const parsed = parseFirebaseConfigInput(rawInput);
+        await ports.auth.saveConfig(parsed);
+        set({
+          firebaseConfigured: true,
+          firebaseProjectId: parsed.projectId,
+          authError: null,
+        });
+        showToast('Firebase 설정을 저장했습니다 · Google 로그인을 진행해 주세요.');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Firebase 설정을 확인해 주세요.';
+        set({ authError: msg });
+        return false;
+      }
+    },
+
+    clearFirebaseConfig: async () => {
+      const ports = requirePorts();
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+      ports.sync.stopRealtime();
+      await ports.auth.clearConfig();
+      const cfg = ports.auth.getConfig();
+      set({
+        authUser: null,
+        firebaseConfigured: ports.auth.isConfigured(),
+        firebaseProjectId: cfg?.projectId ?? null,
+        syncStatus: 'local',
+        syncError: null,
+        authError: null,
+      });
+      showToast('Firebase 연결 설정을 초기화했습니다.');
+    },
+
+    signInWithGoogle: async () => {
+      const ports = requirePorts();
+      set({ authLoading: true, authError: null });
+      try {
+        const user = await ports.auth.signInWithGoogle();
+        set({ authUser: user, authLoading: false, authError: null });
+        showToast(`Google 로그인 완료 (${user.email ?? user.displayName ?? '연결됨'})`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Google 로그인에 실패했습니다.';
+        set({ authLoading: false, authError: msg });
+      }
+    },
+
+    signOut: async () => {
+      const ports = requirePorts();
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+      ports.sync.stopRealtime();
+      await ports.auth.signOut();
+      set({
+        authUser: null,
+        syncStatus: 'local',
+        syncError: null,
+        authError: null,
+      });
+      showToast('Google 계정에서 로그아웃했습니다 · 로컬 메모는 그대로 유지됩니다.');
+    },
+
+    addWorkspace: async (name, icon = 'folder') => {
+      const ports = requirePorts();
+      const existing = get().workspaces;
+      const activeWs = existing.find((w) => w.id === get().activeWorkspaceId);
+      const count = existing.length + 1;
+      const maxOrder = existing.reduce((max, w) => Math.max(max, w.order ?? 0), -1);
+      const ws: Workspace = {
+        id: createWorkspaceId(),
+        name: name?.trim() || `공간 ${count}`,
+        icon,
+        order: maxOrder + 1,
+        viewMode: activeWs?.viewMode ?? 'split',
+        layout: {
+          type: 'split',
+          id: createSplitId(),
+          dir: 'row',
+          ratio: 0.5,
+          a: { type: 'leaf', id: createLeafId(), memoId: null },
+          b: { type: 'leaf', id: createLeafId(), memoId: null },
+        },
+        canvasItems: [],
+        updatedAt: Date.now(),
+      };
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('memodesk_active_ws_id', ws.id);
+      }
+      set((s) => ({
+        workspaces: [...s.workspaces, ws],
+        activeWorkspaceId: ws.id,
+        focusedMemoId: null,
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(ws);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: ws.id, op: 'upsert' });
+      scheduleAutoSync(250);
+      showToast(`"${ws.name}" 작업공간을 만들었습니다.`);
+    },
+
+    createMemo: async (opts = {}) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, settings, deviceId, memos } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
+      if (!activeWs) throw new Error('활성 작업공간이 없습니다.');
+
+      const contentMd =
+        opts.template === 'checklist' ? '- [ ] 할 일 1\n- [ ] 할 일 2' : '';
+      const title = opts.template === 'checklist' ? '체크리스트' : '';
+      const memo = createNewMemo({
+        title,
+        contentMd,
+        color: settings.defaultMemoColor,
+        originWorkspaceId: activeWs.id,
+        deviceId,
+      });
+
+      const nextMemos = { ...memos, [memo.id]: memo };
+      const nextLayout = opts.targetLeafId
+        ? assignMemoToLeaf(activeWs.layout, opts.targetLeafId, memo.id)
+        : appendMemoToTree(activeWs.layout, memo.id);
+
+      const shouldUpdateCanvas =
+        activeWs.viewMode === 'canvas' || (activeWs.canvasItems && activeWs.canvasItems.length > 0);
+      const nextCanvasItems = shouldUpdateCanvas
+        ? ensureCanvasItemsForMemos(
+            activeWs.canvasItems,
+            [...getOpenMemoIdsForWorkspace(activeWs), memo.id],
+            nextMemos,
+            opts.boardWidth ?? (typeof window !== 'undefined' ? window.innerWidth - 40 : 1200),
+            settings.tileGap + 4,
+            opts.position ? { memoId: memo.id, x: opts.position.x, y: opts.position.y } : undefined,
+          )
+        : activeWs.canvasItems;
+
+      const updatedWs: Workspace = {
+        ...activeWs,
+        layout: nextLayout,
+        canvasItems: nextCanvasItems,
+        updatedAt: Date.now(),
+      };
+
+      set((s) => ({
+        memos: { ...s.memos, [memo.id]: memo },
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ports.memoRepo.upsert(memo),
+        ports.workspaceRepo.upsert(updatedWs),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: memo.id, op: 'upsert' }),
+        ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' }),
+      ]);
+      scheduleAutoSync(300);
+      showToast('새 메모가 즉시 저장되었습니다.');
+      return memo.id;
+    },
+
+    updateMemo: async (memoId, patch) => {
+      const ports = requirePorts();
+      const existing = get().memos[memoId];
+      if (!existing) return;
+      const updated = updateMemoEntity(existing, patch, get().deviceId);
+      set((s) => ({
+        memos: { ...s.memos, [memoId]: updated },
+        syncStatus: 'local',
+      }));
+      await ports.memoRepo.upsert(updated);
+      await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
+      scheduleAutoSync(850);
+    },
+
+    closeMemoFromBoard: async (leafId, collapseSlot = true) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const closedMemoId = findLeafById(activeWs.layout, leafId)?.memoId ?? null;
+      const nextLayout = closeLeaf(activeWs.layout, leafId, collapseSlot);
+      const nextCanvasItems =
+        closedMemoId && activeWs.canvasItems
+          ? removeCanvasItem(activeWs.canvasItems, closedMemoId)
+          : activeWs.canvasItems;
+      const updatedWs: Workspace = {
+        ...activeWs,
+        layout: nextLayout,
+        canvasItems: nextCanvasItems,
+        updatedAt: Date.now(),
+      };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast('화면에서 닫았습니다 · 메모는 보관함에 유지됩니다.');
+    },
+
+    closeMemoFromActiveWorkspace: async (memoId) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const nextLayout = clearMemoFromTree(activeWs.layout, memoId);
+      const nextCanvasItems = activeWs.canvasItems
+        ? removeCanvasItem(activeWs.canvasItems, memoId)
+        : activeWs.canvasItems;
+      const updatedWs: Workspace = {
+        ...activeWs,
+        layout: nextLayout,
+        canvasItems: nextCanvasItems,
+        updatedAt: Date.now(),
+      };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        focusedMemoId: s.focusedMemoId === memoId ? null : s.focusedMemoId,
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast('화면에서 닫았습니다 · 메모는 보관함에 유지됩니다.');
+    },
+
+    openMemoInBoard: async (memoId, targetLeafId, position, boardWidth) => {
+      const ports = requirePorts();
+      const existing = get().memos[memoId];
+      if (!existing || existing.status === 'trashed') return;
+
+      const memo =
+        existing.status === 'archived'
+          ? unarchiveMemoEntity(existing, get().deviceId)
+          : existing;
+
+      const { activeWorkspaceId, workspaces, memos, settings } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
+      if (!activeWs) return;
+
+      const nextMemos = { ...memos, [memo.id]: memo };
+      const nextLayout = targetLeafId
+        ? assignMemoToLeaf(activeWs.layout, targetLeafId, memo.id)
+        : appendMemoToTree(activeWs.layout, memo.id);
+
+      let nextCanvasItems = activeWs.canvasItems;
+      if (activeWs.viewMode === 'canvas' || (activeWs.canvasItems && activeWs.canvasItems.length > 0)) {
+        nextCanvasItems = ensureCanvasItemsForMemos(
+          activeWs.canvasItems,
+          [...getOpenMemoIdsForWorkspace(activeWs), memo.id],
+          nextMemos,
+          boardWidth ?? (typeof window !== 'undefined' ? window.innerWidth - 40 : 1200),
+          settings.tileGap + 4,
+          position ? { memoId: memo.id, x: position.x, y: position.y } : undefined,
+        );
+        if (position) {
+          nextCanvasItems = updateCanvasItemGeometry(nextCanvasItems, memo.id, {
+            x: position.x,
+            y: position.y,
+          });
+        }
+        nextCanvasItems = bringCanvasItemToFront(nextCanvasItems, memo.id);
+      }
+
+      const updatedWs: Workspace = {
+        ...activeWs,
+        layout: nextLayout,
+        canvasItems: nextCanvasItems,
+        updatedAt: Date.now(),
+      };
+
+      set((s) => ({
+        memos: { ...s.memos, [memo.id]: memo },
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        commandOpen: false,
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        memo !== existing ? ports.memoRepo.upsert(memo) : Promise.resolve(),
+        memo !== existing
+          ? ports.outbox.enqueue({ entityType: 'memo', entityId: memo.id, op: 'upsert' })
+          : Promise.resolve(),
+        ports.workspaceRepo.upsert(updatedWs),
+        ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' }),
+      ]);
+      scheduleAutoSync(300);
+    },
+
+    archiveMemo: async (memoId) => {
+      const ports = requirePorts();
+      const existing = get().memos[memoId];
+      if (!existing) return;
+
+      const archived = archiveMemoEntity(existing, get().deviceId);
+      const now = Date.now();
+      const changedWsIds: WorkspaceId[] = [];
+      const nextWorkspaces = get().workspaces.map((ws) => {
+        const cleanedLayout = clearMemoFromTree(ws.layout, memoId);
+        const hadCanvas = Boolean(ws.canvasItems?.some((c) => c.memoId === memoId));
+        if (cleanedLayout === ws.layout && !hadCanvas) return ws;
+        changedWsIds.push(ws.id);
+        return {
+          ...ws,
+          layout: cleanedLayout,
+          canvasItems: hadCanvas ? removeCanvasItem(ws.canvasItems, memoId) : ws.canvasItems,
+          updatedAt: now,
+        };
+      });
+
+      set((s) => ({
+        memos: { ...s.memos, [memoId]: archived },
+        workspaces: nextWorkspaces,
+        focusedMemoId: s.focusedMemoId === memoId ? null : s.focusedMemoId,
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ports.memoRepo.upsert(archived),
+        ports.workspaceRepo.bulkReplace(nextWorkspaces),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' }),
+        ...changedWsIds.map((wsId) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: wsId, op: 'upsert' }),
+        ),
+      ]);
+      scheduleAutoSync(300);
+      showToast('보관처리 되었습니다 · 보관됨 탭에서 언제든 다시 열 수 있습니다.');
+    },
+
+    trashMemo: async (memoId) => {
+      const ports = requirePorts();
+      const existing = get().memos[memoId];
+      if (!existing) return;
+
+      const snapshot: TrashUndoSnapshot = {
+        memoId,
+        previousMemo: existing,
+        previousLayouts: get().workspaces.map((ws) => ({
+          workspaceId: ws.id,
+          layout: structuredClone(ws.layout),
+          canvasItems: ws.canvasItems ? structuredClone(ws.canvasItems) : undefined,
+        })),
+      };
+
+      const trashed = trashMemoEntity(existing, get().deviceId);
+      const now = Date.now();
+      const changedWsIds: WorkspaceId[] = [];
+      const nextWorkspaces = get().workspaces.map((ws) => {
+        const cleanedLayout = clearMemoFromTree(ws.layout, memoId);
+        const hadCanvas = Boolean(ws.canvasItems?.some((c) => c.memoId === memoId));
+        if (cleanedLayout === ws.layout && !hadCanvas) return ws;
+        changedWsIds.push(ws.id);
+        return {
+          ...ws,
+          layout: cleanedLayout,
+          canvasItems: hadCanvas ? removeCanvasItem(ws.canvasItems, memoId) : ws.canvasItems,
+          updatedAt: now,
+        };
+      });
+
+      set((s) => ({
+        memos: { ...s.memos, [memoId]: trashed },
+        workspaces: nextWorkspaces,
+        focusedMemoId: s.focusedMemoId === memoId ? null : s.focusedMemoId,
+        lastTrashUndo: snapshot,
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ports.memoRepo.upsert(trashed),
+        ports.workspaceRepo.bulkReplace(nextWorkspaces),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' }),
+        ...changedWsIds.map((wsId) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: wsId, op: 'upsert' }),
+        ),
+      ]);
+      scheduleAutoSync(400);
+      showToast('휴지통으로 이동했습니다.', true);
+    },
+
+    undoLastTrash: async () => {
+      const ports = requirePorts();
+      const snap = get().lastTrashUndo;
+      if (!snap) return;
+
+      const currentMemo = get().memos[snap.memoId];
+      const restoredMemo: Memo = currentMemo
+        ? {
+            ...snap.previousMemo,
+            revision: ((currentMemo.revision as number) + 1) as Memo['revision'],
+            updatedAt: Date.now(),
+            updatedByDevice: get().deviceId,
+          }
+        : snap.previousMemo;
+
+      const now = Date.now();
+      const nextWorkspaces = get().workspaces.map((ws) => {
+        const saved = snap.previousLayouts.find((p) => p.workspaceId === ws.id);
+        return saved
+          ? { ...ws, layout: saved.layout, canvasItems: saved.canvasItems, updatedAt: now }
+          : ws;
+      });
+
+      set((s) => ({
+        memos: { ...s.memos, [snap.memoId]: restoredMemo },
+        workspaces: nextWorkspaces,
+        lastTrashUndo: null,
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ports.memoRepo.upsert(restoredMemo),
+        ports.workspaceRepo.bulkReplace(nextWorkspaces),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: snap.memoId, op: 'upsert' }),
+        ...nextWorkspaces.map((ws) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: ws.id, op: 'upsert' }),
+        ),
+      ]);
+      scheduleAutoSync(300);
+      showToast('삭제를 실행 취소했습니다.');
+    },
+
+    restoreMemo: async (memoId) => {
+      const ports = requirePorts();
+      const existing = get().memos[memoId];
+      if (!existing || existing.status !== 'trashed') return;
+
+      const restored = restoreMemoEntity(existing, get().deviceId);
+      const { workspaces, activeWorkspaceId, memos, settings } = get();
+      const nextMemos = { ...memos, [memoId]: restored };
+      const targetWs =
+        workspaces.find((w) => w.id === restored.originWorkspaceId) ??
+        workspaces.find((w) => w.id === activeWorkspaceId) ??
+        workspaces[0];
+
+      let nextWorkspaces = workspaces;
+      if (targetWs) {
+        const nextCanvas =
+          targetWs.viewMode === 'canvas' || (targetWs.canvasItems && targetWs.canvasItems.length > 0)
+            ? ensureCanvasItemsForMemos(
+                targetWs.canvasItems,
+                [...getOpenMemoIdsForWorkspace(targetWs), restored.id],
+                nextMemos,
+                typeof window !== 'undefined' ? window.innerWidth - 40 : 1200,
+                settings.tileGap + 4,
+              )
+            : targetWs.canvasItems;
+        const updatedWs: Workspace = {
+          ...targetWs,
+          layout: appendMemoToTree(targetWs.layout, restored.id),
+          canvasItems: nextCanvas,
+          updatedAt: Date.now(),
+        };
+        nextWorkspaces = workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w));
+      }
+
+      set((s) => ({
+        memos: { ...s.memos, [memoId]: restored },
+        workspaces: nextWorkspaces,
+        activeWorkspaceId: targetWs ? targetWs.id : s.activeWorkspaceId,
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ports.memoRepo.upsert(restored),
+        ports.workspaceRepo.bulkReplace(nextWorkspaces),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' }),
+        targetWs
+          ? ports.outbox.enqueue({ entityType: 'workspace', entityId: targetWs.id, op: 'upsert' })
+          : Promise.resolve(),
+      ]);
+      scheduleAutoSync(300);
+      showToast(`"${restored.title || '제목 없음'}" 복원 완료`);
+    },
+
+    permanentDeleteMemo: async (memoId) => {
+      const ports = requirePorts();
+      const existing = get().memos[memoId];
+      if (!existing || existing.status !== 'trashed') return;
+
+      const nextMemos = { ...get().memos };
+      delete nextMemos[memoId];
+
+      set({
+        memos: nextMemos,
+        pendingPermanentDeleteId: null,
+        syncStatus: 'local',
+      });
+
+      await Promise.all([
+        ports.memoRepo.hardDelete(memoId),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'delete' }),
+      ]);
+      scheduleAutoSync(250);
+      showToast('메모를 영구 삭제했습니다.');
+    },
+
+    setWorkspaceViewMode: async (mode, boardWidth) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, memos, settings } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const width = boardWidth ?? (typeof window !== 'undefined' ? window.innerWidth - 40 : 1200);
+      const nextCanvasItems =
+        mode === 'canvas'
+          ? ensureCanvasItemsForMemos(
+              activeWs.canvasItems,
+              getOpenMemoIdsForWorkspace(activeWs),
+              memos,
+              width,
+              settings.tileGap + 4,
+            )
+          : activeWs.canvasItems;
+
+      const updatedWs: Workspace = {
+        ...activeWs,
+        viewMode: mode,
+        canvasItems: nextCanvasItems,
+        updatedAt: Date.now(),
+      };
+
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast(
+        mode === 'canvas'
+          ? '자유 크기 보드 모드 · 메모마다 가로·세로 크기를 자유롭게 조절하세요.'
+          : '분할 타일링 모드로 전환했습니다.',
+      );
+    },
+
+    moveCanvasMemo: (memoId, x, y) => {
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs || !activeWs.canvasItems) return;
+      const nextItems = updateCanvasItemGeometry(activeWs.canvasItems, memoId, { x, y });
+      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+      }));
+    },
+
+    resizeCanvasMemo: (memoId, width, height) => {
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs || !activeWs.canvasItems) return;
+      const nextItems = updateCanvasItemGeometry(activeWs.canvasItems, memoId, { width, height });
+      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+      }));
+    },
+
+    bringCanvasMemoToFront: (memoId) => {
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs || !activeWs.canvasItems) return;
+      const nextItems = bringCanvasItemToFront(activeWs.canvasItems, memoId);
+      if (nextItems === activeWs.canvasItems) return;
+      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+      }));
+    },
+
+    fitCanvasMemoHeight: async (memoId) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, memos } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      const memo = memos[memoId];
+      if (!activeWs || !activeWs.canvasItems || !memo) return;
+      const current = activeWs.canvasItems.find((i) => i.memoId === memoId);
+      if (!current) return;
+
+      const naturalHeight = estimateNaturalMemoHeight(memo, current.width);
+      const nextItems = updateCanvasItemGeometry(activeWs.canvasItems, memoId, {
+        height: naturalHeight,
+      });
+      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+    },
+
+    autoArrangeCanvas: async (boardWidth, fitContentHeight = false) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, memos, settings } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const activeMemos = getOpenMemoIdsForWorkspace(activeWs)
+        .map((id) => memos[id])
+        .filter((m): m is Memo => Boolean(m && m.status === 'active'));
+
+      const packed = packMasonryCanvasItems(
+        activeMemos,
+        boardWidth,
+        settings.tileGap + 4,
+        activeWs.canvasItems,
+        fitContentHeight,
+      );
+      const updatedWs: Workspace = {
+        ...activeWs,
+        viewMode: 'canvas',
+        canvasItems: packed,
+        updatedAt: Date.now(),
+      };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast(
+        fitContentHeight
+          ? '내용 길이에 맞춰 겹치지 않게 자동 정리했습니다.'
+          : '현재 카드 크기를 유지해 겹치지 않게 정리했습니다.',
+      );
+    },
+
+    splitPane: async (leafId, dir) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, settings, deviceId } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return null;
+
+      const memo = createNewMemo({
+        color: settings.defaultMemoColor,
+        originWorkspaceId: activeWs.id,
+        deviceId,
+      });
+
+      const nextLayout = splitLeafWithMemo(activeWs.layout, leafId, dir, memo.id);
+      const updatedWs: Workspace = { ...activeWs, layout: nextLayout, updatedAt: Date.now() };
+
+      set((s) => ({
+        memos: { ...s.memos, [memo.id]: memo },
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+
+      await Promise.all([
+        ports.memoRepo.upsert(memo),
+        ports.workspaceRepo.upsert(updatedWs),
+        ports.outbox.enqueue({ entityType: 'memo', entityId: memo.id, op: 'upsert' }),
+        ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' }),
+      ]);
+      scheduleAutoSync(300);
+      return memo.id;
+    },
+
+    resizeSplit: (splitId, ratio) => {
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+      const nextLayout = updateSplitRatio(activeWs.layout, splitId, ratio);
+      if (nextLayout === activeWs.layout) return;
+      const updatedWs: Workspace = { ...activeWs, layout: nextLayout, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+      }));
+    },
+
+    commitActiveWorkspaceLayout: async () => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+      set({ syncStatus: 'local' });
+      await ports.workspaceRepo.upsert(activeWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: activeWs.id, op: 'upsert' });
+      scheduleAutoSync(400);
+    },
+
+    swapLeaves: async (leafA, leafB) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+      const nextLayout = swapLeafMemos(activeWs.layout, leafA, leafB);
+      if (nextLayout === activeWs.layout) return;
+      const updatedWs: Workspace = { ...activeWs, layout: nextLayout, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast('두 메모 칸의 위치를 맞바꿨습니다.');
+    },
+
+    applyPreset: async (preset) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, memos } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const currentIds = getOpenMemoIdsForWorkspace(activeWs).filter(
+        (id) => memos[id]?.status === 'active',
+      );
+      const nextLayout = applyBuiltInPreset(preset, currentIds);
+      const updatedWs: Workspace = {
+        ...activeWs,
+        viewMode: 'split',
+        layout: nextLayout,
+        updatedAt: Date.now(),
+      };
+
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast(`"${preset}" 분할 배치를 적용했습니다.`);
+    },
+
+    saveCurrentLayout: async (name) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, savedLayouts } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      if (!activeWs) return;
+
+      const preset: SavedLayoutPreset = {
+        id: createLayoutPresetId(),
+        name: name.trim() || `저장된 배치 ${savedLayouts.length + 1}`,
+        skeleton: extractSkeleton(activeWs.layout),
+        createdAt: Date.now(),
+      };
+      set((s) => ({ savedLayouts: [...s.savedLayouts, preset], syncStatus: 'local' }));
+      await ports.presetRepo.upsert(preset);
+      await ports.outbox.enqueue({ entityType: 'preset', entityId: preset.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast(`"${preset.name}" 배치를 저장했습니다.`);
+    },
+
+    loadSavedLayout: async (presetId) => {
+      const ports = requirePorts();
+      const { activeWorkspaceId, workspaces, savedLayouts, memos } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      const preset = savedLayouts.find((p) => p.id === presetId);
+      if (!activeWs || !preset) return;
+
+      const currentIds = getOpenMemoIdsForWorkspace(activeWs).filter(
+        (id) => memos[id]?.status === 'active',
+      );
+      const nextLayout = hydrateSkeletonWithMemos(preset.skeleton, currentIds);
+      const updatedWs: Workspace = {
+        ...activeWs,
+        viewMode: 'split',
+        layout: nextLayout,
+        updatedAt: Date.now(),
+      };
+
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+        syncStatus: 'local',
+      }));
+      await ports.workspaceRepo.upsert(updatedWs);
+      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+      scheduleAutoSync(300);
+      showToast(`"${preset.name}" 배치를 불러왔습니다.`);
+    },
+
+    deleteSavedLayout: async (presetId) => {
+      const ports = requirePorts();
+      set((s) => ({
+        savedLayouts: s.savedLayouts.filter((p) => p.id !== presetId),
+        syncStatus: 'local',
+      }));
+      await ports.presetRepo.delete(presetId);
+      await ports.outbox.enqueue({ entityType: 'preset', entityId: presetId, op: 'delete' });
+      scheduleAutoSync(300);
+    },
+
+    updateSettings: async (patch) => {
+      const ports = requirePorts();
+      const next: AppearanceSettings = { ...get().settings, ...patch };
+      set({ settings: next, syncStatus: 'local' });
+      await ports.settingsRepo.save(next);
+      await ports.outbox.enqueue({ entityType: 'settings', entityId: 'appearance', op: 'upsert' });
+      scheduleAutoSync(800);
+    },
+
+    triggerSync: async () => {
+      const ports = requirePorts();
+      set({ syncStatus: 'syncing', syncError: null });
+      const status = await ports.sync.triggerSync();
+      set({
+        syncStatus: status,
+        syncError: ports.sync.getLastError(),
+        lastSyncedAt: ports.sync.getLastSyncedAt(),
+      });
+    },
+
+    cycleSyncStatusPreview: () => {
+      const order: SyncStatus[] = ['synced', 'syncing', 'local', 'retry'];
+      const idx = order.indexOf(get().syncStatus);
+      const next = order[(idx + 1) % order.length] ?? 'local';
+      set({ syncStatus: next });
+      const labels: Record<SyncStatus, string> = {
+        local: '기기에 저장됨 (오프라인 로컬 영속)',
+        syncing: '동기화 중...',
+        synced: '동기화 완료',
+        retry: '재시도 필요 (네트워크 확인)',
+      };
+      showToast(`동기화 상태: ${labels[next]}`);
+    },
+
+    simulateConflictPreview: () => {
+      const activeMemos = Object.values(get().memos).filter((m) => m.status === 'active');
+      const base = activeMemos[0];
+      if (!base) return;
+      const remoteMemo: Memo = {
+        ...base,
+        contentMd: `${base.contentMd}\n- [ ] Android 휴대폰에서 오프라인 추가된 항목`,
+        updatedAt: Date.now() - 120_000,
+        updatedByDevice: asDeviceId('android-phone'),
+      };
+      const conflict = detectMemoConflict(base, remoteMemo, true);
+      if (conflict) {
+        enqueueConflict(conflict);
+      }
+    },
+
+    resolveActiveConflict: async (choice) => {
+      const ports = requirePorts();
+      const conflict = get().activeConflict;
+      if (!conflict) return;
+
+      const result = resolveConflict(conflict, choice, get().deviceId);
+      const nextMemos = { ...get().memos, [result.primaryMemo.id]: result.primaryMemo };
+
+      await ports.sync.acknowledgeRemoteRevision(conflict.memoId, conflict.remoteMemo.revision);
+      await ports.memoRepo.upsert(result.primaryMemo);
+      await ports.outbox.enqueue({
+        entityType: 'memo',
+        entityId: result.primaryMemo.id,
+        op: 'upsert',
+      });
+
+      if (result.duplicateCopy) {
+        nextMemos[result.duplicateCopy.id] = result.duplicateCopy;
+        await ports.memoRepo.upsert(result.duplicateCopy);
+        await ports.outbox.enqueue({
+          entityType: 'memo',
+          entityId: result.duplicateCopy.id,
+          op: 'upsert',
+        });
+      }
+
+      set((s) => {
+        const remaining = s.conflictQueue.filter((c) => c.id !== conflict.id);
+        return {
+          memos: nextMemos,
+          conflictQueue: remaining,
+          activeConflict: remaining[0] ?? null,
+          syncStatus: 'local',
+        };
+      });
+
+      scheduleAutoSync(150);
+      showToast(
+        choice === 'both'
+          ? '양쪽 버전을 모두 보존했습니다 (충돌 사본 생성).'
+          : choice === 'local'
+            ? '현재 기기 버전을 유지했습니다.'
+            : '원격 기기 버전을 적용했습니다.',
+      );
+    },
+
+    dismissConflict: () =>
+      set((s) => {
+        if (!s.activeConflict) return s;
+        const remaining = s.conflictQueue.filter((c) => c.id !== s.activeConflict?.id);
+        return {
+          conflictQueue: remaining,
+          activeConflict: remaining[0] ?? null,
+        };
+      }),
+
+    exportBackupJson: async () => {
+      const ports = requirePorts();
+      const { memos, workspaces, savedLayouts, settings } = get();
+      const json = serializeBackup({
+        memos: Object.values(memos),
+        workspaces,
+        savedLayouts,
+        settings,
+      });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      await ports.backup.downloadJson(`memodesk-backup-${dateStr}.json`, json);
+      showToast('전체 백업 JSON 파일을 내보냈습니다.');
+      return json;
+    },
+
+    importBackupJson: async (rawJson) => {
+      const ports = requirePorts();
+      const parsed = parseAndValidateBackup(rawJson);
+      const memoRecord: Record<string, Memo> = {};
+      for (const m of parsed.memos) {
+        memoRecord[m.id] = m;
+      }
+
+      await Promise.all([
+        ports.memoRepo.bulkReplace(parsed.memos),
+        ports.workspaceRepo.bulkReplace(parsed.workspaces),
+        ports.presetRepo.bulkReplace(parsed.savedLayouts),
+        ports.settingsRepo.save(parsed.settings),
+        ...parsed.memos.map((m) =>
+          ports.outbox.enqueue({ entityType: 'memo', entityId: m.id, op: 'upsert' }),
+        ),
+        ...parsed.workspaces.map((w) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: w.id, op: 'upsert' }),
+        ),
+        ...parsed.savedLayouts.map((p) =>
+          ports.outbox.enqueue({ entityType: 'preset', entityId: p.id, op: 'upsert' }),
+        ),
+        ports.outbox.enqueue({ entityType: 'settings', entityId: 'appearance', op: 'upsert' }),
+      ]);
+
+      set({
+        memos: memoRecord,
+        workspaces: parsed.workspaces,
+        savedLayouts: parsed.savedLayouts,
+        settings: parsed.settings,
+        activeWorkspaceId: parsed.workspaces[0]?.id ?? null,
+        focusedMemoId: null,
+        syncStatus: 'local',
+      });
+      scheduleAutoSync(400);
+      showToast(`백업 복원 완료 (메모 ${parsed.memos.length}개)`);
+    },
+
+    toggleAlwaysOnTop: async () => {
+      const ports = requirePorts();
+      const next = !get().alwaysOnTop;
+      set({ alwaysOnTop: next });
+      await ports.platform.setAlwaysOnTop(next);
+      showToast(next ? '항상 위 고정(Always on Top) 켜짐' : '항상 위 고정 해제됨');
+    },
+
+    hideToTray: async () => {
+      const ports = requirePorts();
+      if (ports.platform.isDesktopNative) {
+        await ports.platform.hideToTray();
+      } else {
+        set({ minimizedToTray: true });
+      }
+    },
+
+    restoreFromTray: () => set({ minimizedToTray: false }),
+
+    startWindowDrag: async () => {
+      await requirePorts().platform.startDrag();
+    },
+
+    minimizeWindow: async () => {
+      const ports = requirePorts();
+      if (ports.platform.isDesktopNative) {
+        await ports.platform.minimize();
+      } else {
+        set({ minimizedToTray: true });
+      }
+    },
+
+    toggleMaximize: async () => {
+      const ports = requirePorts();
+      const maximized = await ports.platform.toggleMaximize();
+      set({ isMaximized: maximized, isFullscreen: false });
+    },
+
+    toggleFullscreen: async () => {
+      const ports = requirePorts();
+      const fullscreen = await ports.platform.toggleFullscreen();
+      set({ isFullscreen: fullscreen });
+    },
+  };
+});
+
+export function getActiveWorkspace(state: Pick<MemoDeskState, 'workspaces' | 'activeWorkspaceId'>): Workspace | undefined {
+  return state.workspaces.find((w) => w.id === state.activeWorkspaceId) ?? state.workspaces[0];
+}
+
+export function getAllOpenMemoIds(workspaces: Workspace[]): Set<MemoId> {
+  const set = new Set<MemoId>();
+  for (const ws of workspaces) {
+    for (const id of getOpenMemoIdsForWorkspace(ws)) {
+      set.add(id);
+    }
+  }
+  return set;
+}
+
+export const MEMO_COLOR_OPTIONS: Array<{ id: MemoColor; name: string; dot: string }> = [
+  { id: 'default', name: '기본', dot: '#e2e8f0' },
+  { id: 'butter', name: '버터', dot: '#facc15' },
+  { id: 'mint', name: '세이지', dot: '#4ade80' },
+  { id: 'sky', name: '스카이', dot: '#38bdf8' },
+  { id: 'peach', name: '피치', dot: '#fb923c' },
+  { id: 'lavender', name: '라벤더', dot: '#c084fc' },
+];

@@ -1,0 +1,488 @@
+import { useState } from 'react';
+import {
+  getActiveWorkspace,
+  useMemoDeskStore,
+} from '@/application/store/useMemoDeskStore';
+import type { SyncStatus } from '@/domain/models/types';
+import { FreeformCanvasBoard } from '../board/FreeformCanvasBoard';
+import { SplitTreeBoard } from '../board/SplitTreeView';
+import { Icon } from '../icons/UntitledIcons';
+import { SidebarForge } from '../sidebar/SidebarForge';
+import { Button, Popover, PopoverContent, PopoverTrigger, Slider } from '../ui/primitives';
+
+const SYNC_META: Record<SyncStatus, { label: string; ringClass: string }> = {
+  synced: { label: '동기화 완료', ringClass: 'presence-synced' },
+  syncing: { label: '동기화 중', ringClass: 'presence-syncing' },
+  local: { label: '기기에 저장됨', ringClass: 'presence-local' },
+  retry: { label: '재시도 필요', ringClass: 'presence-retry' },
+};
+
+export function DesktopShell() {
+  const workspaces = useMemoDeskStore((s) => s.workspaces);
+  const activeWorkspaceId = useMemoDeskStore((s) => s.activeWorkspaceId);
+  const memos = useMemoDeskStore((s) => s.memos);
+  const savedLayouts = useMemoDeskStore((s) => s.savedLayouts);
+  const settings = useMemoDeskStore((s) => s.settings);
+  const sidebarOpen = useMemoDeskStore((s) => s.sidebarOpen);
+  const alwaysOnTop = useMemoDeskStore((s) => s.alwaysOnTop);
+  const isMaximized = useMemoDeskStore((s) => s.isMaximized);
+  const isFullscreen = useMemoDeskStore((s) => s.isFullscreen);
+  const minimizedToTray = useMemoDeskStore((s) => s.minimizedToTray);
+  const syncStatus = useMemoDeskStore((s) => s.syncStatus);
+  const authUser = useMemoDeskStore((s) => s.authUser);
+  const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
+
+  const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
+  const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
+  const addWorkspace = useMemoDeskStore((s) => s.addWorkspace);
+  const setWorkspaceViewMode = useMemoDeskStore((s) => s.setWorkspaceViewMode);
+  const autoArrangeCanvas = useMemoDeskStore((s) => s.autoArrangeCanvas);
+  const createMemo = useMemoDeskStore((s) => s.createMemo);
+  const applyPreset = useMemoDeskStore((s) => s.applyPreset);
+  const saveCurrentLayout = useMemoDeskStore((s) => s.saveCurrentLayout);
+  const loadSavedLayout = useMemoDeskStore((s) => s.loadSavedLayout);
+  const updateSettings = useMemoDeskStore((s) => s.updateSettings);
+  const setCommandOpen = useMemoDeskStore((s) => s.setCommandOpen);
+  const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
+  const toggleAlwaysOnTop = useMemoDeskStore((s) => s.toggleAlwaysOnTop);
+  const hideToTray = useMemoDeskStore((s) => s.hideToTray);
+  const restoreFromTray = useMemoDeskStore((s) => s.restoreFromTray);
+  const startWindowDrag = useMemoDeskStore((s) => s.startWindowDrag);
+  const minimizeWindow = useMemoDeskStore((s) => s.minimizeWindow);
+  const toggleMaximize = useMemoDeskStore((s) => s.toggleMaximize);
+
+  const [layoutNameDraft, setLayoutNameDraft] = useState('');
+
+  const activeWs = getActiveWorkspace({ workspaces, activeWorkspaceId });
+  const activeViewMode = activeWs?.viewMode ?? 'split';
+  const activeMemoCount = Object.values(memos).filter((m) => m.status === 'active').length;
+  const syncMeta = SYNC_META[syncStatus];
+  const isWindowExpanded = isMaximized || isFullscreen;
+
+  return (
+    <div
+      data-testid="desktop-shell"
+      className={`relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)] ${
+        alwaysOnTop ? 'ring-2 ring-inset ring-[var(--primary)]' : ''
+      }`}
+    >
+      <div className="paper-grain" />
+
+      {/* Frameless 44px Top Chrome Strip */}
+      <header className="group/bar relative z-10 flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-chrome)] px-2.5 backdrop-blur-md select-none">
+        <Button
+          variant={sidebarOpen ? 'active' : 'ghost'}
+          data-testid="toggle-sidebar-btn"
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          title="메모 보관함 열기/접기"
+        >
+          <Icon name="sidebar" size={14} />
+          <span>보관함</span>
+          <span className="rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 text-[10.5px] text-[var(--fg-muted)]">
+            {activeMemoCount}
+          </span>
+        </Button>
+
+        {/* shadcn Workspace Tabs */}
+        <nav
+          aria-label="작업공간 탭"
+          className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--bg-muted)] p-0.5"
+        >
+          {workspaces.map((ws) => {
+            const isActive = activeWs?.id === ws.id;
+            return (
+              <button
+                key={ws.id}
+                type="button"
+                data-testid={`ws-tab-${ws.id}`}
+                onClick={() => setActiveWorkspace(ws.id)}
+                className={`inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-all ${
+                  isActive
+                    ? 'bg-[var(--bg-surface)] font-semibold text-[var(--fg)] shadow-2xs'
+                    : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                }`}
+              >
+                <Icon name={ws.icon} size={13} />
+                <span>{ws.name}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            title="새 작업공간 추가"
+            aria-label="새 작업공간 추가"
+            onClick={() => void addWorkspace()}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--fg-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--fg)]"
+          >
+            <Icon name="plus" size={13} />
+          </button>
+        </nav>
+
+        {/* Frameless Window Drag Region (double-click toggles maximize) */}
+        <div
+          data-tauri-drag-region
+          title="드래그해 창 이동 · 더블클릭 시 최대화/복원"
+          onMouseDown={(e) => {
+            if (e.buttons === 1 && e.detail === 1) void startWindowDrag();
+          }}
+          onDoubleClick={() => void toggleMaximize()}
+          className="group/drag flex h-full min-w-6 flex-1 cursor-grab items-center justify-center"
+        >
+          <div className="h-1 w-10 rounded-full bg-[var(--border-strong)] opacity-45 transition-all group-hover/drag:w-14 group-hover/drag:opacity-85" />
+        </div>
+
+        {/* Board Mode Switcher: Split Tiling vs Variable-Size Freeform Sticky Board */}
+        <div
+          role="group"
+          aria-label="보드 배치 모드"
+          className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--bg-muted)] p-0.5"
+        >
+          <button
+            type="button"
+            data-testid="mode-split-btn"
+            title="겹치지 않는 이진 분할 타일링"
+            onClick={() => void setWorkspaceViewMode('split')}
+            className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11.5px] font-medium transition-all ${
+              activeViewMode === 'split'
+                ? 'bg-[var(--bg-surface)] font-semibold text-[var(--fg)] shadow-2xs'
+                : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Icon name="layout" size={12} />
+            <span>분할</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mode-canvas-btn"
+            title="메모마다 원하는 가로·세로 크기로 자유롭게 배치"
+            onClick={() =>
+              void setWorkspaceViewMode(
+                'canvas',
+                typeof window !== 'undefined' ? window.innerWidth - (sidebarOpen ? 280 : 0) : 1200,
+              )
+            }
+            className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11.5px] font-medium transition-all ${
+              activeViewMode === 'canvas'
+                ? 'bg-[var(--bg-surface)] font-semibold text-[var(--fg)] shadow-2xs'
+                : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Icon name="stickyBoard" size={12} />
+            <span>자유 크기</span>
+          </button>
+        </div>
+
+        {/* Command Palette Trigger */}
+        <Button
+          variant="ghost"
+          title="커맨드 팔레트 (Ctrl+K)"
+          data-testid="open-command-btn"
+          onClick={() => setCommandOpen(true)}
+        >
+          <Icon name="command" size={13} />
+          <kbd className="font-mono text-[10.5px] opacity-75">Ctrl+K</kbd>
+        </Button>
+
+        {/* Layout Preset Popover */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" data-testid="layout-popover-btn">
+              <Icon name="layout" size={14} /> 배치
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <div className="mb-0.5 text-[13px] font-semibold">
+              {activeViewMode === 'canvas' ? '자유 크기 보드 도구' : '분할 레이아웃'}
+            </div>
+            <div className="mb-3 text-[11.5px] text-[var(--fg-muted)]">
+              {activeViewMode === 'canvas'
+                ? '카드별 가로·세로 크기 조절 및 겹치지 않는 자동 정렬'
+                : '겹치지 않는 타일 프리셋 선택 및 현재 배치 저장'}
+            </div>
+
+            {activeViewMode === 'canvas' && (
+              <div className="mb-3 flex flex-col gap-1.5 border-b border-[var(--border)] pb-3">
+                <Button variant="primary" onClick={() => void createMemo()}>
+                  <Icon name="plus" size={13} /> 새 스티커 메모 추가
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    void autoArrangeCanvas(
+                      typeof window !== 'undefined'
+                        ? window.innerWidth - (sidebarOpen ? 280 : 0)
+                        : 1200,
+                      false,
+                    )
+                  }
+                >
+                  <Icon name="stickyBoard" size={13} /> 겹치지 않게 자동 정리
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    void autoArrangeCanvas(
+                      typeof window !== 'undefined'
+                        ? window.innerWidth - (sidebarOpen ? 280 : 0)
+                        : 1200,
+                      true,
+                    )
+                  }
+                >
+                  <Icon name="fitHeight" size={13} /> 내용 길이 맞춤 + 자동 정리
+                </Button>
+              </div>
+            )}
+
+            <div className="mb-3 grid grid-cols-2 gap-1.5">
+              <Button variant="outline" onClick={() => void applyPreset('2col')}>
+                <Icon name="columns" size={13} /> 2열
+              </Button>
+              <Button variant="outline" onClick={() => void applyPreset('3col')}>
+                <Icon name="columns" size={13} /> 3열
+              </Button>
+              <Button
+                variant="outline"
+                data-testid="preset-2x2"
+                onClick={() => void applyPreset('2x2')}
+              >
+                <Icon name="grid" size={13} /> 2×2
+              </Button>
+              <Button variant="outline" onClick={() => void applyPreset('1+2')}>
+                <Icon name="layout" size={13} /> 1+2
+              </Button>
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-2.5">
+              <div className="mb-1.5 font-semibold">현재 배치 이름 붙여 저장</div>
+              <div className="mb-2 flex gap-1.5">
+                <input
+                  type="text"
+                  value={layoutNameDraft}
+                  onChange={(e) => setLayoutNameDraft(e.target.value)}
+                  placeholder="배치 이름..."
+                  className="h-7 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--fg)] outline-none focus:border-[var(--fg)]"
+                />
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    void saveCurrentLayout(layoutNameDraft);
+                    setLayoutNameDraft('');
+                  }}
+                >
+                  저장
+                </Button>
+              </div>
+              <div className="flex flex-col gap-1">
+                {savedLayouts.map((preset) => (
+                  <Button
+                    key={preset.id}
+                    variant="outline"
+                    className="justify-between"
+                    onClick={() => void loadSavedLayout(preset.id)}
+                  >
+                    <span className="truncate">{preset.name}</span>
+                    <span className="text-[10.5px] text-[var(--fg-muted)]">적용</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+
+        {/* Theme & Style Popover */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" data-testid="style-popover-btn">
+              <Icon name="sliders" size={14} /> 스타일
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <div className="mb-0.5 text-[13px] font-semibold">테마 및 메모 스타일</div>
+            <div className="mb-3 text-[11.5px] text-[var(--fg-muted)]">
+              전체 테마를 바꿔도 개별 메모 색상은 유지됩니다.
+            </div>
+            <div className="mb-3.5 grid grid-cols-3 gap-0.5 rounded-lg bg-[var(--bg-muted)] p-0.5">
+              {(['light', 'paper', 'dark'] as const).map((themeKey) => (
+                <button
+                  key={themeKey}
+                  type="button"
+                  data-testid={`theme-btn-${themeKey}`}
+                  onClick={() => void updateSettings({ theme: themeKey })}
+                  className={`h-6 cursor-pointer rounded-md text-xs font-medium ${
+                    settings.theme === themeKey
+                      ? 'bg-[var(--bg-surface)] font-semibold text-[var(--fg)] shadow-2xs'
+                      : 'text-[var(--fg-muted)]'
+                  }`}
+                >
+                  {themeKey === 'light' ? '밝음' : themeKey === 'paper' ? '종이색' : '어둠'}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <div className="mb-1.5 flex justify-between text-[11.5px] text-[var(--fg-muted)]">
+                  <span>글꼴 크기</span>
+                  <span>{settings.fontSize}px</span>
+                </div>
+                <Slider
+                  min={12}
+                  max={18}
+                  step={1}
+                  value={[settings.fontSize]}
+                  onValueChange={([val]) => {
+                    if (val !== undefined) void updateSettings({ fontSize: val });
+                  }}
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex justify-between text-[11.5px] text-[var(--fg-muted)]">
+                  <span>줄 간격</span>
+                  <span>{settings.lineHeight.toFixed(1)}</span>
+                </div>
+                <Slider
+                  min={1.3}
+                  max={2.0}
+                  step={0.1}
+                  value={[settings.lineHeight]}
+                  onValueChange={([val]) => {
+                    if (val !== undefined) void updateSettings({ lineHeight: val });
+                  }}
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex justify-between text-[11.5px] text-[var(--fg-muted)]">
+                  <span>칸 간격</span>
+                  <span>{settings.tileGap}px</span>
+                </div>
+                <Slider
+                  min={4}
+                  max={16}
+                  step={2}
+                  value={[settings.tileGap]}
+                  onValueChange={([val]) => {
+                    if (val !== undefined) void updateSettings({ tileGap: val });
+                  }}
+                />
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+
+        {/* Fluent 2 Presence Sync Status & Google Account Trigger */}
+        <button
+          type="button"
+          data-testid="sync-status-btn"
+          onClick={() => setSyncModalOpen(true)}
+          title={
+            authUser
+              ? `Google 동기화 (${authUser.email ?? authUser.displayName ?? '연결됨'}) · 클릭해 상태 관리`
+              : '저장 및 클라우드 동기화 · 클릭해 Google 로그인 설정'
+          }
+          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+        >
+          <span className={`presence-ring ${syncMeta.ringClass}`} />
+          <span>{syncMeta.label}</span>
+          {authUser && (
+            <span className="max-w-20 truncate border-l border-[var(--border)] pl-1.5 text-[10.5px] text-[var(--fg-muted)]">
+              {authUser.displayName || authUser.email?.split('@')[0] || 'Google'}
+            </span>
+          )}
+          {conflictCount > 0 && (
+            <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
+              {conflictCount}
+            </span>
+          )}
+        </button>
+
+        {/* Corner Window Controls: subtle at rest, visible on hover/focus */}
+        <div
+          className={`flex items-center gap-0.5 border-l border-[var(--border)] pl-2 transition-opacity ${
+            alwaysOnTop
+              ? 'opacity-100'
+              : 'opacity-40 focus-within:opacity-100 group-hover/bar:opacity-100'
+          }`}
+        >
+          <Button
+            size="icon"
+            variant={alwaysOnTop ? 'active' : 'ghost'}
+            title="항상 위 고정 (Always on Top)"
+            aria-label="항상 위 고정"
+            onClick={() => void toggleAlwaysOnTop()}
+          >
+            <Icon name="pin" size={13} />
+          </Button>
+          <Button
+            size="icon"
+            title="최소화"
+            aria-label="최소화"
+            onClick={() => void minimizeWindow()}
+          >
+            <Icon name="minus" size={13} />
+          </Button>
+          <Button
+            size="icon"
+            data-testid="toggle-maximize-btn"
+            title={isWindowExpanded ? '이전 크기로 복원' : '최대화 (작업표시줄 유지 · 전체화면은 F11)'}
+            aria-label={isWindowExpanded ? '이전 크기로 복원' : '최대화'}
+            onClick={() => void toggleMaximize()}
+          >
+            <Icon name={isWindowExpanded ? 'restoreWindow' : 'square'} size={13} />
+          </Button>
+          <Button
+            size="icon"
+            variant="dangerGhost"
+            title="시스템 트레이로 닫기 (Ctrl+Alt+M 복원)"
+            aria-label="트레이로 닫기"
+            onClick={() => void hideToTray()}
+          >
+            <Icon name="close" size={13} />
+          </Button>
+        </div>
+      </header>
+
+      {/* Main Content Area: Collapsible Sidebar + Non-Overlapping Tiling Board */}
+      <div className="relative z-2 flex min-h-0 flex-1 overflow-hidden">
+        <aside
+          className={`shrink-0 overflow-hidden border-[var(--border)] transition-all duration-200 ${
+            sidebarOpen ? 'w-[280px] border-r opacity-100' : 'w-0 border-r-0 opacity-0'
+          }`}
+        >
+          <div className="h-full w-[280px]">
+            <SidebarForge />
+          </div>
+        </aside>
+
+        {activeWs &&
+          (activeViewMode === 'canvas' ? (
+            <FreeformCanvasBoard workspace={activeWs} />
+          ) : (
+            <SplitTreeBoard layout={activeWs.layout} />
+          ))}
+      </div>
+
+      {/* Web/Dev Tray Simulation Overlay */}
+      {minimizedToTray && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-zinc-950/80 p-6 text-center text-zinc-50 backdrop-blur-md">
+          <Icon name="cloud" size={26} />
+          <div className="text-base font-semibold">시스템 트레이에 상주 중</div>
+          <p className="max-w-xs text-xs leading-relaxed text-zinc-300">
+            창을 닫아도 MemoDesk가 백그라운드에서 유지됩니다. 트레이 아이콘 클릭 또는{' '}
+            <strong>Ctrl+Alt+M</strong>으로 즉시 복원할 수 있습니다.
+          </p>
+          <Button
+            variant="outline"
+            size="md"
+            className="border-none bg-zinc-50 text-zinc-950 hover:bg-zinc-200"
+            onClick={restoreFromTray}
+          >
+            MemoDesk 즉시 복원
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

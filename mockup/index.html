@@ -1,0 +1,2046 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MemoDesk — 인터랙티브 UI 목업</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    }
+
+    .mockup-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: #eceef2;
+      color: #1f2328;
+    }
+
+    .mockup-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: #ffffff;
+      border-bottom: 1px solid #d8dde6;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .mockup-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow: auto;
+      position: relative;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: rgba(128,128,128,0.12);
+      border: 1px solid rgba(128,128,128,0.22);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #111827;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+    .outer-btn {
+      border: 1px solid rgba(128,128,128,0.28);
+      background: #ffffff;
+      color: #1f2328;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .outer-btn:hover {
+      border-color: #3b82f6;
+    }
+
+    /* ================= MEMODESK APP THEMES ================= */
+    .md-app {
+      --md-canvas: #efeae0;
+      --md-surface: #faf7f0;
+      --md-surface-2: #f4efe4;
+      --md-chrome: #ebe5d8;
+      --md-border: #dfd7c7;
+      --md-border-strong: #cfc5b0;
+      --md-text: #26231e;
+      --md-muted: #766e60;
+      --md-accent: #b86b35;
+      --md-accent-soft: rgba(184, 107, 53, 0.13);
+      --md-danger: #c94a3d;
+      --md-shadow: 0 18px 48px rgba(34, 27, 18, 0.18), 0 2px 8px rgba(34, 27, 18, 0.08);
+      --md-font-size: 14px;
+      --md-line-height: 1.62;
+      --md-gap: 8px;
+
+      --tint-default: var(--md-surface);
+      --tint-butter: #fdf6d8;
+      --tint-mint: #e6f4ea;
+      --tint-sky: #e6f0fb;
+      --tint-peach: #fceae1;
+      --tint-lavender: #f0eafb;
+    }
+
+    .md-app[data-theme="light"] {
+      --md-canvas: #eef1f5;
+      --md-surface: #ffffff;
+      --md-surface-2: #f8f9fb;
+      --md-chrome: #f3f5f8;
+      --md-border: #e2e6ee;
+      --md-border-strong: #cdd4e0;
+      --md-text: #181c22;
+      --md-muted: #677282;
+      --md-accent: #2f6feb;
+      --md-accent-soft: rgba(47, 111, 235, 0.11);
+      --md-danger: #d93f3c;
+      --md-shadow: 0 20px 50px rgba(15, 23, 42, 0.14), 0 2px 10px rgba(15, 23, 42, 0.06);
+
+      --tint-default: #ffffff;
+      --tint-butter: #fffbe6;
+      --tint-mint: #ecfdf3;
+      --tint-sky: #eff6ff;
+      --tint-peach: #fff1eb;
+      --tint-lavender: #f5f3ff;
+    }
+
+    .md-app[data-theme="dark"] {
+      --md-canvas: #121418;
+      --md-surface: #1b1e24;
+      --md-surface-2: #16181d;
+      --md-chrome: #15171c;
+      --md-border: #2a2e38;
+      --md-border-strong: #3c4250;
+      --md-text: #e7eaf0;
+      --md-muted: #8b94a5;
+      --md-accent: #6ea8fe;
+      --md-accent-soft: rgba(110, 168, 254, 0.15);
+      --md-danger: #f06a65;
+      --md-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 12px rgba(0, 0, 0, 0.35);
+
+      --tint-default: #1b1e24;
+      --tint-butter: #2b2719;
+      --tint-mint: #192822;
+      --tint-sky: #1a2433;
+      --tint-peach: #2e201b;
+      --tint-lavender: #251f33;
+    }
+
+    /* ================= PC FRAMELESS WINDOW ================= */
+    .pc-window {
+      width: 100%;
+      max-width: 1220px;
+      height: 100%;
+      min-height: 540px;
+      background: var(--md-canvas);
+      color: var(--md-text);
+      border-radius: 12px;
+      border: 1px solid var(--md-border-strong);
+      box-shadow: var(--md-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .pc-window.pinned {
+      box-shadow: 0 0 0 2px var(--md-accent), var(--md-shadow);
+    }
+
+    .frameless-bar {
+      height: 38px;
+      background: var(--md-chrome);
+      border-bottom: 1px solid var(--md-border);
+      display: flex;
+      align-items: center;
+      padding: 0 8px;
+      gap: 6px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .drag-region {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      min-width: 24px;
+    }
+    .drag-region-pill {
+      width: 42px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--md-border-strong);
+      opacity: 0.45;
+      transition: opacity 0.15s ease, width 0.15s ease;
+    }
+    .drag-region:hover .drag-region-pill {
+      opacity: 0.9;
+      width: 64px;
+    }
+
+    .md-icon-btn {
+      border: none;
+      background: transparent;
+      color: var(--md-muted);
+      height: 26px;
+      padding: 0 7px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.12s ease, color 0.12s ease;
+      white-space: nowrap;
+    }
+    .md-icon-btn:hover, .md-icon-btn.active {
+      background: var(--md-accent-soft);
+      color: var(--md-text);
+    }
+    .md-icon-btn.accent-active {
+      background: var(--md-accent-soft);
+      color: var(--md-accent);
+      font-weight: 600;
+    }
+    .md-icon-btn.danger:hover {
+      background: rgba(217, 63, 60, 0.14);
+      color: var(--md-danger);
+    }
+
+    .ws-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .ws-tab {
+      border: none;
+      background: transparent;
+      color: var(--md-muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .ws-tab:hover {
+      background: rgba(128,128,128,0.1);
+      color: var(--md-text);
+    }
+    .ws-tab.active {
+      background: var(--md-surface);
+      color: var(--md-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    .win-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding-left: 6px;
+      margin-left: 2px;
+      border-left: 1px solid var(--md-border);
+      opacity: 0.42;
+      transition: opacity 0.18s ease;
+    }
+    .frameless-bar:hover .win-controls,
+    .win-controls:focus-within,
+    .pc-window.pinned .win-controls {
+      opacity: 1;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--md-muted);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 2px 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sync-pill:hover {
+      background: rgba(128,128,128,0.1);
+      border-color: var(--md-border);
+      color: var(--md-text);
+    }
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .sync-synced { background: #2da44e; }
+    .sync-syncing { background: #3b82f6; animation: pulseDot 1s infinite; }
+    .sync-local { background: #d97706; }
+    .sync-retry { background: #dc2626; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    .pc-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .archive-sidebar {
+      width: 268px;
+      background: var(--md-surface-2);
+      border-right: 1px solid var(--md-border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      transition: width 0.2s ease, opacity 0.18s ease;
+      overflow: hidden;
+    }
+    .archive-sidebar.collapsed {
+      width: 0;
+      border-right: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sidebar-header {
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--md-border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .search-box {
+      width: 100%;
+      background: var(--md-surface);
+      color: var(--md-text);
+      border: 1px solid var(--md-border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--md-accent); }
+    .search-box::placeholder { color: var(--md-muted); }
+
+    .sidebar-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      background: var(--md-chrome);
+      padding: 2px;
+      border-radius: 7px;
+    }
+    .sidebar-tab {
+      border: none;
+      background: transparent;
+      color: var(--md-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 4px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .sidebar-tab.active {
+      background: var(--md-surface);
+      color: var(--md-text);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .archive-item {
+      background: var(--md-surface);
+      border: 1px solid var(--md-border);
+      border-radius: 8px;
+      padding: 8px 9px;
+      cursor: grab;
+      transition: border-color 0.14s ease;
+    }
+    .archive-item:hover { border-color: var(--md-accent); }
+    .archive-item-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .color-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      border: 1px solid var(--md-border-strong);
+      flex-shrink: 0;
+    }
+    .archive-snippet {
+      font-size: 11.5px;
+      color: var(--md-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      line-height: 1.4;
+      margin-bottom: 5px;
+    }
+    .archive-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--md-muted);
+    }
+    .tag-chip {
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--md-accent-soft);
+      color: var(--md-accent);
+      font-weight: 500;
+    }
+    .open-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(45, 164, 78, 0.14);
+      color: #2da44e;
+      font-weight: 600;
+    }
+
+    .board-container {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      padding: var(--md-gap);
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .split-node {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .split-node.dir-row { flex-direction: row; }
+    .split-node.dir-col { flex-direction: column; }
+
+    .split-child {
+      display: flex;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .split-gutter {
+      flex-shrink: 0;
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .split-gutter.dir-row { width: var(--md-gap); min-width: 6px; cursor: col-resize; }
+    .split-gutter.dir-col { height: var(--md-gap); min-height: 6px; cursor: row-resize; }
+    .split-gutter::after {
+      content: "";
+      border-radius: 999px;
+      background: transparent;
+      transition: background 0.15s ease;
+    }
+    .split-gutter.dir-row::after { width: 3px; height: 34px; }
+    .split-gutter.dir-col::after { height: 3px; width: 34px; }
+    .split-gutter:hover::after,
+    .split-gutter.dragging::after { background: var(--md-accent); }
+
+    .memo-tile {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      background: var(--tint-default);
+      border: 1px solid var(--md-border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .memo-tile[data-color="butter"] { background: var(--tint-butter); }
+    .memo-tile[data-color="mint"] { background: var(--tint-mint); }
+    .memo-tile[data-color="sky"] { background: var(--tint-sky); }
+    .memo-tile[data-color="peach"] { background: var(--tint-peach); }
+    .memo-tile[data-color="lavender"] { background: var(--tint-lavender); }
+
+    .memo-tile:focus-within {
+      border-color: var(--md-accent);
+      box-shadow: 0 0 0 1px var(--md-accent-soft);
+    }
+    .memo-tile.drag-over { border: 2px dashed var(--md-accent); }
+
+    .tile-handle {
+      height: 28px;
+      padding: 0 8px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      border-bottom: 1px solid transparent;
+      transition: border-color 0.15s ease;
+    }
+    .memo-tile:hover .tile-handle,
+    .memo-tile:focus-within .tile-handle {
+      border-bottom-color: rgba(128,128,128,0.12);
+    }
+    .tile-grip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--md-muted);
+      cursor: grab;
+      user-select: none;
+      opacity: 0.55;
+    }
+    .memo-tile:hover .tile-grip,
+    .memo-tile:focus-within .tile-grip { opacity: 0.95; }
+
+    .tile-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .memo-tile:hover .tile-actions,
+    .memo-tile:focus-within .tile-actions { opacity: 1; }
+
+    .tile-act-btn {
+      border: none;
+      background: transparent;
+      color: var(--md-muted);
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+    .tile-act-btn:hover { background: rgba(128,128,128,0.16); color: var(--md-text); }
+    .tile-act-btn.danger:hover { background: rgba(217, 63, 60, 0.16); color: var(--md-danger); }
+
+    .memo-title-input {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--md-text);
+      font-size: calc(var(--md-font-size) + 2px);
+      font-weight: 700;
+      padding: 6px 14px 2px;
+      outline: none;
+      flex-shrink: 0;
+    }
+    .memo-title-input::placeholder { color: var(--md-muted); opacity: 0.6; font-weight: 600; }
+
+    .memo-editor {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px 14px 14px;
+      font-size: var(--md-font-size);
+      line-height: var(--md-line-height);
+      color: var(--md-text);
+      outline: none;
+      cursor: text;
+      word-break: break-word;
+    }
+    .memo-editor:empty::before {
+      content: "여기를 클릭해 바로 작성하세요... (Ctrl+B 굵게, 체크박스 클릭 가능)";
+      color: var(--md-muted);
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    .memo-editor h3 { font-size: 1.05em; font-weight: 700; margin: 8px 0 4px; }
+    .memo-editor ul { margin: 4px 0; padding-left: 18px; }
+    .memo-editor code {
+      background: rgba(128,128,128,0.16);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    .check-row { display: flex; align-items: flex-start; gap: 7px; margin: 3px 0; }
+    .check-row input[type="checkbox"] { margin-top: 4px; accent-color: var(--md-accent); cursor: pointer; }
+    .check-row.done .check-text { text-decoration: line-through; opacity: 0.55; }
+
+    .memo-footer-tags {
+      padding: 4px 14px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .empty-tile {
+      flex: 1;
+      border: 1.5px dashed var(--md-border-strong);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--md-muted);
+      font-size: 12.5px;
+      background: rgba(128,128,128,0.03);
+    }
+    .empty-tile.drag-over {
+      border-color: var(--md-accent);
+      background: var(--md-accent-soft);
+      color: var(--md-accent);
+    }
+
+    .color-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 5px;
+      border-radius: 999px;
+      background: var(--md-surface);
+      border: 1px solid var(--md-border-strong);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.14);
+      position: absolute;
+      top: 30px;
+      right: 10px;
+      z-index: 20;
+    }
+    .color-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--md-border-strong);
+      cursor: pointer;
+    }
+    .color-swatch:hover { transform: scale(1.18); }
+
+    .popover-panel {
+      position: absolute;
+      top: 42px;
+      right: 12px;
+      width: 248px;
+      background: var(--md-surface);
+      color: var(--md-text);
+      border: 1px solid var(--md-border-strong);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.22);
+      padding: 10px;
+      z-index: 40;
+      font-size: 12px;
+    }
+
+    .focus-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--md-canvas);
+      z-index: 25;
+      padding: 12px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tray-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 18, 24, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: #f8fafc;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .phone-frame {
+      width: 392px;
+      height: 100%;
+      max-height: 760px;
+      min-height: 540px;
+      border-radius: 36px;
+      border: 8px solid #1e222a;
+      background: var(--md-canvas);
+      color: var(--md-text);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.32);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+    .phone-status {
+      height: 28px;
+      padding: 0 18px;
+      background: var(--md-chrome);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--md-muted);
+      flex-shrink: 0;
+    }
+    .phone-topbar {
+      padding: 6px 10px;
+      background: var(--md-chrome);
+      border-bottom: 1px solid var(--md-border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .phone-ws-scroll {
+      flex: 1;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .phone-stack {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 74px;
+    }
+    .phone-card {
+      background: var(--tint-default);
+      border: 1px solid var(--md-border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .phone-card[data-color="butter"] { background: var(--tint-butter); }
+    .phone-card[data-color="mint"] { background: var(--tint-mint); }
+    .phone-card[data-color="sky"] { background: var(--tint-sky); }
+    .phone-card[data-color="peach"] { background: var(--tint-peach); }
+    .phone-card[data-color="lavender"] { background: var(--tint-lavender); }
+    .phone-card:focus-within {
+      border-color: var(--md-accent);
+      box-shadow: 0 0 0 2px var(--md-accent-soft);
+    }
+
+    .phone-fab {
+      position: absolute;
+      right: 16px;
+      bottom: 18px;
+      width: 50px;
+      height: 50px;
+      border-radius: 16px;
+      border: none;
+      background: var(--md-accent);
+      color: #ffffff;
+      font-size: 24px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.24);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 15;
+    }
+    .phone-drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.42);
+      z-index: 30;
+      display: flex;
+    }
+    .phone-drawer {
+      width: 286px;
+      max-width: 84%;
+      height: 100%;
+      background: var(--md-surface-2);
+      border-right: 1px solid var(--md-border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .toast-bar {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1f242d;
+      color: #f8fafc;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.3);
+      z-index: 100;
+    }
+    .toast-undo {
+      border: none;
+      background: #6ea8fe;
+      color: #0b1220;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.48);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 90;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 640px;
+      background: var(--md-surface);
+      color: var(--md-text);
+      border: 1px solid var(--md-border-strong);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+      overflow: hidden;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(128,128,128,0.45); }
+  </style>
+</head>
+<body>
+  <div class="mockup-shell">
+    <div class="mockup-topbar">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="font-weight:700;font-size:13px;letter-spacing:-0.01em;">MemoDesk UI 목업</span>
+        <div class="seg-group" role="tablist">
+          <button id="btnViewPc" class="seg-btn active" onclick="setViewMode('pc')">💻 PC 데스크톱 (.exe)</button>
+          <button id="btnViewMobile" class="seg-btn" onclick="setViewMode('mobile')">📱 Android (.apk)</button>
+        </div>
+        <span style="font-size:12px;color:#64748b;">
+          PC와 모바일이 실시간 상태를 공유합니다 · 메모 클릭 시 즉시 편집 · 경계선 드래그 리사이즈
+        </span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button class="outer-btn" onclick="openConflictDemo()">⚡ 동기화 충돌 화면 미리보기</button>
+        <button class="outer-btn" onclick="exportBackupDemo()">💾 JSON 백업 확인</button>
+      </div>
+    </div>
+
+    <div id="mockupStage" class="mockup-stage"></div>
+  </div>
+
+  <div id="toastRoot"></div>
+  <div id="modalRoot"></div>
+
+  <script>
+    const SYNC_STATES = [
+      { key: 'synced', label: '동기화 완료', dotClass: 'sync-synced', hint: 'Google 계정(Firebase) 최신 상태' },
+      { key: 'syncing', label: '동기화 중', dotClass: 'sync-syncing', hint: '변경 사항을 클라우드로 전송 중...' },
+      { key: 'local', label: '기기에 저장됨', dotClass: 'sync-local', hint: '오프라인 상태 · 연결 시 자동 동기화' },
+      { key: 'retry', label: '재시도 필요', dotClass: 'sync-retry', hint: '네트워크 오류 · 클릭해 재시도' }
+    ];
+
+    const COLORS = [
+      { id: 'default', name: '기본', dot: '#d8d2c5' },
+      { id: 'butter', name: '노랑', dot: '#f3d97b' },
+      { id: 'mint', name: '민트', dot: '#98d6ad' },
+      { id: 'sky', name: '하늘', dot: '#96c2f5' },
+      { id: 'peach', name: '복숭아', dot: '#f3b293' },
+      { id: 'lavender', name: '라벤더', dot: '#c4b1f2' }
+    ];
+
+    let idCounter = 100;
+    const uid = (p) => `${p}-${++idCounter}`;
+
+    const state = {
+      viewMode: 'pc',
+      theme: 'paper',
+      fontSize: 14,
+      lineHeight: 1.6,
+      tileGap: 8,
+      sidebarOpen: false,
+      sidebarTab: 'all',
+      searchQuery: '',
+      sortBy: 'updated',
+      activeWorkspaceId: 'ws-work',
+      focusedMemoId: null,
+      alwaysOnTop: false,
+      minimizedToTray: false,
+      syncIdx: 0,
+      openPopover: null,
+      colorPickerLeafId: null,
+      mobileDrawerOpen: false,
+      mobileFocusedMemoId: null,
+      lastDeletedUndo: null,
+
+      memos: {
+        'm-1': {
+          id: 'm-1',
+          title: '오늘 바로 처리할 일',
+          html: `<div class="check-row"><input type="checkbox" checked><span class="check-text">MemoDesk 기획 명세서 최종 확정</span></div>
+<div class="check-row"><input type="checkbox"><span class="check-text">UI 목업 보고 타일링/원클릭 편집 감각 확인</span></div>
+<div class="check-row"><input type="checkbox"><span class="check-text">Phase 1 — Tauri 2.0 프로젝트 스캐폴딩 시작</span></div>
+<h3>메모 팁</h3>
+<div>이 본문을 <b>한 번만 클릭</b>하면 바로 커서가 들어갑니다. 상단 얇은 바에 마우스를 올리면 분할·색상·확대·닫기 버튼이 나타납니다.</div>`,
+          color: 'butter',
+          tags: ['오늘', '우선'],
+          status: 'active',
+          updatedAt: Date.now() - 1000 * 60 * 3,
+          deletedAt: null,
+          originWorkspaceId: 'ws-work'
+        },
+        'm-2': {
+          id: 'm-2',
+          title: '핵심 UX 체크포인트',
+          html: `<ul>
+<li><b>원클릭 즉시 편집</b>: 투클릭 진입 없이 스티커 메모처럼 바로 타이핑</li>
+<li><b>메모와 배치 분리</b>: 타일에서 <code>×</code>로 닫아도 좌측 보관함에 그대로 보존</li>
+<li><b>테마 독립 색상</b>: 어두운/밝은/종이 테마를 바꿔도 개별 카드 색상은 유지</li>
+</ul>`,
+          color: 'sky',
+          tags: ['설계', 'UX'],
+          status: 'active',
+          updatedAt: Date.now() - 1000 * 60 * 14,
+          deletedAt: null,
+          originWorkspaceId: 'ws-work'
+        },
+        'm-3': {
+          id: 'm-3',
+          title: '빠른 스크래치 패드',
+          html: `<div>갑자기 떠오른 단축키나 명령어를 바로 적어두는 칸입니다.</div>
+<div>• 전역 호출 단축키: <code>Ctrl+Alt+M</code></div>
+<div>• 폰에서도 같은 작업공간이 1열 카드로 바로 뜹니다.</div>`,
+          color: 'default',
+          tags: ['스크래치'],
+          status: 'active',
+          updatedAt: Date.now() - 1000 * 60 * 25,
+          deletedAt: null,
+          originWorkspaceId: 'ws-work'
+        },
+        'm-4': {
+          id: 'm-4',
+          title: 'v2 이후 확장 아이디어',
+          html: `<ul>
+<li>이미지 붙여넣기 (Firebase Storage)</li>
+<li>자유 배치 화이트보드 모드 (선택 전환)</li>
+<li>메모 간 링크 연결 <code>[[제목]]</code></li>
+</ul>`,
+          color: 'lavender',
+          tags: ['아이디어', 'v2'],
+          status: 'active',
+          updatedAt: Date.now() - 1000 * 60 * 60 * 2,
+          deletedAt: null,
+          originWorkspaceId: 'ws-idea'
+        },
+        'm-5': {
+          id: 'm-5',
+          title: 'Android APK 체크리스트',
+          html: `<div class="check-row"><input type="checkbox" checked><span class="check-text">Capacitor로 React 웹 코드 공유</span></div>
+<div class="check-row"><input type="checkbox"><span class="check-text">네이티브 Google 로그인 플러그인 연동</span></div>
+<div class="check-row"><input type="checkbox"><span class="check-text">로컬 PC에서 직접 .apk 서명 빌드</span></div>`,
+          color: 'mint',
+          tags: ['모바일', 'APK'],
+          status: 'active',
+          updatedAt: Date.now() - 1000 * 60 * 50,
+          deletedAt: null,
+          originWorkspaceId: 'ws-idea'
+        },
+        'm-6': {
+          id: 'm-6',
+          title: '주말 장보기 & 개인 메모',
+          html: `<div class="check-row"><input type="checkbox"><span class="check-text">원두 커피 500g</span></div>
+<div class="check-row"><input type="checkbox" checked><span class="check-text">USB-C 케이블 (APK 실기기 테스트용)</span></div>
+<div class="check-row"><input type="checkbox"><span class="check-text">운동화 세탁 맡기기</span></div>`,
+          color: 'peach',
+          tags: ['생활'],
+          status: 'active',
+          updatedAt: Date.now() - 1000 * 60 * 90,
+          deletedAt: null,
+          originWorkspaceId: 'ws-personal'
+        },
+        'm-7': {
+          id: 'm-7',
+          title: '보관된 참고 자료 (Firebase 무료 한도)',
+          html: `<div>Firestore Spark 무료 플랜: 일 읽기 50,000 / 쓰기 20,000 / 저장 1GB. 미사용 프로젝트 자동 일시정지 없음.</div>`,
+          color: 'default',
+          tags: ['참고', 'Firebase'],
+          status: 'archived',
+          updatedAt: Date.now() - 1000 * 60 * 60 * 12,
+          deletedAt: null,
+          originWorkspaceId: 'ws-work'
+        },
+        'm-8': {
+          id: 'm-8',
+          title: '예전 임시 초안 (삭제 테스트용)',
+          html: `<div>휴지통에 들어있는 예시 메모입니다. 복원 버튼을 누르면 내용과 색상, 배치가 되살아납니다.</div>`,
+          color: 'peach',
+          tags: ['임시'],
+          status: 'trashed',
+          updatedAt: Date.now() - 1000 * 60 * 60 * 24,
+          deletedAt: Date.now() - 1000 * 60 * 40,
+          originWorkspaceId: 'ws-work'
+        }
+      },
+
+      workspaces: [
+        {
+          id: 'ws-work',
+          name: '업무',
+          icon: '💼',
+          layout: {
+            type: 'split',
+            id: 'sp-1',
+            dir: 'row',
+            ratio: 0.54,
+            a: { type: 'leaf', id: 'lf-1', memoId: 'm-1' },
+            b: {
+              type: 'split',
+              id: 'sp-2',
+              dir: 'col',
+              ratio: 0.52,
+              a: { type: 'leaf', id: 'lf-2', memoId: 'm-2' },
+              b: { type: 'leaf', id: 'lf-3', memoId: 'm-3' }
+            }
+          }
+        },
+        {
+          id: 'ws-idea',
+          name: '아이디어',
+          icon: '💡',
+          layout: {
+            type: 'split',
+            id: 'sp-3',
+            dir: 'row',
+            ratio: 0.5,
+            a: { type: 'leaf', id: 'lf-4', memoId: 'm-4' },
+            b: { type: 'leaf', id: 'lf-5', memoId: 'm-5' }
+          }
+        },
+        {
+          id: 'ws-personal',
+          name: '개인',
+          icon: '🏠',
+          layout: {
+            type: 'split',
+            id: 'sp-4',
+            dir: 'row',
+            ratio: 0.55,
+            a: { type: 'leaf', id: 'lf-6', memoId: 'm-6' },
+            b: { type: 'leaf', id: 'lf-7', memoId: null }
+          }
+        }
+      ],
+
+      savedLayouts: [
+        { name: '내 기본 업무 배치 (1+2)', preset: '1+2' }
+      ]
+    };
+
+    function getActiveWorkspace() {
+      return state.workspaces.find(w => w.id === state.activeWorkspaceId) || state.workspaces[0];
+    }
+
+    function collectLeafMemoIds(node, acc = []) {
+      if (!node) return acc;
+      if (node.type === 'leaf') {
+        if (node.memoId && state.memos[node.memoId] && state.memos[node.memoId].status === 'active') {
+          acc.push(node.memoId);
+        }
+        return acc;
+      }
+      collectLeafMemoIds(node.a, acc);
+      collectLeafMemoIds(node.b, acc);
+      return acc;
+    }
+
+    function collectAllOpenMemoIds() {
+      const set = new Set();
+      state.workspaces.forEach(ws => collectLeafMemoIds(ws.layout).forEach(id => set.add(id)));
+      return set;
+    }
+
+    function findNodeById(node, id) {
+      if (!node) return null;
+      if (node.id === id) return node;
+      if (node.type === 'split') return findNodeById(node.a, id) || findNodeById(node.b, id);
+      return null;
+    }
+
+    function replaceNode(root, targetId, replacement) {
+      if (!root) return root;
+      if (root.id === targetId) return replacement;
+      if (root.type === 'split') {
+        return { ...root, a: replaceNode(root.a, targetId, replacement), b: replaceNode(root.b, targetId, replacement) };
+      }
+      return root;
+    }
+
+    function removeLeafNode(root, leafId) {
+      if (!root) return null;
+      if (root.type === 'leaf') return root.id === leafId ? { ...root, memoId: null } : root;
+      if (root.a.type === 'leaf' && root.a.id === leafId) return root.b;
+      if (root.b.type === 'leaf' && root.b.id === leafId) return root.a;
+      return { ...root, a: removeLeafNode(root.a, leafId), b: removeLeafNode(root.b, leafId) };
+    }
+
+    function clearMemoFromLayouts(memoId) {
+      function walk(node) {
+        if (!node) return node;
+        if (node.type === 'leaf') return node.memoId === memoId ? { ...node, memoId: null } : node;
+        return { ...node, a: walk(node.a), b: walk(node.b) };
+      }
+      state.workspaces.forEach(ws => { ws.layout = walk(ws.layout); });
+    }
+
+    function findFirstEmptyLeaf(node) {
+      if (!node) return null;
+      if (node.type === 'leaf') return node.memoId ? null : node;
+      return findFirstEmptyLeaf(node.a) || findFirstEmptyLeaf(node.b);
+    }
+
+    function buildPresetLayout(preset, memoIds) {
+      const m = (i) => memoIds[i] || null;
+      if (preset === '2col') {
+        return { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.5, a: { type: 'leaf', id: uid('lf'), memoId: m(0) }, b: { type: 'leaf', id: uid('lf'), memoId: m(1) } };
+      }
+      if (preset === '3col') {
+        return {
+          type: 'split', id: uid('sp'), dir: 'row', ratio: 0.333,
+          a: { type: 'leaf', id: uid('lf'), memoId: m(0) },
+          b: { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.5, a: { type: 'leaf', id: uid('lf'), memoId: m(1) }, b: { type: 'leaf', id: uid('lf'), memoId: m(2) } }
+        };
+      }
+      if (preset === '2x2') {
+        return {
+          type: 'split', id: uid('sp'), dir: 'col', ratio: 0.5,
+          a: { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.5, a: { type: 'leaf', id: uid('lf'), memoId: m(0) }, b: { type: 'leaf', id: uid('lf'), memoId: m(1) } },
+          b: { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.5, a: { type: 'leaf', id: uid('lf'), memoId: m(2) }, b: { type: 'leaf', id: uid('lf'), memoId: m(3) } }
+        };
+      }
+      return {
+        type: 'split', id: uid('sp'), dir: 'row', ratio: 0.55,
+        a: { type: 'leaf', id: uid('lf'), memoId: m(0) },
+        b: { type: 'split', id: uid('sp'), dir: 'col', ratio: 0.5, a: { type: 'leaf', id: uid('lf'), memoId: m(1) }, b: { type: 'leaf', id: uid('lf'), memoId: m(2) } }
+      };
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      state.openPopover = null;
+      state.colorPickerLeafId = null;
+      document.getElementById('btnViewPc').classList.toggle('active', mode === 'pc');
+      document.getElementById('btnViewMobile').classList.toggle('active', mode === 'mobile');
+      render();
+    }
+
+    function setTheme(theme) { state.theme = theme; render(); }
+
+    function switchWorkspace(wsId) {
+      state.activeWorkspaceId = wsId;
+      state.focusedMemoId = null;
+      state.mobileFocusedMemoId = null;
+      state.openPopover = null;
+      render();
+    }
+
+    function addWorkspace() {
+      const n = state.workspaces.length + 1;
+      const newId = uid('ws');
+      state.workspaces.push({
+        id: newId, name: `공간 ${n}`, icon: '🗂️',
+        layout: { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.5, a: { type: 'leaf', id: uid('lf'), memoId: null }, b: { type: 'leaf', id: uid('lf'), memoId: null } }
+      });
+      state.activeWorkspaceId = newId;
+      render();
+      showToast('새 작업공간을 만들었습니다.');
+    }
+
+    function toggleSidebar() { state.sidebarOpen = !state.sidebarOpen; render(); }
+
+    function cycleSyncState() {
+      state.syncIdx = (state.syncIdx + 1) % SYNC_STATES.length;
+      const cur = SYNC_STATES[state.syncIdx];
+      render();
+      showToast(`동기화 상태: ${cur.label} — ${cur.hint}`);
+    }
+
+    function toggleAlwaysOnTop() {
+      state.alwaysOnTop = !state.alwaysOnTop;
+      render();
+      showToast(state.alwaysOnTop ? '항상 위 고정(Always on Top) 켜짐' : '항상 위 고정 해제됨');
+    }
+
+    function toggleTrayMinimize(flag) { state.minimizedToTray = flag; render(); }
+
+    function createMemo(targetLeafId = null, focusAfter = true) {
+      const ws = getActiveWorkspace();
+      const id = uid('m');
+      state.memos[id] = { id, title: '', html: '', color: 'default', tags: [], status: 'active', updatedAt: Date.now(), deletedAt: null, originWorkspaceId: ws.id };
+
+      if (targetLeafId) {
+        const leaf = findNodeById(ws.layout, targetLeafId);
+        if (leaf) leaf.memoId = id;
+      } else {
+        const empty = findFirstEmptyLeaf(ws.layout);
+        if (empty) empty.memoId = id;
+        else ws.layout = { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.62, a: ws.layout, b: { type: 'leaf', id: uid('lf'), memoId: id } };
+      }
+
+      render();
+      if (focusAfter) {
+        setTimeout(() => { const el = document.querySelector(`[data-editor-id="${id}"]`); if (el) el.focus(); }, 20);
+      }
+      showToast('새 메모가 자동 저장되었습니다.');
+    }
+
+    function splitLeaf(leafId, dir) {
+      const ws = getActiveWorkspace();
+      const leaf = findNodeById(ws.layout, leafId);
+      if (!leaf) return;
+      const newMemoId = uid('m');
+      state.memos[newMemoId] = { id: newMemoId, title: '', html: '', color: 'default', tags: [], status: 'active', updatedAt: Date.now(), deletedAt: null, originWorkspaceId: ws.id };
+      ws.layout = replaceNode(ws.layout, leafId, { type: 'split', id: uid('sp'), dir, ratio: 0.5, a: { ...leaf }, b: { type: 'leaf', id: uid('lf'), memoId: newMemoId } });
+      state.colorPickerLeafId = null;
+      render();
+      setTimeout(() => { const el = document.querySelector(`[data-editor-id="${newMemoId}"]`); if (el) el.focus(); }, 20);
+    }
+
+    function closeMemoFromBoard(leafId, removeSlot = false) {
+      const ws = getActiveWorkspace();
+      const leaf = findNodeById(ws.layout, leafId);
+      if (!leaf) return;
+      if (removeSlot && ws.layout.type === 'split') ws.layout = removeLeafNode(ws.layout, leafId);
+      else leaf.memoId = null;
+      state.colorPickerLeafId = null;
+      render();
+      showToast('화면에서 닫았습니다 · 메모는 보관함에 그대로 유지됩니다.');
+    }
+
+    function closeMemoMobile(memoId) {
+      const ws = getActiveWorkspace();
+      function walk(node) {
+        if (!node) return node;
+        if (node.type === 'leaf' && node.memoId === memoId) return { ...node, memoId: null };
+        if (node.type === 'split') return { ...node, a: walk(node.a), b: walk(node.b) };
+        return node;
+      }
+      ws.layout = walk(ws.layout);
+      render();
+      showToast('화면에서 닫았습니다 · 보관함에 유지됩니다.');
+    }
+
+    function archiveMemo(memoId) {
+      const memo = state.memos[memoId];
+      if (!memo) return;
+      memo.status = 'archived';
+      memo.updatedAt = Date.now();
+      clearMemoFromLayouts(memoId);
+      if (state.focusedMemoId === memoId) state.focusedMemoId = null;
+      render();
+      showToast('보관처리 되었습니다 · 보관함 탭에서 다시 열 수 있습니다.');
+    }
+
+    function trashMemo(memoId) {
+      const memo = state.memos[memoId];
+      if (!memo) return;
+      const prevStatus = memo.status;
+      const prevWsLayouts = JSON.parse(JSON.stringify(state.workspaces.map(w => ({ id: w.id, layout: w.layout }))));
+      memo.status = 'trashed';
+      memo.deletedAt = Date.now();
+      clearMemoFromLayouts(memoId);
+      if (state.focusedMemoId === memoId) state.focusedMemoId = null;
+      if (state.mobileFocusedMemoId === memoId) state.mobileFocusedMemoId = null;
+      state.lastDeletedUndo = { memoId, prevStatus, prevWsLayouts };
+      render();
+      showToast('휴지통으로 이동했습니다.', () => undoTrash());
+    }
+
+    function undoTrash() {
+      const u = state.lastDeletedUndo;
+      if (!u || !state.memos[u.memoId]) return;
+      state.memos[u.memoId].status = u.prevStatus;
+      state.memos[u.memoId].deletedAt = null;
+      u.prevWsLayouts.forEach(saved => {
+        const ws = state.workspaces.find(w => w.id === saved.id);
+        if (ws) ws.layout = saved.layout;
+      });
+      state.lastDeletedUndo = null;
+      hideToast();
+      render();
+      showToast('삭제를 실행 취소했습니다.');
+    }
+
+    function restoreFromTrash(memoId) {
+      const memo = state.memos[memoId];
+      if (!memo) return;
+      memo.status = 'active';
+      memo.deletedAt = null;
+      const ws = state.workspaces.find(w => w.id === memo.originWorkspaceId) || getActiveWorkspace();
+      const empty = findFirstEmptyLeaf(ws.layout);
+      if (empty) empty.memoId = memoId;
+      else ws.layout = { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.65, a: ws.layout, b: { type: 'leaf', id: uid('lf'), memoId } };
+      state.activeWorkspaceId = ws.id;
+      render();
+      showToast(`"${memo.title || '제목 없음'}" 복원 완료 (${ws.name} 작업공간)`);
+    }
+
+    function openMemoInBoard(memoId, targetLeafId = null) {
+      const memo = state.memos[memoId];
+      if (!memo) return;
+      if (memo.status === 'archived') memo.status = 'active';
+      const ws = getActiveWorkspace();
+      if (targetLeafId) {
+        const leaf = findNodeById(ws.layout, targetLeafId);
+        if (leaf) leaf.memoId = memoId;
+      } else {
+        const openIds = collectLeafMemoIds(ws.layout);
+        if (openIds.includes(memoId)) {
+          state.mobileDrawerOpen = false;
+          render();
+          setTimeout(() => { const el = document.querySelector(`[data-editor-id="${memoId}"]`); if (el) el.focus(); }, 20);
+          return;
+        }
+        const empty = findFirstEmptyLeaf(ws.layout);
+        if (empty) empty.memoId = memoId;
+        else ws.layout = { type: 'split', id: uid('sp'), dir: 'row', ratio: 0.6, a: ws.layout, b: { type: 'leaf', id: uid('lf'), memoId } };
+      }
+      state.mobileDrawerOpen = false;
+      render();
+    }
+
+    function setMemoColor(memoId, colorId) {
+      if (state.memos[memoId]) {
+        state.memos[memoId].color = colorId;
+        state.memos[memoId].updatedAt = Date.now();
+      }
+      state.colorPickerLeafId = null;
+      render();
+    }
+
+    function applyPreset(preset) {
+      const ws = getActiveWorkspace();
+      ws.layout = buildPresetLayout(preset, collectLeafMemoIds(ws.layout));
+      state.openPopover = null;
+      render();
+      showToast(`"${preset}" 분할 배치를 적용했습니다.`);
+    }
+
+    function saveCurrentLayout() {
+      const nameInput = document.getElementById('saveLayoutName');
+      const name = (nameInput?.value || '').trim() || `저장된 배치 ${state.savedLayouts.length + 1}`;
+      state.savedLayouts.push({ name, treeSkeleton: JSON.parse(JSON.stringify(getActiveWorkspace().layout)) });
+      state.openPopover = null;
+      render();
+      showToast(`배치 "${name}"을 저장했습니다.`);
+    }
+
+    function loadSavedLayout(idx) {
+      const saved = state.savedLayouts[idx];
+      if (!saved) return;
+      if (saved.preset) { applyPreset(saved.preset); return; }
+      getActiveWorkspace().layout = JSON.parse(JSON.stringify(saved.treeSkeleton));
+      state.openPopover = null;
+      render();
+      showToast(`"${saved.name}" 배치를 불러왔습니다.`);
+    }
+
+    function confirmPermanentDelete(memoId) {
+      const memo = state.memos[memoId];
+      if (!memo) return;
+      document.getElementById('modalRoot').innerHTML = `
+        <div class="modal-backdrop md-app" data-theme="${state.theme}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-card" style="max-width:420px;padding:18px;">
+            <div style="font-weight:700;font-size:15px;margin-bottom:8px;color:var(--md-danger);">영구 삭제 확인 (1개 항목)</div>
+            <div style="font-size:13px;color:var(--md-muted);line-height:1.55;margin-bottom:14px;">
+              아래 메모를 영구 삭제합니다. 이 작업은 되돌릴 수 없습니다.<br/>
+              <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--md-surface-2);border:1px solid var(--md-border);color:var(--md-text);font-weight:600;">
+                • ${escapeHtml(memo.title || '제목 없음')}
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+              <button class="md-icon-btn" style="padding:6px 12px;border:1px solid var(--md-border);" onclick="closeModal()">취소</button>
+              <button class="md-icon-btn" style="padding:6px 12px;background:var(--md-danger);color:#fff;font-weight:600;" onclick="executePermanentDelete('${memoId}')">영구 삭제</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function executePermanentDelete(memoId) {
+      delete state.memos[memoId];
+      closeModal();
+      render();
+      showToast('메모를 영구 삭제했습니다.');
+    }
+
+    function openConflictDemo() {
+      const memo = state.memos['m-1'] || Object.values(state.memos)[0];
+      document.getElementById('modalRoot').innerHTML = `
+        <div class="modal-backdrop md-app" data-theme="${state.theme}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-card">
+            <div style="padding:14px 18px;border-bottom:1px solid var(--md-border);display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-weight:700;font-size:15px;">⚡ 동시 수정 충돌 감지 — 버전을 선택하세요</div>
+                <div style="font-size:12px;color:var(--md-muted);margin-top:2px;">조용히 덮어쓰지 않고 두 기기의 수정 내용을 모두 보존했습니다.</div>
+              </div>
+              <button class="md-icon-btn" onclick="closeModal()">✕</button>
+            </div>
+            <div style="padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div style="background:var(--md-surface-2);border:1px solid var(--md-border);border-radius:10px;padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <span style="font-weight:700;font-size:12.5px;">💻 내 Windows PC</span>
+                  <span style="font-size:11px;color:var(--md-muted);">방금 전 (rev.14)</span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.55;">
+                  <b>${escapeHtml(memo.title || '오늘 바로 처리할 일')}</b><br/>
+                  ☑ MemoDesk 기획 명세서 최종 확정<br/>
+                  ☐ UI 목업 보고 타일링 감각 확인<br/>
+                  <span style="background:rgba(45,164,78,0.18);padding:1px 4px;border-radius:3px;">+ 전역 단축키 Ctrl+Alt+M 추가</span>
+                </div>
+              </div>
+              <div style="background:var(--md-surface-2);border:1px solid var(--md-border);border-radius:10px;padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <span style="font-weight:700;font-size:12.5px;">📱 Android 휴대폰</span>
+                  <span style="font-size:11px;color:var(--md-muted);">2분 전 오프라인 작성 (rev.14)</span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.55;">
+                  <b>${escapeHtml(memo.title || '오늘 바로 처리할 일')}</b><br/>
+                  ☑ MemoDesk 기획 명세서 최종 확정<br/>
+                  ☑ UI 목업 확인 완료<br/>
+                  <span style="background:rgba(59,130,246,0.18);padding:1px 4px;border-radius:3px;">+ 이동 중 떠오른 색상 팔레트 아이디어</span>
+                </div>
+              </div>
+            </div>
+            <div style="padding:12px 18px;border-top:1px solid var(--md-border);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+              <button class="md-icon-btn" style="padding:6px 12px;border:1px solid var(--md-border);" onclick="closeModal();showToast('PC 버전을 유지했습니다.')">PC 버전 유지</button>
+              <button class="md-icon-btn" style="padding:6px 12px;border:1px solid var(--md-border);" onclick="closeModal();showToast('Android 버전을 적용했습니다.')">Android 버전 적용</button>
+              <button class="md-icon-btn" style="padding:6px 12px;background:var(--md-accent);color:#fff;font-weight:600;" onclick="closeModal();showToast('두 버전을 각각 보관함에 보존했습니다.')">둘 다 남기기 (사본 생성)</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function exportBackupDemo() {
+      const payload = JSON.stringify({
+        app: 'MemoDesk',
+        exportedAt: new Date().toISOString(),
+        workspacesCount: state.workspaces.length,
+        memosCount: Object.keys(state.memos).length,
+        memos: Object.values(state.memos).map(m => ({ id: m.id, title: m.title, status: m.status, color: m.color, tags: m.tags }))
+      }, null, 2);
+      document.getElementById('modalRoot').innerHTML = `
+        <div class="modal-backdrop md-app" data-theme="${state.theme}" onclick="if(event.target===this) closeModal()">
+          <div class="modal-card" style="max-width:520px;">
+            <div style="padding:14px 18px;border-bottom:1px solid var(--md-border);display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-weight:700;font-size:14.5px;">💾 전체 JSON 백업 미리보기</div>
+              <button class="md-icon-btn" onclick="closeModal()">✕</button>
+            </div>
+            <div style="padding:14px 18px;">
+              <pre style="margin:0;max-height:280px;overflow:auto;padding:12px;border-radius:8px;background:var(--md-surface-2);border:1px solid var(--md-border);font-size:11.5px;line-height:1.5;">${escapeHtml(payload)}</pre>
+            </div>
+            <div style="padding:10px 18px;border-top:1px solid var(--md-border);display:flex;justify-content:flex-end;">
+              <button class="md-icon-btn" style="padding:6px 14px;background:var(--md-accent);color:#fff;font-weight:600;" onclick="closeModal()">닫기</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
+
+    let toastTimer = null;
+    function showToast(message, undoFn = null) {
+      document.getElementById('toastRoot').innerHTML = `
+        <div class="toast-bar">
+          <span>${escapeHtml(message)}</span>
+          ${undoFn ? `<button id="toastUndoBtn" class="toast-undo">실행 취소</button>` : ''}
+        </div>`;
+      if (undoFn) document.getElementById('toastUndoBtn').onclick = undoFn;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, undoFn ? 5200 : 2800);
+    }
+    function hideToast() { document.getElementById('toastRoot').innerHTML = ''; }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+    function stripHtml(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html || '';
+      return (tmp.textContent || tmp.innerText || '').trim();
+    }
+    function formatRelativeTime(ts) {
+      if (!ts) return '';
+      const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+      if (diffMin < 1) return '방금 전';
+      if (diffMin < 60) return `${diffMin}분 전`;
+      const h = Math.floor(diffMin / 60);
+      if (h < 24) return `${h}시간 전`;
+      return `${Math.floor(h / 24)}일 전`;
+    }
+
+    function getFilteredMemos() {
+      const q = state.searchQuery.trim().toLowerCase();
+      let list = Object.values(state.memos).filter(m => {
+        if (state.sidebarTab === 'all') return m.status === 'active';
+        if (state.sidebarTab === 'archived') return m.status === 'archived';
+        return m.status === 'trashed';
+      });
+      if (q) {
+        list = list.filter(m =>
+          (m.title || '').toLowerCase().includes(q) ||
+          stripHtml(m.html).toLowerCase().includes(q) ||
+          (m.tags || []).some(t => t.toLowerCase().includes(q))
+        );
+      }
+      list.sort((a, b) => state.sortBy === 'title'
+        ? (a.title || '제목 없음').localeCompare(b.title || '제목 없음', 'ko')
+        : (b.updatedAt || 0) - (a.updatedAt || 0)
+      );
+      return list;
+    }
+
+    function renderSidebarInner(isMobile = false) {
+      const openIds = collectAllOpenMemoIds();
+      const trashCount = Object.values(state.memos).filter(m => m.status === 'trashed').length;
+      const items = getFilteredMemos();
+
+      return `
+        <div class="sidebar-header">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-weight:700;font-size:13px;">메모 보관함</span>
+            <div style="display:flex;gap:4px;">
+              <button class="md-icon-btn" onclick="state.sortBy=state.sortBy==='updated'?'title':'updated';render();">
+                ${state.sortBy === 'updated' ? '최근순' : '이름순'}
+              </button>
+              <button class="md-icon-btn accent-active" onclick="createMemo()">+ 새 메모</button>
+            </div>
+          </div>
+          <input class="search-box" type="text" placeholder="제목 · 본문 · 태그 검색..." value="${escapeHtml(state.searchQuery)}"
+            oninput="state.searchQuery=this.value;renderSidebarOnly()" />
+          <div class="sidebar-tabs">
+            <button class="sidebar-tab ${state.sidebarTab === 'all' ? 'active' : ''}" onclick="state.sidebarTab='all';render()">전체</button>
+            <button class="sidebar-tab ${state.sidebarTab === 'archived' ? 'active' : ''}" onclick="state.sidebarTab='archived';render()">보관됨</button>
+            <button class="sidebar-tab ${state.sidebarTab === 'trash' ? 'active' : ''}" onclick="state.sidebarTab='trash';render()">휴지통${trashCount ? ` (${trashCount})` : ''}</button>
+          </div>
+        </div>
+        <div class="sidebar-list" id="sidebarListContainer">
+          ${state.sidebarTab === 'trash' ? `
+            <div style="font-size:11px;color:var(--md-muted);padding:2px 4px;display:flex;justify-content:space-between;">
+              <span>자동 비우기: 꺼짐</span>
+              <span>복원 시 원래 배치 회복</span>
+            </div>` : ''}
+          ${items.length === 0 ? `<div style="text-align:center;color:var(--md-muted);font-size:12px;padding:28px 10px;">표시할 메모가 없습니다.</div>`
+            : items.map(m => {
+              const cObj = COLORS.find(c => c.id === m.color) || COLORS[0];
+              const isOpen = openIds.has(m.id);
+              const snippet = stripHtml(m.html) || '(내용 없음)';
+              return `
+                <div class="archive-item" draggable="${m.status !== 'trashed'}"
+                  ondragstart="event.dataTransfer.setData('text/memo-id','${m.id}')"
+                  onclick="${m.status !== 'trashed' ? `openMemoInBoard('${m.id}')` : ''}">
+                  <div class="archive-item-title">
+                    <span class="color-dot" style="background:${cObj.dot};"></span>
+                    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.title || snippet.slice(0, 18) || '제목 없음')}</span>
+                    ${isOpen && m.status === 'active' ? `<span class="open-badge">열림</span>` : ''}
+                  </div>
+                  <div class="archive-snippet">${escapeHtml(snippet)}</div>
+                  <div class="archive-meta">
+                    <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center;">
+                      ${(m.tags || []).map(t => `<span class="tag-chip">#${escapeHtml(t)}</span>`).join('')}
+                      <span>${m.status === 'trashed' ? `삭제 ${formatRelativeTime(m.deletedAt)}` : formatRelativeTime(m.updatedAt)}</span>
+                    </div>
+                    <div style="display:flex;gap:2px;" onclick="event.stopPropagation()">
+                      ${m.status === 'trashed' ? `
+                        <button class="md-icon-btn accent-active" style="height:22px;padding:0 6px;font-size:11px;" onclick="restoreFromTrash('${m.id}')">복원</button>
+                        <button class="md-icon-btn danger" style="height:22px;padding:0 6px;font-size:11px;" onclick="confirmPermanentDelete('${m.id}')">영구삭제</button>
+                      ` : `
+                        ${m.status === 'active' ? `<button class="md-icon-btn" style="height:20px;padding:0 5px;font-size:11px;" onclick="archiveMemo('${m.id}')">보관</button>` : `<button class="md-icon-btn accent-active" style="height:20px;padding:0 5px;font-size:11px;" onclick="openMemoInBoard('${m.id}')">열기</button>`}
+                        <button class="md-icon-btn danger" style="height:20px;padding:0 5px;font-size:11px;" onclick="trashMemo('${m.id}')">삭제</button>
+                      `}
+                    </div>
+                  </div>
+                </div>`;
+            }).join('')}
+        </div>
+        ${isMobile ? `
+          <div style="padding:10px;border-top:1px solid var(--md-border);display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:11.5px;color:var(--md-muted);">테마</span>
+            <div style="display:flex;gap:4px;">
+              <button class="md-icon-btn ${state.theme==='paper'?'accent-active':''}" onclick="setTheme('paper')">종이</button>
+              <button class="md-icon-btn ${state.theme==='light'?'accent-active':''}" onclick="setTheme('light')">밝음</button>
+              <button class="md-icon-btn ${state.theme==='dark'?'accent-active':''}" onclick="setTheme('dark')">어둠</button>
+            </div>
+          </div>` : `
+          <div style="padding:8px 10px;border-top:1px solid var(--md-border);font-size:11px;color:var(--md-muted);display:flex;justify-content:space-between;">
+            <span>빈 칸으로 드래그해 열기</span>
+            <span>총 ${Object.keys(state.memos).length}개</span>
+          </div>`}
+      `;
+    }
+
+    function renderSidebarOnly() {
+      const sb = document.getElementById('sidebarMount');
+      if (!sb) return;
+      const listEl = sb.querySelector('#sidebarListContainer');
+      if (!listEl) return;
+      const temp = document.createElement('div');
+      temp.innerHTML = renderSidebarInner(state.viewMode === 'mobile');
+      const newList = temp.querySelector('#sidebarListContainer');
+      if (newList) listEl.innerHTML = newList.innerHTML;
+    }
+
+    function renderSplitNode(node) {
+      if (node.type === 'leaf') {
+        const memo = node.memoId ? state.memos[node.memoId] : null;
+        if (!memo || memo.status !== 'active') {
+          return `
+            <div class="empty-tile" data-leaf-id="${node.id}"
+              ondragover="event.preventDefault();this.classList.add('drag-over')"
+              ondragleave="this.classList.remove('drag-over')"
+              ondrop="handleTileDrop(event,'${node.id}')">
+              <div>비어 있는 메모 칸</div>
+              <div style="display:flex;gap:6px;">
+                <button class="md-icon-btn accent-active" style="border:1px solid var(--md-border-strong);padding:4px 10px;" onclick="createMemo('${node.id}')">+ 클릭해 새 메모 쓰기</button>
+                <button class="md-icon-btn" style="border:1px solid var(--md-border);" onclick="state.sidebarOpen=true;render()">보관함 열기</button>
+              </div>
+              <div style="font-size:11px;opacity:0.7;">또는 보관함에서 메모를 여기로 끌어놓으세요</div>
+            </div>`;
+        }
+        const cObj = COLORS.find(c => c.id === memo.color) || COLORS[0];
+        const showColors = state.colorPickerLeafId === node.id;
+
+        return `
+          <div class="memo-tile" data-leaf-id="${node.id}" data-color="${memo.color}"
+            ondragover="event.preventDefault();this.classList.add('drag-over')"
+            ondragleave="this.classList.remove('drag-over')"
+            ondrop="handleTileDrop(event,'${node.id}')">
+            <div class="tile-handle">
+              <div class="tile-grip" draggable="true" title="다른 칸으로 드래그해 맞바꾸기"
+                ondragstart="event.dataTransfer.setData('text/source-leaf-id','${node.id}')">
+                <span class="color-dot" style="background:${cObj.dot};"></span>
+                <span>⋮⋮</span>
+                <span style="font-size:10.5px;">${formatRelativeTime(memo.updatedAt)}</span>
+              </div>
+              <div class="tile-actions">
+                <button class="tile-act-btn" title="오른쪽으로 세로 분할" onclick="splitLeaf('${node.id}','row')">◫</button>
+                <button class="tile-act-btn" title="아래로 가로 분할" onclick="splitLeaf('${node.id}','col')">⬓</button>
+                <button class="tile-act-btn" title="메모 배경색 변경" onclick="state.colorPickerLeafId=state.colorPickerLeafId==='${node.id}'?null:'${node.id}';render()">🎨</button>
+                <button class="tile-act-btn" title="같은 창 안에서 집중 확대" onclick="state.focusedMemoId='${memo.id}';render()">⤢</button>
+                <button class="tile-act-btn" title="화면에서 닫기 (보관함 유지)" onclick="closeMemoFromBoard('${node.id}', true)">✕</button>
+                <button class="tile-act-btn danger" title="휴지통으로 이동" onclick="trashMemo('${memo.id}')">🗑</button>
+              </div>
+            </div>
+            ${showColors ? `
+              <div class="color-strip" onclick="event.stopPropagation()">
+                ${COLORS.map(c => `
+                  <button class="color-swatch" title="${c.name}" style="background:${c.dot};${memo.color===c.id?'outline:2px solid var(--md-accent);outline-offset:1px;':''}"
+                    onclick="setMemoColor('${memo.id}','${c.id}')"></button>
+                `).join('')}
+              </div>` : ''}
+            <input class="memo-title-input" value="${escapeHtml(memo.title)}" placeholder="제목 (선택)"
+              oninput="updateMemoTitle('${memo.id}', this.value)" />
+            <div class="memo-editor" contenteditable="true" spellcheck="false" data-editor-id="${memo.id}"
+              oninput="updateMemoBody('${memo.id}', this)"
+              onclick="handleEditorClick(event, '${memo.id}', this)"
+              onkeydown="handleEditorKeydown(event, '${memo.id}', this)">${memo.html}</div>
+            ${(memo.tags && memo.tags.length) ? `
+              <div class="memo-footer-tags">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  ${memo.tags.map(t => `<span class="tag-chip">#${escapeHtml(t)}</span>`).join('')}
+                </div>
+                <span style="font-size:10.5px;color:var(--md-muted);opacity:0.7;">원클릭 편집</span>
+              </div>` : ''}
+          </div>`;
+      }
+
+      const pctA = (node.ratio * 100).toFixed(2);
+      const pctB = ((1 - node.ratio) * 100).toFixed(2);
+      return `
+        <div class="split-node dir-${node.dir}" data-split-id="${node.id}">
+          <div class="split-child" style="flex: 0 0 calc(${pctA}% - (var(--md-gap) / 2));">${renderSplitNode(node.a)}</div>
+          <div class="split-gutter dir-${node.dir}" data-gutter-for="${node.id}" data-dir="${node.dir}" onmousedown="startGutterDrag(event, '${node.id}', '${node.dir}')"></div>
+          <div class="split-child" style="flex: 1 1 calc(${pctB}% - (var(--md-gap) / 2));">${renderSplitNode(node.b)}</div>
+        </div>`;
+    }
+
+    function startGutterDrag(e, splitId, dir) {
+      e.preventDefault();
+      const splitEl = document.querySelector(`[data-split-id="${splitId}"]`);
+      const node = findNodeById(getActiveWorkspace().layout, splitId);
+      if (!splitEl || !node) return;
+      const gutter = e.currentTarget;
+      gutter.classList.add('dragging');
+      const rect = splitEl.getBoundingClientRect();
+      const firstChild = splitEl.children[0];
+      const secondChild = splitEl.children[2];
+
+      const onMove = (ev) => {
+        const ratio = dir === 'row' ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height;
+        const clamped = Math.max(0.18, Math.min(0.82, ratio));
+        node.ratio = clamped;
+        firstChild.style.flex = `0 0 calc(${(clamped * 100).toFixed(2)}% - (var(--md-gap) / 2))`;
+        secondChild.style.flex = `1 1 calc(${((1 - clamped) * 100).toFixed(2)}% - (var(--md-gap) / 2))`;
+      };
+      const onUp = () => {
+        gutter.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    }
+
+    function handleTileDrop(e, targetLeafId) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      const memoId = e.dataTransfer.getData('text/memo-id');
+      const sourceLeafId = e.dataTransfer.getData('text/source-leaf-id');
+      const ws = getActiveWorkspace();
+      if (memoId) {
+        openMemoInBoard(memoId, targetLeafId);
+        showToast('보관함 메모를 이 칸에 열었습니다.');
+      } else if (sourceLeafId && sourceLeafId !== targetLeafId) {
+        const src = findNodeById(ws.layout, sourceLeafId);
+        const dst = findNodeById(ws.layout, targetLeafId);
+        if (src && dst) {
+          const tmp = src.memoId; src.memoId = dst.memoId; dst.memoId = tmp;
+          render();
+          showToast('두 메모 칸의 위치를 맞바꿨습니다.');
+        }
+      }
+    }
+
+    function updateMemoTitle(memoId, val) {
+      if (state.memos[memoId]) { state.memos[memoId].title = val; state.memos[memoId].updatedAt = Date.now(); }
+    }
+    function updateMemoBody(memoId, el) {
+      if (state.memos[memoId]) { state.memos[memoId].html = el.innerHTML; state.memos[memoId].updatedAt = Date.now(); }
+    }
+    function handleEditorClick(e, memoId, el) {
+      if (e.target && e.target.type === 'checkbox') {
+        const row = e.target.closest('.check-row');
+        if (row) row.classList.toggle('done', e.target.checked);
+        if (e.target.checked) e.target.setAttribute('checked', 'checked');
+        else e.target.removeAttribute('checked');
+        updateMemoBody(memoId, el);
+      }
+    }
+    function handleEditorKeydown(e, memoId, el) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault(); document.execCommand('bold'); updateMemoBody(memoId, el);
+      }
+      if (e.key === 'Escape' && (state.focusedMemoId || state.mobileFocusedMemoId)) {
+        state.focusedMemoId = null; state.mobileFocusedMemoId = null; render();
+      }
+    }
+
+    function renderPcView() {
+      const ws = getActiveWorkspace();
+      const sync = SYNC_STATES[state.syncIdx];
+      const activeMemoCount = Object.values(state.memos).filter(m => m.status === 'active').length;
+
+      let popoverHtml = '';
+      if (state.openPopover === 'layout') {
+        popoverHtml = `
+          <div class="popover-panel" onclick="event.stopPropagation()">
+            <div style="font-weight:700;margin-bottom:8px;">분할 레이아웃 프리셋</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
+              <button class="md-icon-btn" style="border:1px solid var(--md-border);justify-content:center;" onclick="applyPreset('2col')">◫ 2열 분할</button>
+              <button class="md-icon-btn" style="border:1px solid var(--md-border);justify-content:center;" onclick="applyPreset('3col')">⦀ 3열 분할</button>
+              <button class="md-icon-btn" style="border:1px solid var(--md-border);justify-content:center;" onclick="applyPreset('2x2')">⊞ 2×2 분할</button>
+              <button class="md-icon-btn" style="border:1px solid var(--md-border);justify-content:center;" onclick="applyPreset('1+2')">◧ 대형1+소형2</button>
+            </div>
+            <div style="border-top:1px solid var(--md-border);padding-top:8px;">
+              <div style="font-weight:600;margin-bottom:5px;">현재 배치 이름 붙여 저장</div>
+              <div style="display:flex;gap:4px;margin-bottom:8px;">
+                <input id="saveLayoutName" class="search-box" style="padding:4px 7px;font-size:11.5px;" placeholder="예: 코딩 집중 배치" />
+                <button class="md-icon-btn accent-active" style="border:1px solid var(--md-border);" onclick="saveCurrentLayout()">저장</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:3px;">
+                ${state.savedLayouts.map((s, idx) => `
+                  <button class="md-icon-btn" style="justify-content:space-between;border:1px solid var(--md-border);" onclick="loadSavedLayout(${idx})">
+                    <span>📐 ${escapeHtml(s.name)}</span><span style="font-size:10.5px;color:var(--md-muted);">적용</span>
+                  </button>`).join('')}
+              </div>
+            </div>
+          </div>`;
+      } else if (state.openPopover === 'style') {
+        popoverHtml = `
+          <div class="popover-panel" onclick="event.stopPropagation()">
+            <div style="font-weight:700;margin-bottom:8px;">테마 & 메모 스타일</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:12px;">
+              <button class="md-icon-btn ${state.theme==='paper'?'accent-active':''}" style="border:1px solid var(--md-border);justify-content:center;" onclick="setTheme('paper')">종이색</button>
+              <button class="md-icon-btn ${state.theme==='light'?'accent-active':''}" style="border:1px solid var(--md-border);justify-content:center;" onclick="setTheme('light')">밝음</button>
+              <button class="md-icon-btn ${state.theme==='dark'?'accent-active':''}" style="border:1px solid var(--md-border);justify-content:center;" onclick="setTheme('dark')">어둠</button>
+            </div>
+            <label style="display:block;margin-bottom:8px;">
+              <div style="display:flex;justify-content:space-between;color:var(--md-muted);margin-bottom:2px;"><span>글꼴 크기</span><span>${state.fontSize}px</span></div>
+              <input type="range" min="12" max="18" step="1" value="${state.fontSize}" style="width:100%;" oninput="state.fontSize=+this.value;applyStyleVars();this.previousElementSibling.lastElementChild.textContent=this.value+'px'" />
+            </label>
+            <label style="display:block;margin-bottom:8px;">
+              <div style="display:flex;justify-content:space-between;color:var(--md-muted);margin-bottom:2px;"><span>줄 간격</span><span>${state.lineHeight}</span></div>
+              <input type="range" min="1.3" max="2.0" step="0.1" value="${state.lineHeight}" style="width:100%;" oninput="state.lineHeight=+this.value;applyStyleVars();this.previousElementSibling.lastElementChild.textContent=this.value" />
+            </label>
+            <label style="display:block;">
+              <div style="display:flex;justify-content:space-between;color:var(--md-muted);margin-bottom:2px;"><span>칸 간격</span><span>${state.tileGap}px</span></div>
+              <input type="range" min="4" max="16" step="2" value="${state.tileGap}" style="width:100%;" oninput="state.tileGap=+this.value;applyStyleVars();this.previousElementSibling.lastElementChild.textContent=this.value+'px'" />
+            </label>
+            <div style="margin-top:8px;font-size:11px;color:var(--md-muted);">* 테마를 바꿔도 개별 메모에 지정한 색상은 유지됩니다.</div>
+          </div>`;
+      }
+
+      const focusedMemo = state.focusedMemoId ? state.memos[state.focusedMemoId] : null;
+
+      return `
+        <div class="pc-window md-app ${state.alwaysOnTop ? 'pinned' : ''}" id="mdAppRoot" data-theme="${state.theme}"
+          style="--md-font-size:${state.fontSize}px;--md-line-height:${state.lineHeight};--md-gap:${state.tileGap}px;"
+          onclick="if(state.openPopover||state.colorPickerLeafId){state.openPopover=null;state.colorPickerLeafId=null;render();}">
+          <div class="frameless-bar">
+            <button class="md-icon-btn ${state.sidebarOpen ? 'accent-active' : ''}" onclick="toggleSidebar()" title="메모 보관함 접기/펼치기">
+              ☰ 보관함 <span style="opacity:0.65;">(${activeMemoCount})</span>
+            </button>
+            <div style="width:1px;height:16px;background:var(--md-border);margin:0 2px;"></div>
+            <div class="ws-tabs">
+              ${state.workspaces.map(w => `
+                <button class="ws-tab ${w.id === state.activeWorkspaceId ? 'active' : ''}" onclick="switchWorkspace('${w.id}')">
+                  <span>${w.icon}</span><span>${escapeHtml(w.name)}</span>
+                </button>`).join('')}
+              <button class="md-icon-btn" title="작업공간 추가" onclick="addWorkspace()">＋</button>
+            </div>
+            <div class="drag-region" title="제목 표시줄 없는 창 이동 드래그 영역"><div class="drag-region-pill"></div></div>
+            <button class="md-icon-btn ${state.openPopover === 'layout' ? 'accent-active' : ''}"
+              onclick="event.stopPropagation();state.openPopover=state.openPopover==='layout'?null:'layout';render()">⊞ 배치</button>
+            <button class="md-icon-btn ${state.openPopover === 'style' ? 'accent-active' : ''}"
+              onclick="event.stopPropagation();state.openPopover=state.openPopover==='style'?null:'style';render()">🎨 테마</button>
+            <button class="sync-pill" onclick="cycleSyncState()" title="클릭해 4단계 동기화 상태 확인">
+              <span class="sync-dot ${sync.dotClass}"></span><span>${sync.label}</span>
+            </button>
+            <div class="win-controls" title="평소에는 최소화, 마우스 접근/포커스로 표시">
+              <button class="md-icon-btn ${state.alwaysOnTop ? 'accent-active' : ''}" title="항상 위 고정 (Always on Top)" onclick="toggleAlwaysOnTop()">📌</button>
+              <button class="md-icon-btn" title="트레이로 최소화 (Ctrl+Alt+M으로 복원)" onclick="toggleTrayMinimize(true)">—</button>
+              <button class="md-icon-btn" title="전체화면 전환" onclick="showToast('전체화면 ↔ 일반 창 전환 지원')">□</button>
+              <button class="md-icon-btn danger" title="트레이 상주 유지하며 창 닫기" onclick="toggleTrayMinimize(true)">✕</button>
+            </div>
+          </div>
+
+          ${popoverHtml}
+
+          <div class="pc-body">
+            <aside id="sidebarMount" class="archive-sidebar ${state.sidebarOpen ? '' : 'collapsed'}">${renderSidebarInner(false)}</aside>
+            <main class="board-container">
+              ${renderSplitNode(ws.layout)}
+              ${focusedMemo ? `
+                <div class="focus-overlay">
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:12px;color:var(--md-muted);">집중 확대 모드 · Alt+Tab 창은 그대로 1개 유지</span>
+                    <button class="md-icon-btn accent-active" style="border:1px solid var(--md-border-strong);padding:4px 12px;" onclick="state.focusedMemoId=null;render()">⤡ 기존 배치로 복원 (Esc)</button>
+                  </div>
+                  <div class="memo-tile" data-color="${focusedMemo.color}" style="max-width:860px;width:100%;margin:0 auto;">
+                    <input class="memo-title-input" style="font-size:20px;padding:14px 20px 4px;" value="${escapeHtml(focusedMemo.title)}" placeholder="제목"
+                      oninput="updateMemoTitle('${focusedMemo.id}', this.value)" />
+                    <div class="memo-editor" contenteditable="true" spellcheck="false" style="padding:10px 20px 24px;" data-editor-id="${focusedMemo.id}"
+                      oninput="updateMemoBody('${focusedMemo.id}', this)"
+                      onclick="handleEditorClick(event, '${focusedMemo.id}', this)"
+                      onkeydown="handleEditorKeydown(event, '${focusedMemo.id}', this)">${focusedMemo.html}</div>
+                  </div>
+                </div>` : ''}
+            </main>
+          </div>
+
+          ${state.minimizedToTray ? `
+            <div class="tray-overlay">
+              <div style="font-size:28px;">📥</div>
+              <div style="font-size:16px;font-weight:700;">시스템 트레이에 상주 중</div>
+              <div style="font-size:13px;opacity:0.8;max-width:340px;line-height:1.5;">
+                창을 닫아도 MemoDesk가 백그라운드에서 동기화를 유지합니다.<br/>
+                트레이 아이콘 클릭 또는 <b>Ctrl+Alt+M</b>으로 즉시 다시 열립니다.
+              </div>
+              <button class="outer-btn" style="background:#fff;color:#111;border:none;padding:8px 16px;font-weight:700;" onclick="toggleTrayMinimize(false)">
+                ⚡ MemoDesk 창 즉시 복원 (Ctrl+Alt+M)
+              </button>
+            </div>` : ''}
+        </div>`;
+    }
+
+    function renderMobileView() {
+      const ws = getActiveWorkspace();
+      const sync = SYNC_STATES[state.syncIdx];
+      const openMemos = collectLeafMemoIds(ws.layout).map(id => state.memos[id]).filter(Boolean);
+      const focused = state.mobileFocusedMemoId ? state.memos[state.mobileFocusedMemoId] : null;
+
+      return `
+        <div class="phone-frame md-app" id="mdAppRoot" data-theme="${state.theme}"
+          style="--md-font-size:${state.fontSize}px;--md-line-height:${state.lineHeight};">
+          <div class="phone-status">
+            <span>13:25</span><span style="font-size:10.5px;">MemoDesk.apk · 동기화 연동</span><span>5G 🔋 88%</span>
+          </div>
+          <div class="phone-topbar">
+            <button class="md-icon-btn" style="font-size:15px;" onclick="state.mobileDrawerOpen=true;render()">☰</button>
+            <div class="phone-ws-scroll">
+              ${state.workspaces.map(w => `
+                <button class="ws-tab ${w.id === state.activeWorkspaceId ? 'active' : ''}" style="padding:4px 9px;font-size:12px;flex-shrink:0;" onclick="switchWorkspace('${w.id}')">
+                  ${w.icon} ${escapeHtml(w.name)}
+                </button>`).join('')}
+            </div>
+            <button class="sync-pill" style="padding:2px 6px;" onclick="cycleSyncState()" title="${sync.label}">
+              <span class="sync-dot ${sync.dotClass}"></span>
+            </button>
+          </div>
+          <div class="phone-stack">
+            <div style="font-size:11px;color:var(--md-muted);padding:0 2px;display:flex;justify-content:space-between;">
+              <span>${ws.icon} ${escapeHtml(ws.name)} · ${openMemos.length}개 열림</span>
+              <span>카드 탭하면 바로 수정</span>
+            </div>
+            ${openMemos.length === 0 ? `
+              <div class="empty-tile" style="padding:40px 16px;">
+                <div>이 작업공간에 열린 메모가 없습니다.</div>
+                <button class="md-icon-btn accent-active" style="border:1px solid var(--md-border);" onclick="createMemo()">+ 새 메모 바로 쓰기</button>
+              </div>` : openMemos.map(m => {
+                const cObj = COLORS.find(c => c.id === m.color) || COLORS[0];
+                return `
+                  <div class="phone-card" data-color="${m.color}">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px 0;">
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span class="color-dot" style="background:${cObj.dot};"></span>
+                        <span style="font-size:11px;color:var(--md-muted);">${formatRelativeTime(m.updatedAt)}</span>
+                      </div>
+                      <div style="display:flex;gap:2px;">
+                        <button class="tile-act-btn" title="전체화면 확대 편집" onclick="state.mobileFocusedMemoId='${m.id}';render()">⤢</button>
+                        <button class="tile-act-btn" title="화면에서 닫기" onclick="closeMemoMobile('${m.id}')">✕</button>
+                        <button class="tile-act-btn danger" title="휴지통으로 이동" onclick="trashMemo('${m.id}')">🗑</button>
+                      </div>
+                    </div>
+                    <input class="memo-title-input" style="padding:4px 12px 2px;font-size:15px;" value="${escapeHtml(m.title)}" placeholder="제목 (선택)"
+                      oninput="updateMemoTitle('${m.id}', this.value)" />
+                    <div class="memo-editor" contenteditable="true" spellcheck="false" style="padding:4px 12px 12px;min-height:72px;" data-editor-id="${m.id}"
+                      oninput="updateMemoBody('${m.id}', this)"
+                      onclick="handleEditorClick(event, '${m.id}', this)"
+                      onkeydown="handleEditorKeydown(event, '${m.id}', this)">${m.html}</div>
+                  </div>`;
+              }).join('')}
+          </div>
+          <button class="phone-fab" title="새 메모 즉시 작성" onclick="createMemo()">＋</button>
+          ${focused ? `
+            <div class="focus-overlay" style="padding:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <button class="md-icon-btn accent-active" onclick="state.mobileFocusedMemoId=null;render()">← 카드 목록으로</button>
+                <span style="font-size:11px;color:var(--md-muted);">집중 편집</span>
+              </div>
+              <div class="memo-tile" data-color="${focused.color}">
+                <input class="memo-title-input" style="font-size:17px;padding:10px 14px 4px;" value="${escapeHtml(focused.title)}" placeholder="제목"
+                  oninput="updateMemoTitle('${focused.id}', this.value)" />
+                <div class="memo-editor" contenteditable="true" spellcheck="false" style="padding:6px 14px 18px;" data-editor-id="${focused.id}"
+                  oninput="updateMemoBody('${focused.id}', this)"
+                  onclick="handleEditorClick(event, '${focused.id}', this)">${focused.html}</div>
+              </div>
+            </div>` : ''}
+          ${state.mobileDrawerOpen ? `
+            <div class="phone-drawer-backdrop" onclick="if(event.target===this){state.mobileDrawerOpen=false;render();}">
+              <div id="sidebarMount" class="phone-drawer">${renderSidebarInner(true)}</div>
+            </div>` : ''}
+        </div>`;
+    }
+
+    function applyStyleVars() {
+      const root = document.getElementById('mdAppRoot');
+      if (!root) return;
+      root.style.setProperty('--md-font-size', `${state.fontSize}px`);
+      root.style.setProperty('--md-line-height', `${state.lineHeight}`);
+      root.style.setProperty('--md-gap', `${state.tileGap}px`);
+    }
+
+    function render() {
+      document.getElementById('mockupStage').innerHTML = state.viewMode === 'pc' ? renderPcView() : renderMobileView();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'm' && state.viewMode === 'pc') {
+        e.preventDefault();
+        toggleTrayMinimize(!state.minimizedToTray);
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

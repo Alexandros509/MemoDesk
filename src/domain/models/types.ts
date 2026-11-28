@@ -1,0 +1,163 @@
+import type {
+  DeviceId,
+  LayoutPresetId,
+  LeafId,
+  MemoId,
+  Revision,
+  SplitId,
+  WorkspaceId,
+} from '../value-objects/ids';
+
+export type MemoColor = 'default' | 'butter' | 'mint' | 'sky' | 'peach' | 'lavender';
+export type MemoStatus = 'active' | 'archived' | 'trashed';
+export type SplitDirection = 'row' | 'col';
+export type WorkspaceIcon = 'briefcase' | 'lightbulb' | 'home' | 'folder';
+export type AppTheme = 'light' | 'paper' | 'dark';
+export type SyncStatus = 'local' | 'syncing' | 'synced' | 'retry';
+export type BuiltInPresetKey = '2col' | '3col' | '2x2' | '1+2';
+export type BoardViewMode = 'split' | 'canvas';
+export type SidebarTab = 'all' | 'archived' | 'trash';
+export type SortMode = 'updated' | 'title';
+
+export interface Memo {
+  id: MemoId;
+  title: string;
+  contentMd: string;
+  plainText: string;
+  color: MemoColor;
+  tags: string[];
+  status: MemoStatus;
+  revision: Revision;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+  originWorkspaceId: WorkspaceId;
+  updatedByDevice: DeviceId;
+}
+
+export interface LeafNode {
+  type: 'leaf';
+  id: LeafId;
+  memoId: MemoId | null;
+}
+
+export interface SplitBranchNode {
+  type: 'split';
+  id: SplitId;
+  dir: SplitDirection;
+  ratio: number;
+  a: SplitNode;
+  b: SplitNode;
+}
+
+export type SplitNode = LeafNode | SplitBranchNode;
+
+export interface CanvasMemoItem {
+  memoId: MemoId;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+}
+
+export interface Workspace {
+  id: WorkspaceId;
+  name: string;
+  icon: WorkspaceIcon;
+  order: number;
+  viewMode?: BoardViewMode;
+  layout: SplitNode;
+  canvasItems?: CanvasMemoItem[];
+  updatedAt: number;
+}
+
+export interface SavedLayoutPreset {
+  id: LayoutPresetId;
+  name: string;
+  skeleton: SplitNode;
+  createdAt: number;
+}
+
+export interface AppearanceSettings {
+  theme: AppTheme;
+  fontSize: number;
+  lineHeight: number;
+  tileGap: number;
+  defaultMemoColor: MemoColor;
+}
+
+export interface OutboxOperation {
+  id: string;
+  entityType: 'memo' | 'workspace' | 'preset' | 'settings';
+  entityId: string;
+  op: 'upsert' | 'delete';
+  createdAt: number;
+  retryCount: number;
+}
+
+export interface ConflictRecord {
+  id: string;
+  memoId: MemoId;
+  localMemo: Memo;
+  remoteMemo: Memo;
+  detectedAt: number;
+}
+
+export interface AuthUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+}
+
+export interface FirebaseConfigInput {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+}
+
+export interface SyncMetaRecord {
+  key: string;
+  entityType: OutboxOperation['entityType'];
+  entityId: string;
+  lastSyncedRevision: number;
+  lastSyncedAt: number;
+}
+
+export type RemoteChangeEvent =
+  | {
+      entityType: 'snapshot';
+      memos: Memo[];
+      workspaces: Workspace[];
+      presets: SavedLayoutPreset[];
+      settings: AppearanceSettings | null;
+    }
+  | { entityType: 'memo'; op: 'upsert'; memo: Memo }
+  | { entityType: 'memo'; op: 'delete'; memoId: MemoId }
+  | { entityType: 'workspace'; op: 'upsert'; workspace: Workspace }
+  | { entityType: 'workspace'; op: 'delete'; workspaceId: WorkspaceId }
+  | { entityType: 'preset'; op: 'upsert'; preset: SavedLayoutPreset }
+  | { entityType: 'preset'; op: 'delete'; presetId: LayoutPresetId }
+  | { entityType: 'settings'; op: 'upsert'; settings: AppearanceSettings; updatedAt: number };
+
+export interface MemoDeskBackup {
+  schemaVersion: 1;
+  app: 'MemoDesk';
+  exportedAt: string;
+  memos: Memo[];
+  workspaces: Workspace[];
+  savedLayouts: SavedLayoutPreset[];
+  settings: AppearanceSettings;
+}
+
+export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  theme: 'light',
+  fontSize: 14,
+  lineHeight: 1.62,
+  tileGap: 8,
+  defaultMemoColor: 'default',
+};

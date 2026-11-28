@@ -1,0 +1,324 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic",
+    "Apple SD Gothic Neo", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ================= DESIGN SYSTEM TOKENS (shadcn/ui + Material 3 + Paper Texture) ================= */
+.md-app {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-muted: #f1f5f9;
+  --bg-chrome: rgba(255, 255, 255, 0.90);
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --fg: #0f172a;
+  --fg-muted: #64748b;
+  --primary: #0f172a;
+  --primary-fg: #f8fafc;
+  --ring: rgba(15, 23, 42, 0.12);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.10);
+  --shadow-pop: 0 10px 30px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+
+  --md-font-size: 14px;
+  --md-line-height: 1.62;
+  --md-gap: 8px;
+
+  /* Material 3 Mobile Tokens */
+  --m3-bg: #fef7ff;
+  --m3-surface-high: #ece6f0;
+  --m3-primary: #6750a4;
+  --m3-primary-container: #eaddff;
+  --m3-on-primary-container: #21005d;
+  --m3-outline: #cac4d0;
+
+  /* Individual Memo Tints (preserved across themes) */
+  --tint-default: #ffffff;
+  --tint-butter: #fefce8;
+  --tint-mint: #f0fdf4;
+  --tint-sky: #f0f9ff;
+  --tint-peach: #fff7ed;
+  --tint-lavender: #faf5ff;
+}
+
+.md-app[data-theme="paper"] {
+  --bg-canvas: #f2ede3;
+  --bg-surface: #fcf9f2;
+  --bg-muted: #ebe4d6;
+  --bg-chrome: rgba(246, 241, 231, 0.92);
+  --border: #e1d8c7;
+  --border-strong: #cfc3ad;
+  --fg: #241f19;
+  --fg-muted: #756b5d;
+  --primary: #3b2f24;
+  --primary-fg: #fcf9f2;
+  --ring: rgba(160, 102, 52, 0.16);
+  --danger: #c43c35;
+  --danger-soft: rgba(196, 60, 53, 0.11);
+
+  --m3-bg: #f7f2e8;
+  --m3-surface-high: #e7decb;
+  --m3-primary: #7c5132;
+  --m3-primary-container: #f4dcc8;
+  --m3-on-primary-container: #331c0b;
+  --m3-outline: #d5c9b5;
+
+  --tint-default: #fcf9f2;
+  --tint-butter: #fdf6d9;
+  --tint-mint: #eaf4ec;
+  --tint-sky: #eaf1fa;
+  --tint-peach: #fbece2;
+  --tint-lavender: #f2ecf9;
+}
+
+.md-app[data-theme="dark"] {
+  --bg-canvas: #09090b;
+  --bg-surface: #131316;
+  --bg-muted: #1e1e23;
+  --bg-chrome: rgba(18, 18, 22, 0.90);
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --fg: #fafafa;
+  --fg-muted: #a1a1aa;
+  --primary: #fafafa;
+  --primary-fg: #09090b;
+  --ring: rgba(250, 250, 250, 0.16);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+
+  --m3-bg: #141218;
+  --m3-surface-high: #2b2930;
+  --m3-primary: #d0bcff;
+  --m3-primary-container: #4f378b;
+  --m3-on-primary-container: #eaddff;
+  --m3-outline: #49454f;
+
+  --tint-default: #131316;
+  --tint-butter: #232014;
+  --tint-mint: #122119;
+  --tint-sky: #131e2c;
+  --tint-peach: #261a15;
+  --tint-lavender: #1e1729;
+}
+
+.paper-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 1;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+}
+.md-app[data-theme="paper"] .paper-grain {
+  opacity: 1;
+}
+
+/* Memo Card Color Preservation */
+.memo-surface { background-color: var(--tint-default); }
+.memo-surface[data-color="butter"] { background-color: var(--tint-butter); }
+.memo-surface[data-color="mint"] { background-color: var(--tint-mint); }
+.memo-surface[data-color="sky"] { background-color: var(--tint-sky); }
+.memo-surface[data-color="peach"] { background-color: var(--tint-peach); }
+.memo-surface[data-color="lavender"] { background-color: var(--tint-lavender); }
+
+/* Split Gutter */
+.split-gutter {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 5;
+  touch-action: none;
+}
+.split-gutter-row {
+  width: var(--md-gap);
+  min-width: 6px;
+  cursor: col-resize;
+}
+.split-gutter-col {
+  height: var(--md-gap);
+  min-height: 6px;
+  cursor: row-resize;
+}
+.split-gutter::after {
+  content: "";
+  border-radius: 999px;
+  background: transparent;
+  transition: background 0.14s ease;
+}
+.split-gutter-row::after { width: 3px; height: 34px; }
+.split-gutter-col::after { height: 3px; width: 34px; }
+.split-gutter:hover::after,
+.split-gutter[data-dragging="true"]::after {
+  background: var(--fg-muted);
+}
+
+/* Fluent 2 Sync Presence Ring */
+.presence-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.presence-synced { background: #16a34a; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22); }
+.presence-syncing { background: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22); animation: pulseDot 1s infinite; }
+.presence-local { background: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.22); }
+.presence-retry { background: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22); }
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ================= TIPTAP ONE-CLICK EDITOR STYLES ================= */
+.memodesk-tiptap {
+  font-size: var(--md-font-size);
+  line-height: var(--md-line-height);
+  color: var(--fg);
+  outline: none;
+  min-height: 100%;
+  cursor: text;
+  word-break: break-word;
+}
+.memodesk-tiptap p {
+  margin: 0 0 4px 0;
+}
+.memodesk-tiptap p:last-child {
+  margin-bottom: 0;
+}
+.memodesk-tiptap h1,
+.memodesk-tiptap h2,
+.memodesk-tiptap h3 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 8px 0 4px;
+}
+.memodesk-tiptap h1 { font-size: 1.25em; }
+.memodesk-tiptap h2 { font-size: 1.12em; }
+.memodesk-tiptap h3 { font-size: 1.03em; }
+.memodesk-tiptap ul:not([data-type="taskList"]) {
+  list-style-type: disc;
+  padding-left: 20px;
+  margin: 4px 0;
+}
+.memodesk-tiptap ol {
+  list-style-type: decimal;
+  padding-left: 20px;
+  margin: 4px 0;
+}
+.memodesk-tiptap ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 4px 0;
+}
+.memodesk-tiptap ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 3px 0;
+}
+.memodesk-tiptap ul[data-type="taskList"] li > label {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  user-select: none;
+}
+.memodesk-tiptap ul[data-type="taskList"] li > label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.memodesk-tiptap ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+}
+.memodesk-tiptap ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.memodesk-tiptap code {
+  background: rgba(100, 116, 139, 0.15);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+.memodesk-tiptap pre {
+  background: rgba(100, 116, 139, 0.12);
+  padding: 8px 10px;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.memodesk-tiptap pre code {
+  background: transparent;
+  padding: 0;
+}
+.memodesk-tiptap a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md-app[data-theme="dark"] .memodesk-tiptap a {
+  color: #60a5fa;
+}
+.memodesk-tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--fg-muted);
+  opacity: 0.55;
+  pointer-events: none;
+  height: 0;
+}
+
+/* Auto-hide scrollbars: completely invisible at rest, fade in ONLY while actively scrolling */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.36);
+}
+.is-scrolling::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: rgba(100, 116, 139, 0.56);
+}
+.md-app[data-theme="dark"] .is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.34);
+}
+.md-app[data-theme="dark"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+.md-app[data-theme="dark"] ::-webkit-scrollbar-thumb:active {
+  background: rgba(161, 161, 170, 0.54);
+}
+
+/* Subtle tactile dot grid for Freeform Variable-Size Sticky Board */
+.freeform-canvas-grid {
+  background-image: radial-gradient(rgba(100, 116, 139, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.md-app[data-theme="dark"] .freeform-canvas-grid {
+  background-image: radial-gradient(rgba(161, 161, 170, 0.14) 1px, transparent 1px);
+}

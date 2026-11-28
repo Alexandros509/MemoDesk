@@ -1,0 +1,59 @@
+# MemoDesk 변경 · 피드백 · 의사결정 로그 (CHANGELOG)
+
+이 문서는 MemoDesk 개발 과정에서 사용자가 요청한 기능, UI/UX 피드백, 아키텍처 의사결정 및 실제 수정 내역을 최신순(역순)으로 기록합니다.
+
+---
+
+## 2026-11-28
+
+### [피드백 반영] UX 개선 3종 — 자동 숨김 스크롤바 · 자유 크기 보드 · 창 최대화 수정
+- **요청/피드백**:
+  1. 스크롤바는 평소 숨기고 **스크롤할 때만** 나타나게 개선
+  2. 첨부된 스티커 메모 화면처럼 **메모마다 제각각의 가로·세로 크기**로 배치·리사이즈할 수 있는 보드 지원
+  3. 우측 상단 창 전환 버튼이 창/최대화 간 **아이콘 변화가 없고**, 전체화면 시 **Windows 작업표시줄까지 가리는 문제** 수정
+  4. 요청·피드백·수정 이력을 추적할 수 있는 로그 문서 신설
+- **반영 내용**:
+  - **오버레이 자동 숨김 스크롤바**: `src/presentation/theme/styles.css` + `src/presentation/App.tsx` 글로벌 `scroll` 캡처 리스너(`.is-scrolling`, 850ms 후 자동 페이드아웃) 적용
+  - **자유 크기 스티커 보드 (`viewMode: 'canvas'`)**:
+    - 순수 도메인 레이아웃 엔진 `src/domain/services/canvasLayout.ts` 추가 (내용 길이 기반 자연 높이 추정, 겹치지 않는 Masonry 컬럼 자동 정리, 개별 `(x, y, width, height, zIndex)` 관리)
+    - `src/presentation/components/board/FreeformCanvasBoard.tsx` 구현 (상단 컬러 액센트 바 드래그 이동, 우측/하단/우하단 모서리 독립 리사이즈, 하단 가장자리 더블클릭 내용 높이 맞춤, 보관함에서 원하는 위치로 드래그 드롭, 1클릭 Masonry 자동 정리)
+    - 상단 툴바에 작업공간별 **`분할` | `자유 크기`** 즉시 전환 토글 추가 (Firestore 동기화 자동 포함)
+  - **창 최대화(`□` ↔ `❐`) & 작업표시줄 유지**:
+    - 상단 창 제어 버튼을 `toggleFullscreen`(F11)에서 **`toggleMaximize()`(Windows 작업 영역 기준 최대화, 작업표시줄 유지)**로 변경
+    - `PlatformWindowPort`에 `isMaximized()` 및 `onWindowStateChange` 리스너 추가, `src-tauri/capabilities/default.json` 권한 보강
+    - 최대화/복원 상태에 따라 `square`(`□`) ↔ `restoreWindow`(`❐`) 아이콘과 툴팁 실시간 전환 + 상단 드래그 바 더블클릭 최대화 지원 + `F11` 전체화면 단축키 유지
+  - **이력 문서화**: 본 `CHANGELOG.md` 생성
+
+### [Phase 2] Google 로그인 + Firebase Firestore 실시간 동기화 & 충돌 해결
+- **구현 내용**:
+  - 순수 도메인 동기화 병합·충돌 판정(`src/domain/services/syncMerge.ts`) + Firebase 콘솔 JS 스니펫/JSON 자동 파서
+  - Dexie v2 `syncMeta` 테이블 추가, `FirebaseAuthAdapter` & `FirebaseSyncAdapter` 구현
+  - Windows `.exe`(Tauri 2.0)용 **시스템 브라우저 Loopback OAuth 브리지**(`src-tauri/src/auth_loopback.rs`, `tauri-plugin-opener`, IPv4/IPv6 `localhost` 동시 바인딩 + `state` nonce 검증)
+  - Google 계정 · 동기화 설정 모달(`SyncAccountModal.tsx`), 충돌 큐 UI, `firestore.rules`(UID 격리 보안 규칙), `FIREBASE_SETUP.md` 작성
+  - Vitest 25/25, Playwright E2E 8/8, Tauri Windows `.exe` / NSIS / MSI 빌드 통과
+
+### [Phase 1] PC 로컬 코어 + Windows `.exe` 첫 빌드 완성
+- **검증 및 버그 수정**:
+  - E2E 테스트 중 발견된 새로고침 시 작업공간 탭 순서 뒤바뀜 버그 수정 (`Workspace.order` 정렬 + `activeWorkspaceId` 영속화)
+  - Rust 1.100.1 + Visual Studio 2022 C++ Build Tools 설치 후 `memodesk.exe` / NSIS / MSI 첫 릴리스 빌드 완료
+
+### [초기 설계 합의 / `/grill-me` 의사결정 기록 (ADR)]
+구현 착수 전 `/grill-me` 인터뷰를 통해 확정하고 [SPEC.md](./SPEC.md)에 반영한 핵심 설계 결정과 선정 이유:
+1. **UI 기준 & Figma 에셋 활용**:
+   - `mockup/figma-kit.html`을 최종 UI 기준으로 확정 (PC: shadcn/ui + Fluent 2 Presence + Sidebar Forge + Paper 미세 그레인 / 모바일: 동일 CSS 토큰 기반 Material 3 Expressive).
+   - 사용자 로컬 Figma 라이브러리(`2차-048-untitled-ui-icons`)는 **원본 파일 무수정(read-only 추출)** 원칙으로 37개 SVG 경로만 추출해 내장.
+2. **아키텍처 — 경량 Hexagonal + DDD Lite**:
+   - `domain/`(순수 TS, 외부 의존성 0%) ← `application/`(Zustand 스토어·유스케이스) ← `infrastructure/`(Dexie·Firebase·Tauri 어댑터) / `presentation/`(React UI).
+   - `eslint.config.js`의 `no-restricted-imports` 4계층 규칙으로 아키텍처 경계 위반을 린트 단계에서 자동 차단.
+3. **1클릭 스티커 메모 UX & 에디터 포맷**:
+   - xTiles류의 다단계(투클릭 이상) 진입을 배제하고 보드 타일 클릭 즉시 편집되는 **TipTap WYSIWYG** 채택.
+   - 내부 저장 포맷은 에디터 종속성을 없애고 충돌 줄 Diff·JSON 백업 가독성을 확보하기 위해 **표준 GFM Markdown(`contentMd`) + `plainText` 파생**으로 확정.
+4. **로컬 저장소 & 오프라인 우선 동기화**:
+   - PC·웹·Android 100% 동일 코드 공유를 위해 **Dexie.js(IndexedDB) + Outbox 큐** 채택.
+5. **멀티 플랫폼 패키징 전략**:
+   - **PC (`.exe`)**: 메모리·용량·프레임리스 창·시스템 트레이·전역 단축키(`Ctrl+Alt+M`)·항상 위 고정에 유리한 **Tauri 2.0** 선택.
+   - **Android (`.apk`)**: 동일 웹 빌드(`dist/`) 재사용 + 네이티브 Google 로그인 안정성을 위해 **Capacitor** 선택, CI(GitHub Actions) 없이 **로컬 PC 직접 빌드 단독**으로 확정.
+6. **클라우드 인증 & 개인 보안**:
+   - 본인 Google 계정 소유 **Firebase(Auth + Cloud Firestore)** 무료 플랜 사용, `request.auth.uid == userId` 규칙으로 개인 데이터 격리.
+7. **품질 검증 전략**:
+   - `TypeScript strict` + `ESLint 계층 규칙` + `Vitest`(도메인/스토어 단위) + `Playwright E2E`(Edge WebView2 엔진 기준) 풀스택 자동 검증 채택.

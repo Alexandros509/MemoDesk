@@ -1,0 +1,275 @@
+import type { Editor } from '@tiptap/react';
+import { useState, type DragEvent } from 'react';
+import {
+  MEMO_COLOR_OPTIONS,
+  useMemoDeskStore,
+} from '@/application/store/useMemoDeskStore';
+import type { Memo } from '@/domain/models/types';
+import { asLeafId, asMemoId, type LeafId } from '@/domain/value-objects/ids';
+import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
+import { Icon } from '../icons/UntitledIcons';
+import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
+
+export function formatRelativeTime(ts: number): string {
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
+  if (diffMin < 1) return '방금 전';
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const h = Math.floor(diffMin / 60);
+  if (h < 24) return `${h}시간 전`;
+  return `${Math.floor(h / 24)}일 전`;
+}
+
+export interface MemoTileCardProps {
+  leafId: LeafId;
+  memo: Memo;
+}
+
+export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
+  const updateMemo = useMemoDeskStore((s) => s.updateMemo);
+  const splitPane = useMemoDeskStore((s) => s.splitPane);
+  const closeMemoFromBoard = useMemoDeskStore((s) => s.closeMemoFromBoard);
+  const trashMemo = useMemoDeskStore((s) => s.trashMemo);
+  const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
+  const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
+  const swapLeaves = useMemoDeskStore((s) => s.swapLeaves);
+
+  const [dragOver, setDragOver] = useState(false);
+  const [editorRef, setEditorRef] = useState<Editor | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
+  const [addingTag, setAddingTag] = useState(false);
+
+  const colorObj =
+    MEMO_COLOR_OPTIONS.find((c) => c.id === memo.color) ?? MEMO_COLOR_OPTIONS[0];
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    const droppedMemoId = e.dataTransfer.getData('text/memo-id');
+    const sourceLeafId = e.dataTransfer.getData('text/source-leaf-id');
+    if (droppedMemoId) {
+      void openMemoInBoard(asMemoId(droppedMemoId), leafId);
+    } else if (sourceLeafId && sourceLeafId !== leafId) {
+      void swapLeaves(asLeafId(sourceLeafId), leafId);
+    }
+  };
+
+  const commitTag = () => {
+    const clean = tagDraft.trim().replace(/^#/, '');
+    if (clean && !memo.tags.includes(clean)) {
+      void updateMemo(memo.id, { tags: [...memo.tags, clean] });
+    }
+    setTagDraft('');
+    setAddingTag(false);
+  };
+
+  return (
+    <div
+      data-testid={`memo-tile-${memo.id}`}
+      data-leaf-id={leafId}
+      data-color={memo.color}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={handleDrop}
+      className={`group memo-surface relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] border transition-shadow ${
+        dragOver
+          ? 'border-2 border-dashed border-[var(--primary)]'
+          : 'border-[var(--border)] shadow-2xs focus-within:border-[var(--border-strong)] focus-within:shadow-[0_0_0_2px_var(--ring)]'
+      }`}
+    >
+      {/* Thin hover handle: keeps actions & drag cleanly separated from 1-click body editing */}
+      <div className="flex h-[30px] shrink-0 items-center justify-between border-b border-transparent px-2 pl-3 transition-colors group-hover:border-slate-500/10 group-focus-within:border-slate-500/10">
+        <div
+          draggable
+          title="드래그해 다른 메모 칸과 위치 맞바꾸기"
+          onDragStart={(e) => e.dataTransfer.setData('text/source-leaf-id', leafId)}
+          className="inline-flex cursor-grab items-center gap-1.5 text-[11px] text-[var(--fg-muted)] opacity-55 select-none group-hover:opacity-95 group-focus-within:opacity-95"
+        >
+          <span
+            className="h-2 w-2 shrink-0 rounded-full border border-black/15"
+            style={{ backgroundColor: colorObj?.dot ?? '#e2e8f0' }}
+          />
+          <Icon name="dots" size={13} />
+          <span>{formatRelativeTime(memo.updatedAt)}</span>
+        </div>
+
+        <div className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <Button
+            size="xsIcon"
+            title="오른쪽으로 세로 분할"
+            aria-label="오른쪽으로 세로 분할"
+            onClick={() => void splitPane(leafId, 'row')}
+          >
+            <Icon name="columns" size={13} />
+          </Button>
+          <Button
+            size="xsIcon"
+            title="아래로 가로 분할"
+            aria-label="아래로 가로 분할"
+            onClick={() => void splitPane(leafId, 'col')}
+          >
+            <Icon name="rows" size={13} />
+          </Button>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="xsIcon" title="메모 배경색 변경" aria-label="메모 배경색 변경">
+                <Icon name="palette" size={13} />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto rounded-full px-2.5 py-1.5" align="end">
+              <div className="flex items-center gap-1.5">
+                {MEMO_COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    title={c.name}
+                    aria-label={`메모 색상 ${c.name}`}
+                    onClick={() => void updateMemo(memo.id, { color: c.id })}
+                    className={`h-4.5 w-4.5 cursor-pointer rounded-full border border-[var(--border-strong)] transition-transform hover:scale-115 ${
+                      memo.color === c.id ? 'ring-2 ring-[var(--primary)] ring-offset-1' : ''
+                    }`}
+                    style={{ backgroundColor: c.dot }}
+                  />
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <Button
+            size="xsIcon"
+            title="같은 창 안에서 집중 확대"
+            aria-label="집중 확대"
+            onClick={() => setFocusedMemoId(memo.id)}
+          >
+            <Icon name="expand" size={13} />
+          </Button>
+          <Button
+            size="xsIcon"
+            title="화면에서 닫기 (보관함 유지)"
+            aria-label="화면에서 닫기"
+            data-testid={`close-tile-${memo.id}`}
+            onClick={() => void closeMemoFromBoard(leafId, true)}
+          >
+            <Icon name="close" size={13} />
+          </Button>
+          <Button
+            size="xsIcon"
+            variant="dangerGhost"
+            title="휴지통으로 이동"
+            aria-label="휴지통으로 이동"
+            data-testid={`trash-tile-${memo.id}`}
+            onClick={() => void trashMemo(memo.id)}
+          >
+            <Icon name="trash" size={13} />
+          </Button>
+        </div>
+      </div>
+
+      {/* Inline borderless title */}
+      <input
+        type="text"
+        value={memo.title}
+        placeholder="제목 (선택)"
+        aria-label="메모 제목"
+        data-testid={`memo-title-${memo.id}`}
+        onChange={(e) => void updateMemo(memo.id, { title: e.target.value })}
+        className="w-full shrink-0 border-none bg-transparent px-3.5 pt-1.5 pb-0.5 font-semibold tracking-tight text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] placeholder:opacity-55"
+        style={{ fontSize: 'calc(var(--md-font-size) + 2px)' }}
+      />
+
+      {/* Always-editable TipTap Markdown Body */}
+      <MemoMarkdownEditor
+        memoId={memo.id}
+        contentMd={memo.contentMd}
+        onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}
+        onEditorReady={setEditorRef}
+      />
+
+      {/* Compact Tag + Formatting Footer */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-500/10 px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-1">
+          {memo.tags.map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--fg-muted)]"
+            >
+              #{tag}
+              <button
+                type="button"
+                aria-label={`${tag} 태그 삭제`}
+                onClick={() =>
+                  void updateMemo(memo.id, { tags: memo.tags.filter((t) => t !== tag) })
+                }
+                className="cursor-pointer opacity-60 hover:text-[var(--danger)] hover:opacity-100"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          {addingTag ? (
+            <input
+              type="text"
+              autoFocus
+              value={tagDraft}
+              onChange={(e) => setTagDraft(e.target.value)}
+              onBlur={commitTag}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitTag();
+                if (e.key === 'Escape') {
+                  setTagDraft('');
+                  setAddingTag(false);
+                }
+              }}
+              placeholder="태그..."
+              className="h-5 w-20 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1.5 text-[11px] text-[var(--fg)] outline-none"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAddingTag(true)}
+              className="cursor-pointer rounded px-1 text-[10.5px] text-[var(--fg-muted)] opacity-0 transition-opacity group-hover:opacity-80 group-focus-within:opacity-80 hover:bg-[var(--bg-muted)]"
+            >
+              + 태그
+            </button>
+          )}
+        </div>
+
+        <div className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <Button
+            size="xsIcon"
+            title="굵게 (Ctrl+B)"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              editorRef?.chain().focus().toggleBold().run();
+            }}
+          >
+            <Icon name="bold" size={12} />
+          </Button>
+          <Button
+            size="xsIcon"
+            title="체크리스트 토글"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              editorRef?.chain().focus().toggleTaskList().run();
+            }}
+          >
+            <Icon name="checkSquare" size={12} />
+          </Button>
+          <Button
+            size="xsIcon"
+            title="글머리 목록"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              editorRef?.chain().focus().toggleBulletList().run();
+            }}
+          >
+            <Icon name="list" size={12} />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
