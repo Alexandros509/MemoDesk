@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.1.2';
 export const GITHUB_REPO_OWNER = 'Alexandros509';
 export const GITHUB_REPO_NAME = 'MemoDesk';
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;

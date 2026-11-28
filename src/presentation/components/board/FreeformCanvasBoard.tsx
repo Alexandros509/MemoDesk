@@ -153,17 +153,20 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       <div
         data-testid={`canvas-drag-${memo.id}`}
         onPointerDown={startMove}
-        title="드래그해 자유롭게 이동 (Alt 누르면 픽셀 단위 이동)"
-        className={`flex h-[28px] shrink-0 items-center justify-between border-b border-transparent px-2 pl-2.5 select-none transition-colors group-hover:border-slate-500/10 group-focus-within:border-slate-500/10 ${
+        title={`드래그해 자유롭게 이동 (Alt 누르면 픽셀 단위) · 마지막 수정: ${new Date(memo.updatedAt).toLocaleString('ko-KR')}`}
+        className={`memo-header-bar relative flex h-[28px] shrink-0 items-center justify-between border-b border-transparent px-2 pl-2.5 select-none transition-colors group-hover:border-slate-500/10 group-focus-within:border-slate-500/10 ${
           dragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
-        <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] opacity-60 group-hover:opacity-95 group-focus-within:opacity-95">
-          <Icon name="dots" size={12} />
-          <span>{formatRelativeTime(memo.updatedAt)}</span>
+        <div className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg-muted)] opacity-60 group-hover:opacity-95 group-focus-within:opacity-95">
+          <Icon name="dots" size={12} className="shrink-0" />
+          <span className="memo-header-time truncate">{formatRelativeTime(memo.updatedAt)}</span>
         </div>
 
-        <div className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <div
+          data-color={memo.color}
+          className="memo-surface pointer-events-none absolute top-1/2 right-1.5 z-10 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 opacity-0 shadow-[-10px_0_12px_-4px_rgba(15,23,42,0.08)] transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        >
           <Button
             size="xsIcon"
             title="내용 길이에 맞춰 세로 크기 자동 맞춤"

@@ -51,6 +51,7 @@ import {
 import {
   archiveMemoEntity,
   createNewMemo,
+  isPristineEmptyMemo,
   restoreMemoEntity,
   trashMemoEntity,
   unarchiveMemoEntity,
@@ -789,37 +790,91 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
     closeMemoFromBoard: async (leafId, collapseSlot = true) => {
       const ports = requirePorts();
-      const { activeWorkspaceId, workspaces } = get();
+      const { activeWorkspaceId, workspaces, memos } = get();
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
       if (!activeWs) return;
 
       const closedMemoId = findLeafById(activeWs.layout, leafId)?.memoId ?? null;
+      const closedMemo = closedMemoId ? memos[closedMemoId] : undefined;
+      const shouldPurgeEmpty = Boolean(closedMemo && isPristineEmptyMemo(closedMemo));
+
       const nextLayout = closeLeaf(activeWs.layout, leafId, collapseSlot);
       const nextCanvasItems =
         closedMemoId && activeWs.canvasItems
           ? removeCanvasItem(activeWs.canvasItems, closedMemoId)
           : activeWs.canvasItems;
+      const now = Date.now();
       const updatedWs: Workspace = {
         ...activeWs,
         layout: nextLayout,
         canvasItems: nextCanvasItems,
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
-      set((s) => ({
-        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
-        syncStatus: 'local',
-      }));
-      await ports.workspaceRepo.upsert(updatedWs);
-      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+
+      const changedWsIds: WorkspaceId[] = [updatedWs.id];
+      const nextWorkspaces = workspaces.map((w) => {
+        if (w.id === updatedWs.id) return updatedWs;
+        if (!shouldPurgeEmpty || !closedMemoId) return w;
+        const cleaned = clearMemoFromTree(w.layout, closedMemoId);
+        const hadCanvas = Boolean(w.canvasItems?.some((c) => c.memoId === closedMemoId));
+        if (cleaned === w.layout && !hadCanvas) return w;
+        changedWsIds.push(w.id);
+        return {
+          ...w,
+          layout: cleaned,
+          canvasItems: hadCanvas ? removeCanvasItem(w.canvasItems, closedMemoId) : w.canvasItems,
+          updatedAt: now,
+        };
+      });
+
+      set((s) => {
+        let nextMemos = s.memos;
+        if (shouldPurgeEmpty && closedMemoId) {
+          nextMemos = { ...s.memos };
+          delete nextMemos[closedMemoId];
+        }
+        return {
+          memos: nextMemos,
+          workspaces: nextWorkspaces,
+          focusedMemoId:
+            shouldPurgeEmpty && closedMemoId && s.focusedMemoId === closedMemoId
+              ? null
+              : s.focusedMemoId,
+          syncStatus: 'local',
+        };
+      });
+
+      await Promise.all([
+        changedWsIds.length > 1
+          ? ports.workspaceRepo.bulkReplace(nextWorkspaces)
+          : ports.workspaceRepo.upsert(updatedWs),
+        ...changedWsIds.map((wsId) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: wsId, op: 'upsert' }),
+        ),
+        shouldPurgeEmpty && closedMemoId ? ports.memoRepo.hardDelete(closedMemoId) : Promise.resolve(),
+        shouldPurgeEmpty && closedMemoId
+          ? ports.outbox.enqueue({ entityType: 'memo', entityId: closedMemoId, op: 'delete' })
+          : Promise.resolve(),
+      ]);
       scheduleAutoSync(300);
-      showToast('화면에서 닫았습니다 · 메모는 보관함에 유지됩니다.');
+      if (!closedMemoId) {
+        showToast('빈 메모 칸을 닫았습니다.');
+      } else if (shouldPurgeEmpty) {
+        showToast('빈 메모를 자동 정리했습니다.');
+      } else {
+        showToast('화면에서 닫았습니다 · 메모는 보관함에 유지됩니다.');
+      }
     },
 
     closeMemoFromActiveWorkspace: async (memoId) => {
       const ports = requirePorts();
-      const { activeWorkspaceId, workspaces } = get();
+      const { activeWorkspaceId, workspaces, memos } = get();
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
       if (!activeWs) return;
+
+      const closingMemo = memos[memoId];
+      const shouldPurgeEmpty = Boolean(closingMemo && isPristineEmptyMemo(closingMemo));
+      const now = Date.now();
 
       const nextLayout = clearMemoFromTree(activeWs.layout, memoId);
       const nextCanvasItems = activeWs.canvasItems
@@ -829,17 +884,57 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         ...activeWs,
         layout: nextLayout,
         canvasItems: nextCanvasItems,
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
-      set((s) => ({
-        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
-        focusedMemoId: s.focusedMemoId === memoId ? null : s.focusedMemoId,
-        syncStatus: 'local',
-      }));
-      await ports.workspaceRepo.upsert(updatedWs);
-      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
+
+      const changedWsIds: WorkspaceId[] = [updatedWs.id];
+      const nextWorkspaces = workspaces.map((w) => {
+        if (w.id === updatedWs.id) return updatedWs;
+        if (!shouldPurgeEmpty) return w;
+        const cleaned = clearMemoFromTree(w.layout, memoId);
+        const hadCanvas = Boolean(w.canvasItems?.some((c) => c.memoId === memoId));
+        if (cleaned === w.layout && !hadCanvas) return w;
+        changedWsIds.push(w.id);
+        return {
+          ...w,
+          layout: cleaned,
+          canvasItems: hadCanvas ? removeCanvasItem(w.canvasItems, memoId) : w.canvasItems,
+          updatedAt: now,
+        };
+      });
+
+      set((s) => {
+        let nextMemos = s.memos;
+        if (shouldPurgeEmpty) {
+          nextMemos = { ...s.memos };
+          delete nextMemos[memoId];
+        }
+        return {
+          memos: nextMemos,
+          workspaces: nextWorkspaces,
+          focusedMemoId: s.focusedMemoId === memoId ? null : s.focusedMemoId,
+          syncStatus: 'local',
+        };
+      });
+
+      await Promise.all([
+        changedWsIds.length > 1
+          ? ports.workspaceRepo.bulkReplace(nextWorkspaces)
+          : ports.workspaceRepo.upsert(updatedWs),
+        ...changedWsIds.map((wsId) =>
+          ports.outbox.enqueue({ entityType: 'workspace', entityId: wsId, op: 'upsert' }),
+        ),
+        shouldPurgeEmpty ? ports.memoRepo.hardDelete(memoId) : Promise.resolve(),
+        shouldPurgeEmpty
+          ? ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'delete' })
+          : Promise.resolve(),
+      ]);
       scheduleAutoSync(300);
-      showToast('화면에서 닫았습니다 · 메모는 보관함에 유지됩니다.');
+      showToast(
+        shouldPurgeEmpty
+          ? '빈 메모를 자동 정리했습니다.'
+          : '화면에서 닫았습니다 · 메모는 보관함에 유지됩니다.',
+      );
     },
 
     openMemoInBoard: async (memoId, targetLeafId, position, boardWidth) => {
@@ -950,17 +1045,6 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const existing = get().memos[memoId];
       if (!existing) return;
 
-      const snapshot: TrashUndoSnapshot = {
-        memoId,
-        previousMemo: existing,
-        previousLayouts: get().workspaces.map((ws) => ({
-          workspaceId: ws.id,
-          layout: structuredClone(ws.layout),
-          canvasItems: ws.canvasItems ? structuredClone(ws.canvasItems) : undefined,
-        })),
-      };
-
-      const trashed = trashMemoEntity(existing, get().deviceId);
       const now = Date.now();
       const changedWsIds: WorkspaceId[] = [];
       const nextWorkspaces = get().workspaces.map((ws) => {
@@ -975,6 +1059,45 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           updatedAt: now,
         };
       });
+
+      // Strict 2-tier empty-memo guard: pristine empty memos (never edited, zero title/content/tags)
+      // are permanently deleted right away instead of cluttering Trash.
+      if (isPristineEmptyMemo(existing)) {
+        set((s) => {
+          const nextMemos = { ...s.memos };
+          delete nextMemos[memoId];
+          return {
+            memos: nextMemos,
+            workspaces: nextWorkspaces,
+            focusedMemoId: s.focusedMemoId === memoId ? null : s.focusedMemoId,
+            syncStatus: 'local',
+          };
+        });
+
+        await Promise.all([
+          ports.memoRepo.hardDelete(memoId),
+          ports.workspaceRepo.bulkReplace(nextWorkspaces),
+          ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'delete' }),
+          ...changedWsIds.map((wsId) =>
+            ports.outbox.enqueue({ entityType: 'workspace', entityId: wsId, op: 'upsert' }),
+          ),
+        ]);
+        scheduleAutoSync(300);
+        showToast('빈 메모를 바로 삭제했습니다.');
+        return;
+      }
+
+      const snapshot: TrashUndoSnapshot = {
+        memoId,
+        previousMemo: existing,
+        previousLayouts: get().workspaces.map((ws) => ({
+          workspaceId: ws.id,
+          layout: structuredClone(ws.layout),
+          canvasItems: ws.canvasItems ? structuredClone(ws.canvasItems) : undefined,
+        })),
+      };
+
+      const trashed = trashMemoEntity(existing, get().deviceId);
 
       set((s) => ({
         memos: { ...s.memos, [memoId]: trashed },

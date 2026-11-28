@@ -13,8 +13,12 @@ export interface MemoMarkdownEditorProps {
   onChangeMd: (nextMd: string) => void;
   onEditorReady?: (editor: Editor | null) => void;
   autoFocus?: boolean;
+  placeholder?: string;
+  autoGrow?: boolean;
   className?: string;
 }
+
+const DEFAULT_PLACEHOLDER = '여기를 클릭해 바로 작성하세요... (Ctrl+B 굵게 · - [ ] 체크박스)';
 
 export function MemoMarkdownEditor({
   memoId,
@@ -22,6 +26,8 @@ export function MemoMarkdownEditor({
   onChangeMd,
   onEditorReady,
   autoFocus = false,
+  placeholder = DEFAULT_PLACEHOLDER,
+  autoGrow = false,
   className = '',
 }: MemoMarkdownEditorProps) {
   const lastEmittedMdRef = useRef<string>(contentMd);
@@ -42,7 +48,7 @@ export function MemoMarkdownEditor({
         autolink: true,
       }),
       Placeholder.configure({
-        placeholder: '여기를 클릭해 바로 작성하세요... (Ctrl+B 굵게 · - [ ] 체크박스)',
+        placeholder,
       }),
     ],
     content: markdownToTipTapHtml(contentMd),
@@ -94,7 +100,11 @@ export function MemoMarkdownEditor({
 
   return (
     <div
-      className={`flex-1 min-h-0 overflow-y-auto px-3.5 pt-1.5 pb-3.5 cursor-text ${className}`}
+      className={`${
+        autoGrow
+          ? 'min-h-[68px] overflow-visible scroll-mt-4 scroll-mb-24 px-3.5 pt-1.5 pb-3.5 cursor-text'
+          : 'flex-1 min-h-0 overflow-y-auto px-3.5 pt-1.5 pb-3.5 cursor-text'
+      } ${className}`}
       onClick={(e) => {
         // Clicking empty bottom space of the memo card immediately focuses cursor at the end (sticky-note UX)
         if (editor && e.target === e.currentTarget) {
@@ -102,7 +112,7 @@ export function MemoMarkdownEditor({
         }
       }}
     >
-      <EditorContent editor={editor} className="h-full" />
+      <EditorContent editor={editor} className={autoGrow ? 'min-h-[56px]' : 'h-full'} />
     </div>
   );
 }

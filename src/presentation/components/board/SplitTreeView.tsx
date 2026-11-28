@@ -1,16 +1,18 @@
 import { useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import type { SplitDirection, SplitNode } from '@/domain/models/types';
+import { countLeaves } from '@/domain/services/splitTree';
 import { asMemoId, type LeafId, type SplitId } from '@/domain/value-objects/ids';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
 import { Icon } from '../icons/UntitledIcons';
 import { Button } from '../ui/primitives';
 import { MemoTileCard } from './MemoTileCard';
 
-function EmptySlot({ leafId }: { leafId: LeafId }) {
+function EmptySlot({ leafId, canCollapse }: { leafId: LeafId; canCollapse: boolean }) {
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
+  const closeMemoFromBoard = useMemoDeskStore((s) => s.closeMemoFromBoard);
   const [dragOver, setDragOver] = useState(false);
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -31,22 +33,39 @@ function EmptySlot({ leafId }: { leafId: LeafId }) {
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2.5 rounded-[10px] border border-dashed text-xs transition-colors ${
+      className={`relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2.5 rounded-[10px] border border-dashed p-3 text-xs transition-colors ${
         dragOver
           ? 'border-[var(--primary)] bg-[var(--ring)] text-[var(--fg)]'
           : 'border-[var(--border-strong)] bg-slate-500/[0.03] text-[var(--fg-muted)]'
       }`}
     >
+      {canCollapse && (
+        <Button
+          size="xsIcon"
+          title="이 빈 칸 없애기"
+          aria-label="이 빈 칸 없애기"
+          data-testid={`collapse-empty-slot-${leafId}`}
+          onClick={() => void closeMemoFromBoard(leafId, true)}
+          className="absolute top-2 right-2 opacity-70 hover:opacity-100"
+        >
+          <Icon name="close" size={13} />
+        </Button>
+      )}
       <div>비어 있는 메모 칸</div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Button variant="primary" onClick={() => void createMemo({ targetLeafId: leafId })}>
           <Icon name="plus" size={13} /> 새 메모 쓰기
         </Button>
         <Button variant="outline" onClick={() => setSidebarOpen(true)}>
           <Icon name="archive" size={13} /> 보관함 열기
         </Button>
+        {canCollapse && (
+          <Button variant="ghost" onClick={() => void closeMemoFromBoard(leafId, true)}>
+            <Icon name="close" size={13} /> 이 칸 없애기
+          </Button>
+        )}
       </div>
-      <div className="text-[11px] opacity-75">또는 보관함에서 메모를 끌어놓으세요</div>
+      <div className="text-center text-[11px] opacity-75">또는 보관함에서 메모를 끌어놓으세요</div>
     </div>
   );
 }
@@ -57,9 +76,10 @@ interface SplitBranchProps {
   ratio: number;
   a: SplitNode;
   b: SplitNode;
+  canCollapse: boolean;
 }
 
-function SplitBranch({ splitId, dir, ratio, a, b }: SplitBranchProps) {
+function SplitBranch({ splitId, dir, ratio, a, b, canCollapse }: SplitBranchProps) {
   const resizeSplit = useMemoDeskStore((s) => s.resizeSplit);
   const commitLayout = useMemoDeskStore((s) => s.commitActiveWorkspaceLayout);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -106,7 +126,7 @@ function SplitBranch({ splitId, dir, ratio, a, b }: SplitBranchProps) {
         className="flex min-h-0 min-w-0 overflow-hidden"
         style={{ flex: `0 0 calc(${pctA} - (var(--md-gap) / 2))` }}
       >
-        <SplitTreeNode node={a} />
+        <SplitTreeNode node={a} canCollapse={canCollapse} />
       </div>
 
       <div
@@ -122,19 +142,19 @@ function SplitBranch({ splitId, dir, ratio, a, b }: SplitBranchProps) {
         className="flex min-h-0 min-w-0 overflow-hidden"
         style={{ flex: `1 1 calc(${pctB} - (var(--md-gap) / 2))` }}
       >
-        <SplitTreeNode node={b} />
+        <SplitTreeNode node={b} canCollapse={canCollapse} />
       </div>
     </div>
   );
 }
 
-function SplitTreeNode({ node }: { node: SplitNode }) {
+function SplitTreeNode({ node, canCollapse }: { node: SplitNode; canCollapse: boolean }) {
   const memos = useMemoDeskStore((s) => s.memos);
 
   if (node.type === 'leaf') {
     const memo = node.memoId ? memos[node.memoId] : undefined;
     if (!memo || memo.status !== 'active') {
-      return <EmptySlot leafId={node.id} />;
+      return <EmptySlot leafId={node.id} canCollapse={canCollapse} />;
     }
     return <MemoTileCard leafId={node.id} memo={memo} />;
   }
@@ -146,6 +166,7 @@ function SplitTreeNode({ node }: { node: SplitNode }) {
       ratio={node.ratio}
       a={node.a}
       b={node.b}
+      canCollapse={canCollapse}
     />
   );
 }
@@ -157,13 +178,14 @@ export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
 
   const focusedMemo = focusedMemoId ? memos[focusedMemoId] : undefined;
+  const canCollapse = countLeaves(layout) > 1;
 
   return (
     <main
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
       style={{ padding: 'var(--md-gap)' }}
     >
-      <SplitTreeNode node={layout} />
+      <SplitTreeNode node={layout} canCollapse={canCollapse} />
 
       {focusedMemo && (
         <div

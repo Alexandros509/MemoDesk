@@ -80,22 +80,25 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
       }`}
     >
       {/* Thin hover handle: keeps actions & drag cleanly separated from 1-click body editing */}
-      <div className="flex h-[30px] shrink-0 items-center justify-between border-b border-transparent px-2 pl-3 transition-colors group-hover:border-slate-500/10 group-focus-within:border-slate-500/10">
+      <div className="memo-header-bar relative flex h-[30px] shrink-0 items-center justify-between border-b border-transparent px-2 pl-3 transition-colors group-hover:border-slate-500/10 group-focus-within:border-slate-500/10">
         <div
           draggable
-          title="드래그해 다른 메모 칸과 위치 맞바꾸기"
+          title={`드래그해 다른 메모 칸과 위치 맞바꾸기 · 마지막 수정: ${new Date(memo.updatedAt).toLocaleString('ko-KR')}`}
           onDragStart={(e) => e.dataTransfer.setData('text/source-leaf-id', leafId)}
-          className="inline-flex cursor-grab items-center gap-1.5 text-[11px] text-[var(--fg-muted)] opacity-55 select-none group-hover:opacity-95 group-focus-within:opacity-95"
+          className="inline-flex min-w-0 cursor-grab items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg-muted)] opacity-55 select-none group-hover:opacity-95 group-focus-within:opacity-95"
         >
           <span
             className="h-2 w-2 shrink-0 rounded-full border border-black/15"
             style={{ backgroundColor: colorObj?.dot ?? '#e2e8f0' }}
           />
-          <Icon name="dots" size={13} />
-          <span>{formatRelativeTime(memo.updatedAt)}</span>
+          <Icon name="dots" size={13} className="shrink-0" />
+          <span className="memo-header-time truncate">{formatRelativeTime(memo.updatedAt)}</span>
         </div>
 
-        <div className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <div
+          data-color={memo.color}
+          className="memo-surface pointer-events-none absolute top-1/2 right-1.5 z-10 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 opacity-0 shadow-[-10px_0_12px_-4px_rgba(15,23,42,0.08)] transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        >
           <Button
             size="xsIcon"
             title="오른쪽으로 세로 분할"

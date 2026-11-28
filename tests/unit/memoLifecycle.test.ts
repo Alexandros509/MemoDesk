@@ -4,6 +4,8 @@ import {
   createNewMemo,
   extractPlainText,
   filterAndSortMemos,
+  isPristineEmptyMemo,
+  isStrictlyEmptyMemo,
   restoreMemoEntity,
   trashMemoEntity,
   updateMemoEntity,
@@ -64,5 +66,25 @@ describe('memoLifecycle domain service', () => {
     expect(filterAndSortMemos([a, b, c], { tab: 'all', query: '', sortBy: 'title' }).map((m) => m.id)).toEqual([b.id, a.id]);
     expect(filterAndSortMemos([a, b, c], { tab: 'all', query: '긴급', sortBy: 'updated' }).map((m) => m.id)).toEqual([a.id]);
     expect(filterAndSortMemos([a, b, c], { tab: 'archived', query: '', sortBy: 'updated' }).map((m) => m.id)).toEqual([c.id]);
+  });
+
+  it('strictly guards pristine empty memo detection to avoid accidental loss', () => {
+    const pristine = createNewMemo({ originWorkspaceId: ws, deviceId: device, now: 100 });
+    expect(isStrictlyEmptyMemo(pristine)).toBe(true);
+    expect(isPristineEmptyMemo(pristine)).toBe(true);
+
+    const tagged = createNewMemo({ tags: ['보관'], originWorkspaceId: ws, deviceId: device, now: 100 });
+    expect(isStrictlyEmptyMemo(tagged)).toBe(false);
+    expect(isPristineEmptyMemo(tagged)).toBe(false);
+
+    const checklistOnly = createNewMemo({ contentMd: '- [ ] ', originWorkspaceId: ws, deviceId: device, now: 100 });
+    expect(isStrictlyEmptyMemo(checklistOnly)).toBe(false);
+    expect(isPristineEmptyMemo(checklistOnly)).toBe(false);
+
+    // Memo that previously held text and was cleared has revision > 1 -> protected via Trash
+    const written = updateMemoEntity(pristine, { title: '중요', contentMd: '비밀 메모' }, device, 200);
+    const cleared = updateMemoEntity(written, { title: '', contentMd: '' }, device, 300);
+    expect(isStrictlyEmptyMemo(cleared)).toBe(true);
+    expect(isPristineEmptyMemo(cleared)).toBe(false);
   });
 });

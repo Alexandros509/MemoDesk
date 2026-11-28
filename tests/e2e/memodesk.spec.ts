@@ -222,4 +222,37 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     if (!reloadedCard1) return;
     expect(reloadedCard1.width).toBeGreaterThan(beforeCard1.width + 80);
   });
+
+  test('empty split slot can be collapsed in 1 click and pristine empty memos auto-purge on close', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('desktop-shell')).toBeVisible();
+
+    // Trashing memo-seed-2 leaves an empty slot that can be collapsed in 1 click
+    const tile2 = page.getByTestId('memo-tile-memo-seed-2');
+    await tile2.hover();
+    await page.getByTestId('trash-tile-memo-seed-2').click();
+
+    const collapseBtn = page.locator('[data-testid^="collapse-empty-slot-"]').first();
+    await expect(collapseBtn).toBeVisible();
+    await collapseBtn.click();
+    await expect(page.locator('[data-testid^="empty-slot-"]')).toHaveCount(0);
+
+    // Split to create a pristine empty memo, then close it -> purged without lingering "제목 없음" in Archive
+    const tile1 = page.getByTestId('memo-tile-memo-seed-1');
+    await tile1.hover();
+    await tile1.getByRole('button', { name: '오른쪽으로 세로 분할' }).click();
+
+    const newTile = page
+      .locator('[data-testid^="memo-tile-"]:not([data-testid*="memo-seed-"])')
+      .first();
+    await expect(newTile).toBeVisible();
+    await newTile.hover();
+    await newTile.locator('[data-testid^="close-tile-"]').click();
+    await expect(newTile).toHaveCount(0);
+
+    await page.getByTestId('toggle-sidebar-btn').click();
+    await expect(page.getByTestId('archive-sidebar')).not.toContainText('제목 없음');
+  });
 });

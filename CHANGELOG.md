@@ -6,6 +6,17 @@
 
 ## 2026-11-28
 
+### [v0.1.2] 모바일 실기기 UX 3종 수정 · PC 좁은 메모 헤더·빈 메모 정리·빈 칸 닫기 개선
+- **모바일 3종 수정**:
+  - **Android Adaptive Icon 안전 영역 재생성**: `ic_launcher_background`를 다크 네이비(`#141821`)로 통일하고, `1+2` 컬러 카드 전경을 `108dp` Adaptive 안전 영역(중앙 52%) 안에 배치해 모든 런처 마스크에서 잘림 없이 표시되도록 개선 (`mipmap-mdpi`~`xxxhdpi` 전 해상도 재생성).
+  - **모바일 전용 에디터 Placeholder**: 모바일 화면에서는 `Ctrl+B` 대신 `'여기를 탭해 바로 작성하세요... (- [ ] 체크박스)'`로 분리.
+  - **모바일 텍스트 입력 중 잘림 해결**: 모바일 세로 카드 목록(`<article>`)에 `shrink-0` 적용, 카드 본문 `autoGrow` 자연 확장 전환 및 키보드/Safe-Area 여백 보강.
+- **PC · 공통 3종 개선 (사용자 선택 합의 반영)**:
+  - **좁은 메모 칸 시간 안내 세로 압축 해결 (방안 A+B 결합)**: 상단 우측 액션 버튼 바를 호버/포커스 시에만 뜨는 오버레이(`memo-surface`)로 전환해 평소 시간 텍스트가 한 줄(`whitespace-nowrap`)로 유지되도록 개선하고, CSS `@container (max-width: 159px)`로 극단적으로 좁은 카드에서만 시간을 숨기고 툴팁으로 확인 가능하게 적용(분할 보드·자유 크기 보드 공통).
+  - **순수 빈 메모 엄격 자동 삭제 (방안 1)**: 순수 도메인 `isStrictlyEmptyMemo` / `isPristineEmptyMemo` 추가 — 제목·마크다운·텍스트·태그가 모두 비어 있고 작성 이력이 없는(`revision <= 1`) 순수 빈 메모만 닫기(`×`)/삭제(`🗑`) 시 보관함·휴지통 없이 즉시 영구 삭제하고, 내용이 있던 메모를 비운 경우(`revision > 1`)는 기존대로 휴지통 보호 유지.
+  - **분할 보드 빈 칸 1클릭 닫기 (방안 1)**: 2칸 이상 분할된 상태의 `EmptySlot`에 우측 상단 `×` 및 `이 칸 없애기` 버튼 추가.
+  - 버전 범프: `v0.1.1` → `v0.1.2` (`android versionCode 3`).
+
 ### [v0.1.1 핫픽스] Android 네이티브 Google 로그인 `scopes` 오류 수정 · 모바일 동기화 모달 스크롤 개선
 - **원인 및 수정**:
   - `@capgo/capacitor-social-login` Android `GoogleProvider`는 기본 스콥(`openid`, `email`, `profile`)을 자동 포함하며 `BridgeActivity`에서 명시적 `scopes` 배열 전달 시 `You CANNOT use scopes without modifying the main activity` 오류로 거부하는 동작을 확인 → `FirebaseAuthAdapter`의 `SocialLogin.login()` 호출에서 중복 `scopes` 옵션을 제거해 네이티브 Google 계정 선택 창이 즉시 열리도록 수정.

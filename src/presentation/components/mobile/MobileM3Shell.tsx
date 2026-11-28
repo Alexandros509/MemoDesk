@@ -134,7 +134,7 @@ export function MobileM3Shell() {
       </div>
 
       {/* 1-Column Vertical Card Stack (Tap to edit inline immediately) */}
-      <main className="relative z-5 flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pt-1 pb-24">
+      <main className="relative z-5 flex flex-1 flex-col gap-2.5 overflow-y-auto scroll-pb-28 px-3 pt-1 pb-36">
         {openMemos.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[var(--m3-outline)] py-12 text-xs text-[var(--fg-muted)]">
             <span>이 작업공간에 열린 메모가 없습니다.</span>
@@ -150,7 +150,7 @@ export function MobileM3Shell() {
               <article
                 key={memo.id}
                 data-color={memo.color}
-                className="memo-surface flex flex-col overflow-hidden rounded-2xl border border-[var(--m3-outline)] transition-shadow focus-within:border-[var(--m3-primary)] focus-within:shadow-[0_0_0_2px_var(--m3-primary-container)]"
+                className="memo-surface flex shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--m3-outline)] transition-shadow focus-within:border-[var(--m3-primary)] focus-within:shadow-[0_0_0_2px_var(--m3-primary-container)]"
               >
                 <div className="flex items-center justify-between px-3 pt-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
@@ -197,7 +197,9 @@ export function MobileM3Shell() {
                   memoId={`mobile-${memo.id}`}
                   contentMd={memo.contentMd}
                   onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}
-                  className="min-h-[72px] px-3 pb-3"
+                  placeholder="여기를 탭해 바로 작성하세요... (- [ ] 체크박스)"
+                  autoGrow
+                  className="px-3 pt-1 pb-3.5"
                 />
               </article>
             );
@@ -254,8 +256,14 @@ export function MobileM3Shell() {
 
       {/* Mobile Focused Single-Card View */}
       {focusedMemo && (
-        <div className="absolute inset-0 z-30 flex flex-col gap-2 bg-[var(--m3-bg)] p-3">
-          <div className="flex items-center justify-between">
+        <div
+          className="absolute inset-0 z-30 flex flex-col gap-2 bg-[var(--m3-bg)] px-3"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+        >
+          <div className="flex shrink-0 items-center justify-between">
             <Button variant="outline" onClick={() => setFocusedMemoId(null)}>
               <Icon name="minimize" size={13} /> 카드 목록
             </Button>
@@ -276,7 +284,8 @@ export function MobileM3Shell() {
               memoId={`mobile-focus-${focusedMemo.id}`}
               contentMd={focusedMemo.contentMd}
               onChangeMd={(nextMd) => void updateMemo(focusedMemo.id, { contentMd: nextMd })}
-              className="px-4 pb-5"
+              placeholder="여기를 탭해 바로 작성하세요... (- [ ] 체크박스)"
+              className="px-4 pb-8"
               autoFocus
             />
           </div>

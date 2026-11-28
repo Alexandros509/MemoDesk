@@ -128,6 +128,25 @@ export function getDisplayTitle(memo: Memo): string {
   return '제목 없음';
 }
 
+export function isStrictlyEmptyMemo(memo: Memo): boolean {
+  return (
+    memo.title.trim().length === 0 &&
+    memo.contentMd.trim().length === 0 &&
+    memo.plainText.trim().length === 0 &&
+    memo.tags.length === 0
+  );
+}
+
+/**
+ * Strict 2-tier safety guard:
+ * Returns true ONLY when title, markdown, plainText, and tags are all empty
+ * AND the memo has never been edited (`revision <= 1`).
+ * Memos that previously had content (`revision > 1`) still route through Trash/Archive to prevent accidental loss.
+ */
+export function isPristineEmptyMemo(memo: Memo): boolean {
+  return isStrictlyEmptyMemo(memo) && (memo.revision as number) <= 1;
+}
+
 export function filterAndSortMemos(
   memos: Memo[],
   opts: { tab: SidebarTab; query: string; sortBy: SortMode },
