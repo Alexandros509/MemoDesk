@@ -11,6 +11,7 @@ import {
   DexieSyncMetaAdapter,
   DexieWorkspaceRepository,
 } from './infrastructure/persistence/dexieRepositories';
+import { CrossPlatformUpdaterAdapter } from './infrastructure/platform/appUpdaterAdapter';
 import { TauriOrWebWindowAdapter } from './infrastructure/platform/platformWindowAdapter';
 import { FirebaseAuthAdapter } from './infrastructure/sync/firebaseAuthAdapter';
 import { FirebaseSyncAdapter } from './infrastructure/sync/firebaseSyncAdapter';
@@ -43,6 +44,7 @@ configureMemoDeskPorts({
   }),
   platform: new TauriOrWebWindowAdapter(),
   backup: new BrowserBackupAdapter(),
+  updater: new CrossPlatformUpdaterAdapter(),
 });
 
 const rootEl = document.getElementById('root');

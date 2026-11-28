@@ -24,6 +24,7 @@ export function AppModals() {
   const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
   const authUser = useMemoDeskStore((s) => s.authUser);
   const triggerSync = useMemoDeskStore((s) => s.triggerSync);
+  const checkForAppUpdate = useMemoDeskStore((s) => s.checkForAppUpdate);
   const memos = useMemoDeskStore((s) => s.memos);
   const workspaces = useMemoDeskStore((s) => s.workspaces);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
@@ -219,6 +220,18 @@ export function AppModals() {
                     </span>
                   </Command.Item>
                 )}
+                <Command.Item
+                  onSelect={() => {
+                    setCommandOpen(false);
+                    setSyncModalOpen(true);
+                    void checkForAppUpdate(false);
+                  }}
+                  className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Icon name="download" size={14} /> 앱 업데이트 확인 (GitHub Releases)
+                  </span>
+                </Command.Item>
                 <Command.Item
                   onSelect={() => {
                     setCommandOpen(false);

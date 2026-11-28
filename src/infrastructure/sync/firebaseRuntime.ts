@@ -46,6 +46,12 @@ function readEnvFirebaseConfig(): FirebaseConfigInput | null {
   ) {
     config.messagingSenderId = env.VITE_FIREBASE_MESSAGING_SENDER_ID.trim();
   }
+  if (
+    typeof env.VITE_GOOGLE_WEB_CLIENT_ID === 'string' &&
+    env.VITE_GOOGLE_WEB_CLIENT_ID.trim()
+  ) {
+    config.googleWebClientId = env.VITE_GOOGLE_WEB_CLIENT_ID.trim();
+  }
   return config;
 }
 
@@ -72,6 +78,7 @@ function readStoredFirebaseConfig(): FirebaseConfigInput | null {
         appId: parsed.appId.trim(),
         storageBucket: parsed.storageBucket?.trim(),
         messagingSenderId: parsed.messagingSenderId?.trim(),
+        googleWebClientId: parsed.googleWebClientId?.trim(),
       };
     }
   } catch {

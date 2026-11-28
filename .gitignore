@@ -13,6 +13,8 @@ src-tauri/gen/schemas/
 *.AppImage
 *.apk
 *.aab
+*.sig
+*.key
 
 # Personal memo backups & local runtime databases
 memodesk-backup*.json
@@ -42,7 +44,9 @@ firestore-debug*.log
 keystore.properties
 android/local.properties
 android/app/build/
+android/build/
 android/.gradle/
+android/app/src/main/assets/public/
 
 # Test & coverage reports
 playwright-report/

@@ -18,6 +18,7 @@ const REQUIRED_FIREBASE_KEYS: Array<keyof FirebaseConfigInput> = [
 const OPTIONAL_FIREBASE_KEYS: Array<keyof FirebaseConfigInput> = [
   'storageBucket',
   'messagingSenderId',
+  'googleWebClientId',
 ];
 
 /**
@@ -76,6 +77,7 @@ export function parseFirebaseConfigInput(rawText: string): FirebaseConfigInput {
   };
   if (extracted.storageBucket) result.storageBucket = extracted.storageBucket;
   if (extracted.messagingSenderId) result.messagingSenderId = extracted.messagingSenderId;
+  if (extracted.googleWebClientId) result.googleWebClientId = extracted.googleWebClientId;
   return result;
 }
 

@@ -1,6 +1,7 @@
 import type {
   AppearanceSettings,
   AuthUser,
+  AvailableUpdate,
   ConflictRecord,
   FirebaseConfigInput,
   Memo,
@@ -9,6 +10,8 @@ import type {
   SavedLayoutPreset,
   SyncMetaRecord,
   SyncStatus,
+  UpdateInstallProgress,
+  UpdatePlatform,
   Workspace,
 } from '../models/types';
 import type { LayoutPresetId, MemoId, Revision, WorkspaceId } from '../value-objects/ids';
@@ -86,16 +89,28 @@ export interface WindowStateSnapshot {
 
 export interface PlatformWindowPort {
   readonly isDesktopNative: boolean;
+  readonly isMobileNative: boolean;
   startDrag(): Promise<void>;
   minimize(): Promise<void>;
   toggleMaximize(): Promise<boolean>;
   isMaximized(): Promise<boolean>;
   toggleFullscreen(): Promise<boolean>;
   onWindowStateChange(listener: (state: WindowStateSnapshot) => void): () => void;
+  onHardwareBackButton(handler: () => boolean): () => void;
   hideToTray(): Promise<void>;
   setAlwaysOnTop(pinned: boolean): Promise<void>;
 }
 
 export interface BackupPort {
   downloadJson(filename: string, content: string): Promise<void>;
+}
+
+export interface AppUpdaterPort {
+  readonly currentVersion: string;
+  readonly platform: UpdatePlatform;
+  checkForUpdate(): Promise<AvailableUpdate | null>;
+  downloadAndInstall(
+    update: AvailableUpdate,
+    onProgress?: (progress: UpdateInstallProgress) => void,
+  ): Promise<void>;
 }

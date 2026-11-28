@@ -12,7 +12,7 @@ import type {
   RemoteChangeEvent,
   SyncStatus,
 } from '@/domain/models/types';
-import type { AuthPort, BackupPort, PlatformWindowPort, SyncPort } from '@/domain/ports';
+import type { AppUpdaterPort, AuthPort, BackupPort, PlatformWindowPort, SyncPort } from '@/domain/ports';
 import {
   asDeviceId,
   asMemoId,
@@ -153,18 +153,27 @@ class FakeCloudSyncAdapter implements SyncPort {
 
 const noopPlatform: PlatformWindowPort = {
   isDesktopNative: false,
+  isMobileNative: false,
   startDrag: async () => undefined,
   minimize: async () => undefined,
   toggleMaximize: async () => false,
   isMaximized: async () => false,
   toggleFullscreen: async () => false,
   onWindowStateChange: () => () => undefined,
+  onHardwareBackButton: () => () => undefined,
   hideToTray: async () => undefined,
   setAlwaysOnTop: async () => undefined,
 };
 
 const noopBackup: BackupPort = {
   downloadJson: async () => undefined,
+};
+
+const noopUpdater: AppUpdaterPort = {
+  currentVersion: '0.1.0',
+  platform: 'web',
+  checkForUpdate: async () => null,
+  downloadAndInstall: async () => undefined,
 };
 
 describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
@@ -190,6 +199,7 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
       sync: fakeSync,
       platform: noopPlatform,
       backup: noopBackup,
+      updater: noopUpdater,
     });
 
     await useMemoDeskStore.getState().bootstrap();

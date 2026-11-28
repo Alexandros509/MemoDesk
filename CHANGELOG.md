@@ -6,6 +6,27 @@
 
 ## 2026-11-28
 
+### [라이선스 · 릴리스 · 인앱 자동 업데이트] PolyForm Noncommercial 1.0.0 · Tauri 자동 업데이터 · Android APK 인앱 업데이터
+- **설계 합의 (ADR)**:
+  - **라이선스**: 출처 표시 의무 + 비상업 무료 사용·수정·재배포 허용 + 상업적 이용 금지를 모두 충족하는 소프트웨어 전용 표준 **PolyForm Noncommercial 1.0.0** 채택 (`LICENSE` + `THIRD_PARTY_NOTICES.md` + `README.md` 고지).
+  - **릴리스 정책**: Semantic Versioning (`v0.1.0`), `CHANGELOG.md` 연동 릴리스 노트, `.env.local` 미포함 범용 `.exe`/`.apk` 바이너리 + `SHA256SUMS.txt` 첨부.
+  - **업데이트 전략**: PC는 Tauri 공식 `tauri-plugin-updater` + `tauri-plugin-process`(Ed25519 서명 검증 → 1클릭 다운로드·자동 재시작), Android는 네이티브 `ApkUpdaterPlugin.java`(`FileProvider` + `REQUEST_INSTALL_PACKAGES` → 인앱 자동 다운로드 진행률 표시 후 Android 설치 창 즉시 오픈).
+- **구현 내용**:
+  - [LICENSE](./LICENSE) 및 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 작성
+  - 순수 도메인 `src/domain/services/semver.ts` + `AppUpdaterPort` + 단위 테스트(`tests/unit/semver.test.ts`) 추가
+  - `src-tauri/`에 `tauri-plugin-updater`, `tauri-plugin-process`, `createUpdaterArtifacts: true`, GitHub Releases `latest.json` 엔드포인트 및 Ed25519 공개키 구성 *(개인키는 레포 외부 로컬 `~/.tauri/memodesk.key` 보관)*
+  - `android/`에 `ApkUpdaterPlugin.java` 작성·등록 및 `REQUEST_INSTALL_PACKAGES` 권한 추가
+  - PC 상단 바·모바일 상단 배너·동기화 모달에 버전 표시, 업데이트 확인, 진행률 바, 1클릭 설치 UI 연결
+
+### [Phase 3] Capacitor 8 Android 래핑 · 네이티브 Google 로그인 · 로컬 서명 `.apk` 빌드 완성
+- **구현 내용**:
+  - Capacitor 8(`@capacitor/core`, `@capacitor/android`, `@capacitor/app`, `@capgo/capacitor-social-login`) 도입 및 `capacitor.config.ts` 구성 (`com.memodesk.app`, `androidScheme: 'https'`)
+  - ESLint 4계층 경계 규칙에 `@capacitor/*`, `@capgo/*` 차단 추가 (`infrastructure/` 격리 유지)
+  - `FirebaseAuthAdapter`에 Android 네이티브 Google Credential Manager 로그인 경로 연동 (`idToken` → `signInWithCredential`, `skipAuthOnlyAuthorizationAfterSignIn: true` 적용) 및 `SyncAccountModal`에 Android용 Google 웹 클라이언트 ID 설정 필드 추가
+  - Android 하드웨어 뒤로가기 버튼 처리(`PlatformWindowPort.onHardwareBackButton`), 노치/하단 제스처 바 Safe-Area 인셋, `adjustResize` 키보드 대응, MemoDesk 앱 런처 아이콘 적용
+  - 로컬 PC에서 JDK 21 + 경량 Android SDK Command-line Tools + 로컬 서명 키스토어(Git 제외)로 서명된 개인용 릴리스 `.apk`(`5.58 MiB`) 직접 빌드 및 `apksigner` 검증 완료
+  - [ANDROID_SETUP.md](./ANDROID_SETUP.md) 작성 및 `README.md` Phase 3 완료 반영
+
 ### [문서 개선] GitHub README 10개 섹션 전면 보강 및 예시 UI 스크린샷 추가
 - **반영 내용**:
   - `README.md` 전면 개편: 중앙 히어로 + Shields.io 기술 스택 배지 9종, 프로젝트 배경·원칙 및 Phase 1~3 현황표, 2열 기능 쇼케이스, Mermaid 아키텍처 다이어그램 & ESLint 4계층 경계 표, 동기화·Loopback 로그인 동작 원리, `<details>` 접이식 빌드/연동 가이드, 단축키·환경변수 표, 자동 검증 현황 & 트러블슈팅 하이라이트, 데이터·보안 정책, 문서 인덱스 구성

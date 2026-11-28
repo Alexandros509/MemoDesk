@@ -31,6 +31,7 @@ export function DesktopShell() {
   const syncStatus = useMemoDeskStore((s) => s.syncStatus);
   const authUser = useMemoDeskStore((s) => s.authUser);
   const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
+  const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
 
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
   const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
@@ -371,6 +372,20 @@ export function DesktopShell() {
             </div>
           </PopoverContent>
         </Popover>
+
+        {/* Optional 1-click Update Available Pill */}
+        {availableUpdate && (
+          <button
+            type="button"
+            data-testid="desktop-update-pill"
+            onClick={() => setSyncModalOpen(true)}
+            title={`새 버전 v${availableUpdate.latestVersion} 업데이트 가능`}
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-blue-500/40 bg-blue-500/12 px-2.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-500/20 dark:text-blue-300"
+          >
+            <Icon name="download" size={12} />
+            <span>v{availableUpdate.latestVersion}</span>
+          </button>
+        )}
 
         {/* Fluent 2 Presence Sync Status & Google Account Trigger */}
         <button

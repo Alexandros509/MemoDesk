@@ -10,12 +10,14 @@
 ![React](https://img.shields.io/badge/React-19-087EA4?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2.0_(.exe)-D97706?style=flat-square&logo=tauri&logoColor=white)
+![Capacitor](https://img.shields.io/badge/Capacitor-8_(.apk)-119EFF?style=flat-square&logo=capacitor&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.0-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![TipTap](https://img.shields.io/badge/Editor-TipTap_%E2%86%94_GFM-0F172A?style=flat-square)
 ![Dexie.js](https://img.shields.io/badge/Local_DB-Dexie.js-7C3AED?style=flat-square)
 ![Firebase](https://img.shields.io/badge/Cloud-Firebase_Auth_%2B_Firestore-EA580C?style=flat-square&logo=firebase&logoColor=white)
-![Vitest](https://img.shields.io/badge/Unit-Vitest_29%2F29-16A34A?style=flat-square&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Unit-Vitest_31%2F31-16A34A?style=flat-square&logo=vitest&logoColor=white)
 ![Playwright](https://img.shields.io/badge/E2E-Playwright_9%2F9-059669?style=flat-square)
+![License](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-6366F1?style=flat-square)
 
 *Alt+Tab 창 난립 없이 PC(`.exe`)와 개인용 Android(`.apk`)에서 스티커 메모처럼 즉시 쓰고, 보관함과 휴지통으로 안전하게 관리합니다.*
 
@@ -48,7 +50,7 @@
 | :--- | :--- | :---: |
 | **Phase 1** | PC 로컬 코어 (분할·자유 크기 보드, TipTap, Dexie, Tauri 2.0 `.exe`) | ✅ 완료 |
 | **Phase 2** | Google 로그인 (시스템 브라우저 Loopback) + Firestore 실시간 동기화 & 충돌 해결 | ✅ 완료 |
-| **Phase 3** | Capacitor Android 래핑 + 로컬 PC 서명 `.apk` 빌드 및 실기기 연동 | 🚧 예정 |
+| **Phase 3** | Capacitor 8 Android 래핑 + 네이티브 Google 로그인 + 로컬 서명 `.apk` 빌드 | ✅ 완료 |
 
 ---
 
@@ -122,7 +124,7 @@
 ```mermaid
 flowchart TB
     P["Presentation (React 19 UI)<br/>Desktop shadcn · Freeform · Mobile M3 · TipTap"]
-    I["Infrastructure (Port Adapters)<br/>Dexie IndexedDB · Firebase Auth/Sync · Tauri Loopback"]
+    I["Infrastructure (Port Adapters)<br/>Dexie IndexedDB · Firebase · Tauri Loopback · Capacitor Android"]
     A["Application (Zustand Store & UseCases)<br/>DI 포트 조합 · 디바운스 Outbox · 충돌 해결 큐"]
     D["Domain (순수 TypeScript — 외부 의존성 0%)<br/>splitTree · canvasLayout · memoLifecycle · syncMerge · Ports"]
 
@@ -139,6 +141,7 @@ MemoDesk/
 │   ├── infrastructure/  # Dexie v2(syncMeta+Outbox) · Firebase Auth/Sync · Tauri 창 어댑터
 │   └── presentation/    # PC(shadcn+Untitled UI SVG+TipTap) · Freeform 보드 · Mobile Material 3
 ├── src-tauri/           # Rust 프레임리스 창 · 시스템 트레이 · 전역 단축키 · Loopback OAuth 브리지
+├── android/             # Capacitor 8 Android 프로젝트 (로컬 서명 .apk 직접 빌드)
 ├── tests/               # Vitest 단위/통합 (29개) + Playwright E2E (9개)
 └── firestore.rules      # UID 본인 격리 Firestore 보안 규칙
 ```
@@ -204,6 +207,22 @@ npx tauri build  # memodesk.exe · NSIS(2.43 MiB) · MSI(3.46 MiB) 생성
 </details>
 
 <details>
+<summary><b>Android 개인용 서명 <code>.apk</code> 로컬 빌드 (Capacitor 8)</b></summary>
+
+JDK 21 + Android SDK Command-line Tools만으로 Android Studio 없이 로컬 PC에서 바로 서명된 `.apk`를 빌드합니다.
+
+```powershell
+npm run android:sync
+$env:JAVA_HOME = "<JDK_21_경로>"
+Set-Location android
+.\gradlew.bat assembleRelease   # android/app/build/outputs/apk/release/app-release.apk (5.58 MiB)
+```
+
+자세한 서명 키 생성·Firebase SHA-1 등록 및 휴대폰 연동 절차는 [ANDROID_SETUP.md](./ANDROID_SETUP.md)를 참고하세요.
+
+</details>
+
+<details>
 <summary><b>Firebase Google 로그인 &amp; 클라우드 동기화 3분 연결</b></summary>
 
 1. Firebase 콘솔에서 웹 앱 생성 → **Authentication (Google)** 활성화 → **Cloud Firestore** 생성 후 [firestore.rules](./firestore.rules) 게시
@@ -237,9 +256,10 @@ npx tauri build  # memodesk.exe · NSIS(2.43 MiB) · MSI(3.46 MiB) 생성
 | :--- | :---: | :--- |
 | **TypeScript Strict** | **0 errors** | `noUncheckedIndexedAccess` 포함 전체 엄격 검사 |
 | **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
-| **Vitest 단위 · 통합** | **6개 파일 · 29/29 PASS** | 분할 트리, 자유 보드 패커, 생명주기, 동기화 병합, 스토어 통합 |
+| **Vitest 단위 · 통합** | **7개 파일 · 31/31 PASS** | 분할 트리, 자유 보드 패커, 생명주기, 동기화 병합, 버전 비교, 스토어 통합 |
 | **Playwright E2E** | **9/9 PASS** | Edge WebView2 엔진 기준 1클릭 편집·보관함·휴지통·리사이즈·충돌 UI |
 | **Windows 릴리스 번들** | **NSIS 2.43 MiB · MSI 3.46 MiB** | Tauri 2.0 최적화 릴리스 (Rust 경고 0건) |
+| **Android 릴리스 APK** | **서명 APK 5.58 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 (`apksigner` 검증 완료) |
 
 - **`client_secret` 없는 데스크톱 Google 로그인**: Tauri WebView의 Google OAuth 차단(`403 disallowed_useragent`)을 피하기 위해 Rust IPv4/IPv6 Dual-Stack Loopback 서버(`http://localhost:<port>`)로 기본 브라우저 인증 후 `signInWithCredential`을 연결해 별도 OAuth 시크릿 없이 동작하게 설계했습니다.
 - **E2E로 포착한 IndexedDB 탭 순서 버그 해결**: `Dexie.toArray()`가 기본키 문자열 순으로 반환해 새로고침 시 작업공간 탭 순서가 뒤바뀌는 문제를 E2E에서 발견하고, `Workspace.order` 정렬과 `activeWorkspaceId` 영속화로 해결했습니다.
@@ -262,7 +282,22 @@ npx tauri build  # memodesk.exe · NSIS(2.43 MiB) · MSI(3.46 MiB) 생성
 | :--- | :--- |
 | [SPEC.md](./SPEC.md) | 최종 제품 기획 · 기술 스택 · Hexagonal 아키텍처 · Phase 1~3 마일스톤 명세 |
 | [FIREBASE_SETUP.md](./FIREBASE_SETUP.md) | Firebase 무료 플랜 Google 로그인 & Firestore 3분 연동 가이드 |
+| [ANDROID_SETUP.md](./ANDROID_SETUP.md) | Android `.apk` 로컬 빌드 · 서명 키 · 네이티브 Google 로그인 설정 가이드 |
 | [firestore.rules](./firestore.rules) | 본인 UID 전용 Cloud Firestore 보안 규칙 |
 | [CHANGELOG.md](./CHANGELOG.md) | 최신순 변경 이력 · 사용자 피드백 반영 내역 · `/grill-me` 설계 결정(ADR) |
 | [AGENTS.md](./AGENTS.md) | 푸시 전 필수 보안 검수 절차 및 아키텍처·기록 워크스페이스 규칙 |
+| [LICENSE](./LICENSE) | MemoDesk 라이선스 (`PolyForm Noncommercial 1.0.0`) |
+| [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) | 서드파티 오픈소스 라이브러리 및 아이콘 라이선스 고지 |
 | [mockup/figma-kit.html](./mockup/figma-kit.html) | 확정 기준 UI 목업 (shadcn/ui PC + Material 3 Mobile 인터랙티브 프리뷰) |
+
+---
+
+## 📄 라이선스 & 릴리스 안내
+
+- **라이선스**: 본 프로젝트는 [PolyForm Noncommercial License 1.0.0](./LICENSE) 하에 배포됩니다.
+  - **비상업적 목적(개인·학습·연구·비영리)**의 사용·수정·재배포는 무료로 허용됩니다.
+  - 배포 시 출처 고지(`Required Notice: Copyright (c) 2026 Alexandros509 (MemoDesk)`)와 라이선스 원문을 함께 유지해야 하며, **모든 상업적 이용은 금지**됩니다.
+- **서드파티 오픈소스 고지**: 포함된 오픈소스 패키지 및 아이콘 라이선스 내역은 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)에 명시되어 있습니다.
+- **인앱 업데이트 & 릴리스**:
+  - **PC (`.exe`)**: 앱 내 동기화 모달의 **업데이트 확인** 또는 자동 알림을 통해 GitHub Releases의 Ed25519 서명 검증 후 1클릭 자동 다운로드 및 재시작을 지원합니다. *(코드서명 인증서가 없는 개인 빌드 특성상 최초 실행 시 Windows SmartScreen 안내가 표시되면 `추가 정보 → 실행`으로 진행할 수 있습니다.)*
+  - **Android (`.apk`)**: 새 버전 감지 시 앱 안에서 `.apk`를 자동 다운로드한 뒤 Android 시스템 업데이트 설치 창을 바로 열어 기존 메모와 로그인을 유지한 채 덮어쓰기 업데이트합니다.

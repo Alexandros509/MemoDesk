@@ -42,20 +42,30 @@ export function SyncAccountModal() {
   const authUser = useMemoDeskStore((s) => s.authUser);
   const firebaseConfigured = useMemoDeskStore((s) => s.firebaseConfigured);
   const firebaseProjectId = useMemoDeskStore((s) => s.firebaseProjectId);
+  const googleWebClientId = useMemoDeskStore((s) => s.googleWebClientId);
+  const isMobileNative = useMemoDeskStore((s) => s.isMobileNative);
   const authLoading = useMemoDeskStore((s) => s.authLoading);
   const authError = useMemoDeskStore((s) => s.authError);
   const syncStatus = useMemoDeskStore((s) => s.syncStatus);
   const syncError = useMemoDeskStore((s) => s.syncError);
   const lastSyncedAt = useMemoDeskStore((s) => s.lastSyncedAt);
   const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
+  const appVersion = useMemoDeskStore((s) => s.appVersion);
+  const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
+  const updateChecking = useMemoDeskStore((s) => s.updateChecking);
+  const updateProgress = useMemoDeskStore((s) => s.updateProgress);
+  const updateError = useMemoDeskStore((s) => s.updateError);
 
   const saveFirebaseConfig = useMemoDeskStore((s) => s.saveFirebaseConfig);
   const clearFirebaseConfig = useMemoDeskStore((s) => s.clearFirebaseConfig);
   const signInWithGoogle = useMemoDeskStore((s) => s.signInWithGoogle);
   const signOut = useMemoDeskStore((s) => s.signOut);
   const triggerSync = useMemoDeskStore((s) => s.triggerSync);
+  const checkForAppUpdate = useMemoDeskStore((s) => s.checkForAppUpdate);
+  const installAvailableUpdate = useMemoDeskStore((s) => s.installAvailableUpdate);
 
   const [configDraft, setConfigDraft] = useState('');
+  const [webClientIdDraft, setWebClientIdDraft] = useState('');
   const [editingConfig, setEditingConfig] = useState(false);
 
   useEffect(() => {
@@ -63,12 +73,13 @@ export function SyncAccountModal() {
       setEditingConfig(false);
       return;
     }
+    setWebClientIdDraft(googleWebClientId ?? '');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, setOpen]);
+  }, [open, setOpen, googleWebClientId]);
 
   if (!open) return null;
 
@@ -231,8 +242,9 @@ export function SyncAccountModal() {
                 </Button>
 
                 <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]">
-                  PC 앱에서는 기본 브라우저가 열려 안전하게 Google 인증을 완료한 뒤 자동으로
-                  MemoDesk에 연결됩니다.
+                  {isMobileNative
+                    ? 'Android 네이티브 Google 계정 선택 창을 통해 안전하게 로그인합니다.'
+                    : 'PC 앱에서는 기본 브라우저가 열려 안전하게 Google 인증을 완료한 뒤 자동으로 MemoDesk에 연결됩니다.'}
                 </p>
 
                 {authError && (
@@ -268,6 +280,25 @@ export function SyncAccountModal() {
                 className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[11px] text-[var(--fg)] outline-none focus:border-[var(--fg)]"
               />
 
+              <div className="space-y-1">
+                <label
+                  htmlFor="google-web-client-id-input"
+                  className="block text-[11px] font-medium text-[var(--fg-muted)]"
+                >
+                  Android 네이티브 로그인용 Google 웹 클라이언트 ID{' '}
+                  <span className="opacity-75">{isMobileNative ? '(Android 필수)' : '(PC는 선택)'}</span>
+                </label>
+                <input
+                  id="google-web-client-id-input"
+                  data-testid="google-web-client-id-input"
+                  type="text"
+                  value={webClientIdDraft}
+                  onChange={(e) => setWebClientIdDraft(e.target.value)}
+                  placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                  className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 font-mono text-[11px] text-[var(--fg)] outline-none focus:border-[var(--fg)]"
+                />
+              </div>
+
               {authError && (
                 <div
                   data-testid="auth-error-banner"
@@ -284,7 +315,7 @@ export function SyncAccountModal() {
                     size="md"
                     data-testid="save-firebase-config-btn"
                     onClick={async () => {
-                      const ok = await saveFirebaseConfig(configDraft);
+                      const ok = await saveFirebaseConfig(configDraft, webClientIdDraft);
                       if (ok) {
                         setConfigDraft('');
                         setEditingConfig(false);
@@ -315,6 +346,84 @@ export function SyncAccountModal() {
               </div>
             </div>
           )}
+
+          {/* App Version & 1-Click Auto Updater Section */}
+          <div className="space-y-2 border-t border-[var(--border)] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--fg-muted)]">
+                <span>앱 버전</span>
+                <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--fg)]">
+                  v{appVersion}
+                </span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={updateChecking || Boolean(updateProgress)}
+                data-testid="check-update-btn"
+                onClick={() => void checkForAppUpdate(false)}
+              >
+                <Icon name="download" size={12} />
+                <span>{updateChecking ? '확인 중...' : '업데이트 확인'}</span>
+              </Button>
+            </div>
+
+            {availableUpdate && (
+              <div
+                data-testid="update-available-card"
+                className="space-y-2 rounded-lg border border-blue-500/35 bg-blue-500/10 p-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-blue-700 dark:text-blue-300">
+                    새 버전 v{availableUpdate.latestVersion} 사용 가능
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={
+                      updateProgress?.phase === 'downloading' ||
+                      updateProgress?.phase === 'installing'
+                    }
+                    data-testid="install-update-btn"
+                    onClick={() => void installAvailableUpdate()}
+                  >
+                    {updateProgress?.phase === 'downloading'
+                      ? `다운로드 ${updateProgress.percent}%`
+                      : updateProgress?.phase === 'installing'
+                        ? '설치 준비 중...'
+                        : '지금 업데이트'}
+                  </Button>
+                </div>
+
+                {availableUpdate.notes && (
+                  <p className="line-clamp-3 whitespace-pre-wrap text-[11px] leading-relaxed text-[var(--fg-muted)]">
+                    {availableUpdate.notes}
+                  </p>
+                )}
+
+                {updateProgress?.phase === 'downloading' && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-blue-600 transition-all dark:bg-blue-400"
+                      style={{ width: `${Math.max(4, updateProgress.percent)}%` }}
+                    />
+                  </div>
+                )}
+
+                {updateProgress?.phase === 'permission-required' && (
+                  <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    {updateProgress.message}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {updateError && (
+              <div className="rounded-md border border-red-500/35 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-600 dark:text-red-300">
+                {updateError}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

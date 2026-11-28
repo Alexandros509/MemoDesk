@@ -6,6 +6,7 @@ import { AppModals } from './components/modals/AppModals';
 
 export function App() {
   const initialized = useMemoDeskStore((s) => s.initialized);
+  const isMobileNative = useMemoDeskStore((s) => s.isMobileNative);
   const bootstrap = useMemoDeskStore((s) => s.bootstrap);
   const settings = useMemoDeskStore((s) => s.settings);
   const setCommandOpen = useMemoDeskStore((s) => s.setCommandOpen);
@@ -14,16 +15,17 @@ export function App() {
   const restoreFromTray = useMemoDeskStore((s) => s.restoreFromTray);
   const toggleFullscreen = useMemoDeskStore((s) => s.toggleFullscreen);
 
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  const [windowWidth, setWindowWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
   );
+  const isMobileViewport = isMobileNative ? windowWidth < 960 : windowWidth < 768;
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
   useEffect(() => {
-    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    const onResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);

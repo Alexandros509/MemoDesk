@@ -118,6 +118,7 @@ export interface FirebaseConfigInput {
   storageBucket?: string;
   messagingSenderId?: string;
   appId: string;
+  googleWebClientId?: string;
 }
 
 export interface SyncMetaRecord {
@@ -143,6 +144,23 @@ export type RemoteChangeEvent =
   | { entityType: 'preset'; op: 'upsert'; preset: SavedLayoutPreset }
   | { entityType: 'preset'; op: 'delete'; presetId: LayoutPresetId }
   | { entityType: 'settings'; op: 'upsert'; settings: AppearanceSettings; updatedAt: number };
+
+export type UpdatePlatform = 'tauri' | 'android' | 'web';
+
+export interface AvailableUpdate {
+  currentVersion: string;
+  latestVersion: string;
+  notes: string;
+  publishedAt: string | null;
+  downloadUrl: string | null;
+  releaseUrl: string;
+  platform: UpdatePlatform;
+}
+
+export type UpdateInstallProgress =
+  | { phase: 'downloading'; percent: number }
+  | { phase: 'installing' }
+  | { phase: 'permission-required'; message: string };
 
 export interface MemoDeskBackup {
   schemaVersion: 1;

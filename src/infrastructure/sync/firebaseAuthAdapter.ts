@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import {
   GoogleAuthProvider,
   onAuthStateChanged as firebaseOnAuthStateChanged,
@@ -20,6 +21,14 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function isCapacitorNativeRuntime(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
 function mapFirebaseUser(user: User | null): AuthUser | null {
   if (!user) return null;
   return {
@@ -37,7 +46,11 @@ function formatAuthError(err: unknown): Error {
       : '';
   const rawMessage = err instanceof Error ? err.message : String(err);
 
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+  if (
+    code === 'USER_CANCELLED' ||
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request'
+  ) {
     return new Error('Google 로그인 창이 닫혔습니다. 다시 시도해 주세요.');
   }
   if (code === 'auth/unauthorized-domain') {
@@ -50,7 +63,10 @@ function formatAuthError(err: unknown): Error {
       'Firebase 콘솔에서 Google 로그인 제공업체가 활성화되어 있지 않습니다. Authentication → Sign-in method에서 Google을 켜 주세요.',
     );
   }
-  if (code === 'auth/invalid-api-key' || code === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.') {
+  if (
+    code === 'auth/invalid-api-key' ||
+    code === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.'
+  ) {
     return new Error('Firebase API 키가 올바르지 않습니다. 프로젝트 설정값을 다시 확인해 주세요.');
   }
   if (code === 'auth/network-request-failed') {
@@ -115,6 +131,43 @@ export class FirebaseAuthAdapter implements AuthPort {
     }
 
     try {
+      if (isCapacitorNativeRuntime()) {
+        // Android .apk: native Google Credential Manager -> idToken -> Firebase signInWithCredential
+        const webClientId = instances.config.googleWebClientId?.trim();
+        if (!webClientId) {
+          throw new Error(
+            'Android 네이티브 로그인을 위해 Firebase 콘솔 → Authentication → Google → 웹 SDK 구성의 "웹 클라이언트 ID"를 설정에 입력해 주세요.',
+          );
+        }
+        const { SocialLogin } = await import('@capgo/capacitor-social-login');
+        await SocialLogin.initialize({
+          google: {
+            webClientId,
+            mode: 'online',
+            skipAuthOnlyAuthorizationAfterSignIn: true,
+          },
+        });
+        const response = await SocialLogin.login({
+          provider: 'google',
+          options: {
+            scopes: ['email', 'profile'],
+            style: 'standard',
+          },
+        });
+        if (response.result.responseType !== 'online' || !response.result.idToken) {
+          throw new Error('Android Google 인증 토큰(idToken)을 받지 못했습니다.');
+        }
+        const credential = GoogleAuthProvider.credential(
+          response.result.idToken,
+          response.result.accessToken?.token ?? undefined,
+        );
+        const result = await signInWithCredential(instances.auth, credential);
+        const mapped = mapFirebaseUser(result.user);
+        if (!mapped) throw new Error('Google 계정 정보를 불러오지 못했습니다.');
+        this.updateUser(mapped);
+        return mapped;
+      }
+
       if (isTauriRuntime()) {
         // Desktop .exe: run Google OAuth in the real system browser via local loopback bridge
         const { invoke } = await import('@tauri-apps/api/core');
@@ -151,6 +204,14 @@ export class FirebaseAuthAdapter implements AuthPort {
   }
 
   async signOut(): Promise<void> {
+    if (isCapacitorNativeRuntime()) {
+      try {
+        const { SocialLogin } = await import('@capgo/capacitor-social-login');
+        await SocialLogin.logout({ provider: 'google' });
+      } catch {
+        // Ignore if native plugin wasn't initialized in this session
+      }
+    }
     const instances = ensureFirebaseInstances();
     if (instances) {
       await firebaseSignOut(instances.auth);

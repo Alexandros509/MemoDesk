@@ -3,6 +3,7 @@ import {
   DEFAULT_APPEARANCE,
   type AppearanceSettings,
   type AuthUser,
+  type AvailableUpdate,
   type BoardViewMode,
   type BuiltInPresetKey,
   type CanvasMemoItem,
@@ -16,10 +17,12 @@ import {
   type SplitDirection,
   type SplitNode,
   type SyncStatus,
+  type UpdateInstallProgress,
   type Workspace,
   type WorkspaceIcon,
 } from '@/domain/models/types';
 import type {
+  AppUpdaterPort,
   AuthPort,
   BackupPort,
   LayoutPresetRepository,
@@ -69,6 +72,7 @@ import {
   updateSplitRatio,
 } from '@/domain/services/splitTree';
 import { parseFirebaseConfigInput } from '@/domain/services/syncMerge';
+import { APP_VERSION } from '@/domain/services/semver';
 import {
   asDeviceId,
   createLayoutPresetId,
@@ -95,6 +99,7 @@ export interface MemoDeskPorts {
   sync: SyncPort;
   platform: PlatformWindowPort;
   backup: BackupPort;
+  updater: AppUpdaterPort;
 }
 
 export interface ToastNotice {
@@ -126,6 +131,7 @@ export interface MemoDeskState {
   authUser: AuthUser | null;
   firebaseConfigured: boolean;
   firebaseProjectId: string | null;
+  googleWebClientId: string | null;
   authLoading: boolean;
   authError: string | null;
   syncStatus: SyncStatus;
@@ -133,7 +139,15 @@ export interface MemoDeskState {
   lastSyncedAt: number | null;
   syncModalOpen: boolean;
 
+  // App updater state
+  appVersion: string;
+  availableUpdate: AvailableUpdate | null;
+  updateChecking: boolean;
+  updateProgress: UpdateInstallProgress | null;
+  updateError: string | null;
+
   // UI view & native window state
+  isMobileNative: boolean;
   sidebarOpen: boolean;
   sidebarTab: SidebarTab;
   searchQuery: string;
@@ -165,7 +179,7 @@ export interface MemoDeskState {
   clearToast: () => void;
 
   // Cloud Auth & Config
-  saveFirebaseConfig: (rawInput: string) => Promise<boolean>;
+  saveFirebaseConfig: (rawInput: string, googleWebClientId?: string) => Promise<boolean>;
   clearFirebaseConfig: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -211,7 +225,9 @@ export interface MemoDeskState {
   // Theme & appearance
   updateSettings: (patch: Partial<AppearanceSettings>) => Promise<void>;
 
-  // Sync, conflicts, backup & desktop window
+  // Sync, conflicts, backup, app update & desktop window
+  checkForAppUpdate: (silent?: boolean) => Promise<void>;
+  installAvailableUpdate: () => Promise<void>;
   triggerSync: () => Promise<void>;
   cycleSyncStatusPreview: () => void;
   simulateConflictPreview: () => void;
@@ -400,6 +416,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     authUser: null,
     firebaseConfigured: false,
     firebaseProjectId: null,
+    googleWebClientId: null,
     authLoading: false,
     authError: null,
     syncStatus: 'local',
@@ -407,6 +424,13 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     lastSyncedAt: null,
     syncModalOpen: false,
 
+    appVersion: APP_VERSION,
+    availableUpdate: null,
+    updateChecking: false,
+    updateProgress: null,
+    updateError: null,
+
+    isMobileNative: false,
     sidebarOpen: false,
     sidebarTab: 'all',
     searchQuery: '',
@@ -478,7 +502,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         activeWorkspaceId: resolvedActiveWs?.id ?? null,
         firebaseConfigured: ports.auth.isConfigured(),
         firebaseProjectId: cfg?.projectId ?? null,
+        googleWebClientId: cfg?.googleWebClientId ?? null,
         authUser: initialUser,
+        appVersion: ports.updater.currentVersion,
+        isMobileNative: ports.platform.isMobileNative,
         isMaximized: initialMaximized,
         syncStatus: ports.sync.getStatus(),
         syncError: ports.sync.getLastError(),
@@ -489,6 +516,30 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       let activeRealtimeUid: string | null = null;
 
       portSubscriptions.push(
+        ports.platform.onHardwareBackButton(() => {
+          const st = get();
+          if (st.syncModalOpen) {
+            set({ syncModalOpen: false });
+            return true;
+          }
+          if (st.commandOpen) {
+            set({ commandOpen: false });
+            return true;
+          }
+          if (st.pendingPermanentDeleteId) {
+            set({ pendingPermanentDeleteId: null });
+            return true;
+          }
+          if (st.focusedMemoId) {
+            set({ focusedMemoId: null });
+            return true;
+          }
+          if (st.sidebarOpen) {
+            set({ sidebarOpen: false });
+            return true;
+          }
+          return false;
+        }),
         ports.platform.onWindowStateChange(({ maximized, fullscreen }) => {
           set({ isMaximized: maximized, isFullscreen: fullscreen });
         }),
@@ -521,6 +572,14 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         const status = await ports.sync.triggerSync();
         set({ syncStatus: status });
       }
+
+      // Quietly check for app updates in background on native PC/Android builds
+      if (ports.platform.isDesktopNative || ports.platform.isMobileNative) {
+        const timer = setTimeout(() => {
+          void get().checkForAppUpdate(true);
+        }, 3500);
+        portSubscriptions.push(() => clearTimeout(timer));
+      }
     },
 
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -539,14 +598,22 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     setPendingPermanentDeleteId: (memoId) => set({ pendingPermanentDeleteId: memoId }),
     clearToast: () => set({ toast: null }),
 
-    saveFirebaseConfig: async (rawInput) => {
+    saveFirebaseConfig: async (rawInput, googleWebClientId) => {
       const ports = requirePorts();
       try {
         const parsed = parseFirebaseConfigInput(rawInput);
+        const trimmedClientId = googleWebClientId?.trim();
+        const existingClientId = ports.auth.getConfig()?.googleWebClientId;
+        if (trimmedClientId) {
+          parsed.googleWebClientId = trimmedClientId;
+        } else if (!parsed.googleWebClientId && existingClientId) {
+          parsed.googleWebClientId = existingClientId;
+        }
         await ports.auth.saveConfig(parsed);
         set({
           firebaseConfigured: true,
           firebaseProjectId: parsed.projectId,
+          googleWebClientId: parsed.googleWebClientId ?? null,
           authError: null,
         });
         showToast('Firebase 설정을 저장했습니다 · Google 로그인을 진행해 주세요.');
@@ -571,6 +638,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         authUser: null,
         firebaseConfigured: ports.auth.isConfigured(),
         firebaseProjectId: cfg?.projectId ?? null,
+        googleWebClientId: cfg?.googleWebClientId ?? null,
         syncStatus: 'local',
         syncError: null,
         authError: null,
@@ -1342,6 +1410,51 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       await ports.settingsRepo.save(next);
       await ports.outbox.enqueue({ entityType: 'settings', entityId: 'appearance', op: 'upsert' });
       scheduleAutoSync(800);
+    },
+
+    checkForAppUpdate: async (silent = false) => {
+      const ports = requirePorts();
+      if (get().updateChecking) return;
+      set({ updateChecking: true, updateError: null });
+      try {
+        const found = await ports.updater.checkForUpdate();
+        set({ availableUpdate: found, updateChecking: false, updateError: null });
+        if (!silent) {
+          if (found) {
+            showToast(`새 버전 v${found.latestVersion} 업데이트가 있습니다.`);
+          } else {
+            showToast(`현재 최신 버전(v${ports.updater.currentVersion})을 사용 중입니다.`);
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '업데이트 확인에 실패했습니다.';
+        set({
+          updateChecking: false,
+          updateError: silent ? null : msg,
+        });
+      }
+    },
+
+    installAvailableUpdate: async () => {
+      const ports = requirePorts();
+      const target = get().availableUpdate;
+      if (!target) return;
+      set({ updateProgress: { phase: 'downloading', percent: 0 }, updateError: null });
+      try {
+        await ports.updater.downloadAndInstall(target, (progress) => {
+          set({ updateProgress: progress });
+          if (progress.phase === 'permission-required') {
+            showToast(progress.message);
+          }
+        });
+        const latestPhase = get().updateProgress?.phase;
+        if (latestPhase !== 'permission-required') {
+          set({ updateProgress: null });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '업데이트 설치 중 오류가 발생했습니다.';
+        set({ updateProgress: null, updateError: msg });
+      }
     },
 
     triggerSync: async () => {

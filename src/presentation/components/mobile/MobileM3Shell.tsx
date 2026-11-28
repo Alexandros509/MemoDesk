@@ -17,9 +17,12 @@ export function MobileM3Shell() {
   const memos = useMemoDeskStore((s) => s.memos);
   const syncStatus = useMemoDeskStore((s) => s.syncStatus);
   const focusedMemoId = useMemoDeskStore((s) => s.focusedMemoId);
+  const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
 
   const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
+  const sidebarOpen = useMemoDeskStore((s) => s.sidebarOpen);
+  const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
   const closeMemoFromActiveWorkspace = useMemoDeskStore((s) => s.closeMemoFromActiveWorkspace);
@@ -27,7 +30,6 @@ export function MobileM3Shell() {
   const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
 
   const [mobileSearch, setMobileSearch] = useState('');
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
 
   const activeWs = getActiveWorkspace({ workspaces, activeWorkspaceId });
@@ -57,6 +59,10 @@ export function MobileM3Shell() {
     <div
       data-testid="mobile-m3-shell"
       className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--m3-bg)] text-[var(--fg)]"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
     >
       <div className="paper-grain" />
 
@@ -66,7 +72,7 @@ export function MobileM3Shell() {
           <Button
             size="icon"
             aria-label="보관함 서랍 열기"
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => setSidebarOpen(true)}
           >
             <Icon name="menu" size={18} />
           </Button>
@@ -89,6 +95,23 @@ export function MobileM3Shell() {
         </div>
       </div>
 
+      {/* Mobile In-App Update Available Banner */}
+      {availableUpdate && (
+        <div className="relative z-10 shrink-0 px-3 pb-1.5">
+          <button
+            type="button"
+            data-testid="mobile-update-banner"
+            onClick={() => setSyncModalOpen(true)}
+            className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-blue-500/35 bg-blue-500/12 px-3 py-1.5 text-left text-[11.5px] font-semibold text-blue-700 dark:text-blue-300"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="download" size={13} /> 새 버전 v{availableUpdate.latestVersion} 업데이트 가능
+            </span>
+            <span className="text-[11px] underline">설치</span>
+          </button>
+        </div>
+      )}
+
       {/* Material 3 Workspace Filter Chips */}
       <div className="relative z-10 flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2">
         {workspaces.map((ws) => {
@@ -98,11 +121,10 @@ export function MobileM3Shell() {
               key={ws.id}
               type="button"
               onClick={() => setActiveWorkspace(ws.id)}
-              className={`inline-flex h-7.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${
-                isActive
-                  ? 'bg-[var(--m3-primary-container)] font-semibold text-[var(--m3-on-primary-container)]'
-                  : 'border border-[var(--m3-outline)] bg-transparent text-[var(--fg-muted)]'
-              }`}
+              className={`inline-flex h-7.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${isActive
+                ? 'bg-[var(--m3-primary-container)] font-semibold text-[var(--m3-on-primary-container)]'
+                : 'border border-[var(--m3-outline)] bg-transparent text-[var(--fg-muted)]'
+                }`}
             >
               <Icon name={isActive ? 'check' : ws.icon} size={13} />
               <span>{ws.name}</span>
@@ -211,7 +233,7 @@ export function MobileM3Shell() {
               type="button"
               onClick={() => {
                 setFabOpen(false);
-                setDrawerOpen(true);
+                setSidebarOpen(true);
               }}
               className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--m3-primary-container)] px-4 text-[13px] font-semibold text-[var(--m3-on-primary-container)] shadow-md"
             >
@@ -223,9 +245,8 @@ export function MobileM3Shell() {
           type="button"
           aria-label={fabOpen ? 'FAB 메뉴 닫기' : '새 메모 메뉴 열기'}
           onClick={() => setFabOpen((v) => !v)}
-          className={`flex cursor-pointer items-center justify-center bg-[var(--m3-primary)] text-white shadow-lg transition-all ${
-            fabOpen ? 'h-12 w-12 rounded-full' : 'h-13.5 w-13.5 rounded-2xl'
-          }`}
+          className={`flex cursor-pointer items-center justify-center bg-[var(--m3-primary)] text-white shadow-lg transition-all ${fabOpen ? 'h-12 w-12 rounded-full' : 'h-13.5 w-13.5 rounded-2xl'
+            }`}
         >
           <Icon name={fabOpen ? 'close' : 'plus'} size={20} />
         </button>
@@ -263,15 +284,19 @@ export function MobileM3Shell() {
       )}
 
       {/* Slide-over Archive / Trash Drawer */}
-      {drawerOpen && (
+      {sidebarOpen && (
         <div
           className="absolute inset-0 z-40 flex bg-black/45"
+          style={{
+            paddingTop: 'env(safe-area-inset-top)',
+            paddingBottom: 'env(safe-area-inset-bottom)',
+          }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawerOpen(false);
+            if (e.target === e.currentTarget) setSidebarOpen(false);
           }}
         >
           <div className="h-full w-[296px] max-w-[85%] overflow-hidden rounded-r-2xl shadow-2xl">
-            <SidebarForge isMobile onItemOpened={() => setDrawerOpen(false)} />
+            <SidebarForge isMobile onItemOpened={() => setSidebarOpen(false)} />
           </div>
         </div>
       )}

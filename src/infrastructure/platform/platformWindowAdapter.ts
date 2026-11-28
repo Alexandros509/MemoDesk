@@ -1,11 +1,21 @@
+import { Capacitor } from '@capacitor/core';
 import type { PlatformWindowPort, WindowStateSnapshot } from '@/domain/ports';
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function isCapacitorNativeRuntime(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
 export class TauriOrWebWindowAdapter implements PlatformWindowPort {
   readonly isDesktopNative: boolean = isTauriRuntime();
+  readonly isMobileNative: boolean = isCapacitorNativeRuntime();
 
   async startDrag(): Promise<void> {
     if (!this.isDesktopNative) return;
@@ -118,6 +128,35 @@ export class TauriOrWebWindowAdapter implements PlatformWindowPort {
     }
 
     return () => undefined;
+  }
+
+  onHardwareBackButton(handler: () => boolean): () => void {
+    if (!this.isMobileNative) {
+      return () => undefined;
+    }
+
+    let disposed = false;
+    let removeHandle: (() => Promise<void>) | null = null;
+
+    void import('@capacitor/app').then(async ({ App: CapApp }) => {
+      if (disposed) return;
+      const listener = await CapApp.addListener('backButton', ({ canGoBack }) => {
+        const handled = handler();
+        if (!handled && !canGoBack) {
+          void CapApp.minimizeApp();
+        }
+      });
+      if (disposed) {
+        await listener.remove();
+      } else {
+        removeHandle = () => listener.remove();
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (removeHandle) void removeHandle();
+    };
   }
 
   async hideToTray(): Promise<void> {

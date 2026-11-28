@@ -33,6 +33,7 @@ export default tseslint.config(
             { group: ['dexie', 'dexie/*'], message: 'domain/ must not depend on Dexie.' },
             { group: ['@tiptap/*'], message: 'domain/ must not depend on TipTap.' },
             { group: ['@tauri-apps/*'], message: 'domain/ must not depend on Tauri.' },
+            { group: ['@capacitor/*', '@capgo/*'], message: 'domain/ must not depend on Capacitor.' },
             { group: ['firebase', 'firebase/*'], message: 'domain/ must not depend on Firebase.' },
             { group: ['@/application/*', '../application/*', '../../application/*'], message: 'domain/ cannot import from application/.' },
             { group: ['@/infrastructure/*', '../infrastructure/*', '../../infrastructure/*'], message: 'domain/ cannot import from infrastructure/.' },
@@ -54,6 +55,7 @@ export default tseslint.config(
             { group: ['dexie', 'dexie/*'], message: 'application/ must use domain ports, not Dexie directly.' },
             { group: ['@tiptap/*'], message: 'application/ must not depend on TipTap.' },
             { group: ['@tauri-apps/*'], message: 'application/ must use PlatformWindowPort, not Tauri directly.' },
+            { group: ['@capacitor/*', '@capgo/*'], message: 'application/ must use domain ports, not Capacitor directly.' },
             { group: ['firebase', 'firebase/*'], message: 'application/ must use SyncPort/AuthPort, not Firebase directly.' },
             { group: ['@/infrastructure/*', '../infrastructure/*', '../../infrastructure/*'], message: 'application/ cannot import infrastructure/ adapters directly.' },
             { group: ['@/presentation/*', '../presentation/*', '../../presentation/*'], message: 'application/ cannot import from presentation/.' },
@@ -87,6 +89,7 @@ export default tseslint.config(
           patterns: [
             { group: ['dexie', 'dexie/*'], message: 'presentation/ must not access Dexie directly.' },
             { group: ['@tauri-apps/*'], message: 'presentation/ must use store/PlatformWindowPort, not Tauri directly.' },
+            { group: ['@capacitor/*', '@capgo/*'], message: 'presentation/ must use store/ports, not Capacitor directly.' },
             { group: ['firebase', 'firebase/*'], message: 'presentation/ must not access Firebase directly.' },
             { group: ['@/infrastructure/*', '../infrastructure/*', '../../infrastructure/*'], message: 'presentation/ cannot import infrastructure/ directly.' },
           ],
