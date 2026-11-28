@@ -176,6 +176,7 @@ export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
   const memos = useMemoDeskStore((s) => s.memos);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
+  const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
 
   const focusedMemo = focusedMemoId ? memos[focusedMemoId] : undefined;
   const canCollapse = countLeaves(layout) > 1;
@@ -209,12 +210,14 @@ export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
               value={focusedMemo.title}
               placeholder="제목"
               onChange={(e) => void updateMemo(focusedMemo.id, { title: e.target.value })}
+              onBlur={notifyEditorBlur}
               className="w-full shrink-0 border-none bg-transparent px-6 pt-4 pb-1 text-xl font-semibold text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
             />
             <MemoMarkdownEditor
               memoId={`${focusedMemo.id}-focus`}
               contentMd={focusedMemo.contentMd}
               onChangeMd={(nextMd) => void updateMemo(focusedMemo.id, { contentMd: nextMd })}
+              onBlurEditor={notifyEditorBlur}
               className="px-6 pb-6"
               autoFocus
             />

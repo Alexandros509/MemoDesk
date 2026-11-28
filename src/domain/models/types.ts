@@ -33,6 +33,8 @@ export interface Memo {
   deletedAt: number | null;
   originWorkspaceId: WorkspaceId;
   updatedByDevice: DeviceId;
+  /** One-way flag: true once any real title/text/tag/checked item has ever been recorded */
+  hasEverHadContent?: boolean;
 }
 
 export interface LeafNode {
@@ -172,10 +174,49 @@ export interface MemoDeskBackup {
   settings: AppearanceSettings;
 }
 
+export type SyncIntervalSec = 0 | 15 | 30 | 60 | 180 | 300;
+
+/**
+ * Per-device local sync trigger policy (intentionally NOT synced across devices
+ * so PC and Mobile can maintain independent battery/network preferences).
+ */
+export interface SyncPolicy {
+  /** Push pending changes shortly after blurring an editor */
+  onBlur: boolean;
+  /** Seconds to wait after editor blur before pushing */
+  blurDelaySec: number;
+  /** Pull on app open/resume and push on app hide/background/close */
+  onLifecycle: boolean;
+  /** Periodic sync interval in seconds (0 = disabled) */
+  intervalSec: SyncIntervalSec;
+  /** Keep live Firestore snapshot listeners active (false = pull only on lifecycle/interval/manual) */
+  realtimePull: boolean;
+}
+
+/**
+ * Per-device local mobile editor preferences.
+ */
+export interface MobileDevicePrefs {
+  /** When true, tapping a memo card opens Focused Single-Card view immediately */
+  autoFocusOnTap: boolean;
+}
+
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: 'light',
   fontSize: 14,
   lineHeight: 1.62,
   tileGap: 8,
   defaultMemoColor: 'default',
+};
+
+export const DEFAULT_SYNC_POLICY: SyncPolicy = {
+  onBlur: true,
+  blurDelaySec: 3,
+  onLifecycle: true,
+  intervalSec: 30,
+  realtimePull: true,
+};
+
+export const DEFAULT_MOBILE_PREFS: MobileDevicePrefs = {
+  autoFocusOnTap: false,
 };

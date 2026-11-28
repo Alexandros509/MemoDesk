@@ -31,16 +31,40 @@ export interface CreateMemoInput {
   now?: number;
 }
 
+export function isEmptyOrBlankChecklistMd(contentMd: string): boolean {
+  const trimmed = contentMd.trim();
+  if (trimmed.length === 0) return true;
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return true;
+  // Only unchecked empty checklist items (`- [ ]`, `* [ ]`, `+ [ ]`) with zero text
+  return lines.every((line) => /^[-*+]\s+\[\s\]$/.test(line));
+}
+
+export function memoHasMeaningfulContent(
+  memo: Pick<Memo, 'title' | 'contentMd' | 'plainText' | 'tags'>,
+): boolean {
+  if (memo.title.trim().length > 0) return true;
+  if (memo.plainText.trim().length > 0) return true;
+  if (memo.tags.length > 0) return true;
+  return !isEmptyOrBlankChecklistMd(memo.contentMd);
+}
+
 export function createNewMemo(input: CreateMemoInput): Memo {
   const now = input.now ?? Date.now();
   const contentMd = input.contentMd ?? '';
+  const title = input.title ?? '';
+  const plainText = extractPlainText(contentMd);
+  const tags = input.tags ? [...input.tags] : [];
   return {
     id: createMemoId(),
-    title: input.title ?? '',
+    title,
     contentMd,
-    plainText: extractPlainText(contentMd),
+    plainText,
     color: input.color ?? 'default',
-    tags: input.tags ? [...input.tags] : [],
+    tags,
     status: 'active',
     revision: asRevision(1),
     createdAt: now,
@@ -48,6 +72,7 @@ export function createNewMemo(input: CreateMemoInput): Memo {
     deletedAt: null,
     originWorkspaceId: input.originWorkspaceId,
     updatedByDevice: input.deviceId,
+    hasEverHadContent: memoHasMeaningfulContent({ title, contentMd, plainText, tags }),
   };
 }
 
@@ -65,16 +90,22 @@ export function updateMemoEntity(
   now: number = Date.now(),
 ): Memo {
   const contentMd = patch.contentMd !== undefined ? patch.contentMd : memo.contentMd;
+  const title = patch.title !== undefined ? patch.title : memo.title;
+  const plainText = patch.contentMd !== undefined ? extractPlainText(contentMd) : memo.plainText;
+  const tags = patch.tags !== undefined ? [...patch.tags] : memo.tags;
+  const prevHadContent =
+    memo.hasEverHadContent ?? ((memo.revision as number) > 1 || memoHasMeaningfulContent(memo));
   return {
     ...memo,
-    title: patch.title !== undefined ? patch.title : memo.title,
+    title,
     contentMd,
-    plainText: patch.contentMd !== undefined ? extractPlainText(contentMd) : memo.plainText,
+    plainText,
     color: patch.color !== undefined ? patch.color : memo.color,
-    tags: patch.tags !== undefined ? [...patch.tags] : memo.tags,
+    tags,
     revision: nextRevision(memo.revision),
     updatedAt: now,
     updatedByDevice: deviceId,
+    hasEverHadContent: prevHadContent || memoHasMeaningfulContent({ title, contentMd, plainText, tags }),
   };
 }
 
@@ -131,20 +162,23 @@ export function getDisplayTitle(memo: Memo): string {
 export function isStrictlyEmptyMemo(memo: Memo): boolean {
   return (
     memo.title.trim().length === 0 &&
-    memo.contentMd.trim().length === 0 &&
     memo.plainText.trim().length === 0 &&
-    memo.tags.length === 0
+    memo.tags.length === 0 &&
+    isEmptyOrBlankChecklistMd(memo.contentMd)
   );
 }
 
 /**
  * Strict 2-tier safety guard:
- * Returns true ONLY when title, markdown, plainText, and tags are all empty
- * AND the memo has never been edited (`revision <= 1`).
- * Memos that previously had content (`revision > 1`) still route through Trash/Archive to prevent accidental loss.
+ * Returns true ONLY when title, text, tags are empty (allowing untouched blank checkboxes `- [ ] `)
+ * AND the memo has NEVER held meaningful text, tags, or a checked box (`hasEverHadContent === false`).
+ * Legacy memos without the flag fall back to `revision <= 1`.
+ * Memos that previously had content and were later erased still route through Trash to prevent accidental loss.
  */
 export function isPristineEmptyMemo(memo: Memo): boolean {
-  return isStrictlyEmptyMemo(memo) && (memo.revision as number) <= 1;
+  if (!isStrictlyEmptyMemo(memo)) return false;
+  const everHadContent = memo.hasEverHadContent ?? (memo.revision as number) > 1;
+  return !everHadContent;
 }
 
 export function filterAndSortMemos(

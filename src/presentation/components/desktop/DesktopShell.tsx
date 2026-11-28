@@ -4,6 +4,7 @@ import {
   useMemoDeskStore,
 } from '@/application/store/useMemoDeskStore';
 import type { SyncStatus } from '@/domain/models/types';
+import { describeSyncPolicy } from '@/domain/services/syncPolicy';
 import { FreeformCanvasBoard } from '../board/FreeformCanvasBoard';
 import { SplitTreeBoard } from '../board/SplitTreeView';
 import { Icon } from '../icons/UntitledIcons';
@@ -30,6 +31,8 @@ export function DesktopShell() {
   const minimizedToTray = useMemoDeskStore((s) => s.minimizedToTray);
   const syncStatus = useMemoDeskStore((s) => s.syncStatus);
   const authUser = useMemoDeskStore((s) => s.authUser);
+  const pendingSyncCount = useMemoDeskStore((s) => s.pendingSyncCount);
+  const syncPolicy = useMemoDeskStore((s) => s.syncPolicy);
   const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
   const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
 
@@ -45,6 +48,7 @@ export function DesktopShell() {
   const updateSettings = useMemoDeskStore((s) => s.updateSettings);
   const setCommandOpen = useMemoDeskStore((s) => s.setCommandOpen);
   const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
+  const triggerSync = useMemoDeskStore((s) => s.triggerSync);
   const toggleAlwaysOnTop = useMemoDeskStore((s) => s.toggleAlwaysOnTop);
   const hideToTray = useMemoDeskStore((s) => s.hideToTray);
   const restoreFromTray = useMemoDeskStore((s) => s.restoreFromTray);
@@ -387,6 +391,35 @@ export function DesktopShell() {
           </button>
         )}
 
+        {/* 1-Click Manual Sync Button (always available when signed in) */}
+        {authUser && (
+          <button
+            type="button"
+            data-testid="desktop-quick-sync-btn"
+            disabled={syncStatus === 'syncing'}
+            onClick={() => void triggerSync({ pullRemote: true, showFeedback: true })}
+            title={`지금 클라우드 동기화 (Ctrl+Shift+S) · ${describeSyncPolicy(syncPolicy)}`}
+            aria-label="지금 클라우드 동기화"
+            className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+              pendingSyncCount > 0
+                ? 'border-amber-500/45 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300'
+                : 'border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Icon
+              name="restore"
+              size={12}
+              className={syncStatus === 'syncing' ? 'animate-spin' : ''}
+            />
+            <span>동기화</span>
+            {pendingSyncCount > 0 && (
+              <span className="rounded-full bg-amber-600 px-1.5 text-[10px] font-bold text-white">
+                {pendingSyncCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Fluent 2 Presence Sync Status & Google Account Trigger */}
         <button
           type="button"
@@ -394,7 +427,7 @@ export function DesktopShell() {
           onClick={() => setSyncModalOpen(true)}
           title={
             authUser
-              ? `Google 동기화 (${authUser.email ?? authUser.displayName ?? '연결됨'}) · 클릭해 상태 관리`
+              ? `Google 동기화 (${authUser.email ?? authUser.displayName ?? '연결됨'}) · ${describeSyncPolicy(syncPolicy)} · 클릭해 설정`
               : '저장 및 클라우드 동기화 · 클릭해 Google 로그인 설정'
           }
           className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"

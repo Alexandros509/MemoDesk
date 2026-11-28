@@ -1,5 +1,5 @@
 import type { ConflictRecord, RemoteChangeEvent, SyncStatus } from '@/domain/models/types';
-import type { OutboxPort, SyncPort } from '@/domain/ports';
+import type { OutboxPort, SyncPort, SyncStartOptions, TriggerSyncOptions } from '@/domain/ports';
 import type { MemoId, Revision } from '@/domain/value-objects/ids';
 
 /**
@@ -41,7 +41,7 @@ export class LocalOnlySyncAdapter implements SyncPort {
     return () => undefined;
   }
 
-  async startRealtime(_userId: string): Promise<void> {
+  async startRealtime(_userId: string, _options?: SyncStartOptions): Promise<void> {
     await this.triggerSync();
   }
 
@@ -49,7 +49,7 @@ export class LocalOnlySyncAdapter implements SyncPort {
     this.setStatus('local', null);
   }
 
-  async triggerSync(): Promise<SyncStatus> {
+  async triggerSync(_options?: TriggerSyncOptions): Promise<SyncStatus> {
     const pending = await this.outbox.listPending();
     const next: SyncStatus = pending.length > 0 ? 'local' : 'synced';
     this.setStatus(next, null);

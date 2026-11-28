@@ -68,6 +68,15 @@ export interface AuthPort {
   signOut(): Promise<void>;
 }
 
+export interface SyncStartOptions {
+  subscribeRealtime?: boolean;
+  initialSync?: boolean;
+}
+
+export interface TriggerSyncOptions {
+  pullRemote?: boolean;
+}
+
 export interface SyncPort {
   readonly mode: 'local-only' | 'firebase';
   getStatus(): SyncStatus;
@@ -76,9 +85,9 @@ export interface SyncPort {
   onStatusChange(listener: (status: SyncStatus, error: string | null) => void): () => void;
   onRemoteChange(listener: (event: RemoteChangeEvent) => void): () => void;
   onConflictDetected(listener: (conflict: ConflictRecord) => void): () => void;
-  startRealtime(userId: string): Promise<void>;
+  startRealtime(userId: string, options?: SyncStartOptions): Promise<void>;
   stopRealtime(): void;
-  triggerSync(): Promise<SyncStatus>;
+  triggerSync(options?: TriggerSyncOptions): Promise<SyncStatus>;
   acknowledgeRemoteRevision(memoId: MemoId, revision: Revision): Promise<void>;
 }
 

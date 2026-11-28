@@ -12,6 +12,8 @@ export interface MemoMarkdownEditorProps {
   contentMd: string;
   onChangeMd: (nextMd: string) => void;
   onEditorReady?: (editor: Editor | null) => void;
+  onFocusEditor?: (editor: Editor) => void;
+  onBlurEditor?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
   autoGrow?: boolean;
@@ -25,6 +27,8 @@ export function MemoMarkdownEditor({
   contentMd,
   onChangeMd,
   onEditorReady,
+  onFocusEditor,
+  onBlurEditor,
   autoFocus = false,
   placeholder = DEFAULT_PLACEHOLDER,
   autoGrow = false,
@@ -33,6 +37,10 @@ export function MemoMarkdownEditor({
   const lastEmittedMdRef = useRef<string>(contentMd);
   const onChangeRef = useRef(onChangeMd);
   onChangeRef.current = onChangeMd;
+  const onFocusRef = useRef(onFocusEditor);
+  onFocusRef.current = onFocusEditor;
+  const onBlurRef = useRef(onBlurEditor);
+  onBlurRef.current = onBlurEditor;
 
   const editor = useEditor({
     extensions: [
@@ -75,6 +83,12 @@ export function MemoMarkdownEditor({
         lastEmittedMdRef.current = md;
         onChangeRef.current(md);
       }
+    },
+    onFocus({ editor: ed }) {
+      onFocusRef.current?.(ed);
+    },
+    onBlur() {
+      onBlurRef.current?.();
     },
   });
 

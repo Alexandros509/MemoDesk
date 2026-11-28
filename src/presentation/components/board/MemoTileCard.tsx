@@ -32,6 +32,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const swapLeaves = useMemoDeskStore((s) => s.swapLeaves);
+  const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
 
   const [dragOver, setDragOver] = useState(false);
   const [editorRef, setEditorRef] = useState<Editor | null>(null);
@@ -179,6 +180,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
         aria-label="메모 제목"
         data-testid={`memo-title-${memo.id}`}
         onChange={(e) => void updateMemo(memo.id, { title: e.target.value })}
+        onBlur={notifyEditorBlur}
         className="w-full shrink-0 border-none bg-transparent px-3.5 pt-1.5 pb-0.5 font-semibold tracking-tight text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] placeholder:opacity-55"
         style={{ fontSize: 'calc(var(--md-font-size) + 2px)' }}
       />
@@ -189,6 +191,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
         contentMd={memo.contentMd}
         onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}
         onEditorReady={setEditorRef}
+        onBlurEditor={notifyEditorBlur}
       />
 
       {/* Compact Tag + Formatting Footer */}

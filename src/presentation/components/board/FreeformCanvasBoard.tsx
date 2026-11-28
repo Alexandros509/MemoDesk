@@ -33,6 +33,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
   const bringCanvasMemoToFront = useMemoDeskStore((s) => s.bringCanvasMemoToFront);
   const fitCanvasMemoHeight = useMemoDeskStore((s) => s.fitCanvasMemoHeight);
   const commitLayout = useMemoDeskStore((s) => s.commitActiveWorkspaceLayout);
+  const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
 
   const [editorRef, setEditorRef] = useState<Editor | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -237,6 +238,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         placeholder="제목 (선택)"
         aria-label="메모 제목"
         onChange={(e) => void updateMemo(memo.id, { title: e.target.value })}
+        onBlur={notifyEditorBlur}
         className="w-full shrink-0 border-none bg-transparent px-3 pt-1 pb-0.5 font-semibold tracking-tight text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] placeholder:opacity-55"
         style={{ fontSize: 'calc(var(--md-font-size) + 1.5px)' }}
       />
@@ -247,6 +249,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         contentMd={memo.contentMd}
         onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}
         onEditorReady={setEditorRef}
+        onBlurEditor={notifyEditorBlur}
         className="px-3 pt-1 pb-2.5"
       />
 

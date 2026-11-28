@@ -68,23 +68,42 @@ describe('memoLifecycle domain service', () => {
     expect(filterAndSortMemos([a, b, c], { tab: 'archived', query: '', sortBy: 'updated' }).map((m) => m.id)).toEqual([c.id]);
   });
 
-  it('strictly guards pristine empty memo detection to avoid accidental loss', () => {
+  it('strictly guards pristine empty & blank-checklist memo detection to avoid accidental loss', () => {
     const pristine = createNewMemo({ originWorkspaceId: ws, deviceId: device, now: 100 });
     expect(isStrictlyEmptyMemo(pristine)).toBe(true);
     expect(isPristineEmptyMemo(pristine)).toBe(true);
+    expect(pristine.hasEverHadContent).toBe(false);
+
+    // Untouched empty checklist template (`- [ ] `) -> also pristine empty
+    const blankChecklist = createNewMemo({
+      contentMd: '- [ ] ',
+      originWorkspaceId: ws,
+      deviceId: device,
+      now: 100,
+    });
+    expect(isStrictlyEmptyMemo(blankChecklist)).toBe(true);
+    expect(isPristineEmptyMemo(blankChecklist)).toBe(true);
+
+    // Toggling checklist on an untouched blank memo still has never held real content
+    const toggledBlank = updateMemoEntity(pristine, { contentMd: '- [ ] \n- [ ] ' }, device, 150);
+    expect(toggledBlank.hasEverHadContent).toBe(false);
+    expect(isPristineEmptyMemo(toggledBlank)).toBe(true);
+
+    // Checking a box or adding a tag counts as meaningful content -> protected
+    const checkedBox = updateMemoEntity(blankChecklist, { contentMd: '- [x] ' }, device, 160);
+    expect(checkedBox.hasEverHadContent).toBe(true);
+    expect(isPristineEmptyMemo(checkedBox)).toBe(false);
 
     const tagged = createNewMemo({ tags: ['보관'], originWorkspaceId: ws, deviceId: device, now: 100 });
     expect(isStrictlyEmptyMemo(tagged)).toBe(false);
     expect(isPristineEmptyMemo(tagged)).toBe(false);
 
-    const checklistOnly = createNewMemo({ contentMd: '- [ ] ', originWorkspaceId: ws, deviceId: device, now: 100 });
-    expect(isStrictlyEmptyMemo(checklistOnly)).toBe(false);
-    expect(isPristineEmptyMemo(checklistOnly)).toBe(false);
-
-    // Memo that previously held text and was cleared has revision > 1 -> protected via Trash
-    const written = updateMemoEntity(pristine, { title: '중요', contentMd: '비밀 메모' }, device, 200);
-    const cleared = updateMemoEntity(written, { title: '', contentMd: '' }, device, 300);
-    expect(isStrictlyEmptyMemo(cleared)).toBe(true);
-    expect(isPristineEmptyMemo(cleared)).toBe(false);
+    // Memo that previously held text and was cleared back to empty or `- [ ] ` -> protected via Trash
+    const written = updateMemoEntity(blankChecklist, { contentMd: '- [ ] 장보기' }, device, 200);
+    expect(written.hasEverHadContent).toBe(true);
+    const clearedBack = updateMemoEntity(written, { title: '', contentMd: '- [ ] ' }, device, 300);
+    expect(clearedBack.hasEverHadContent).toBe(true);
+    expect(isStrictlyEmptyMemo(clearedBack)).toBe(true);
+    expect(isPristineEmptyMemo(clearedBack)).toBe(false);
   });
 });

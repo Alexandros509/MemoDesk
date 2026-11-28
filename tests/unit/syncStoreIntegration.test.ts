@@ -309,4 +309,26 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect(useMemoDeskStore.getState().syncStatus).toBe('synced');
     expect(useMemoDeskStore.getState().syncError).toBeNull();
   });
+
+  it('respects manual-only SyncPolicy and purges untouched blank checklists while protecting erased ones', async () => {
+    const store = useMemoDeskStore.getState();
+    store.applySyncPolicyPreset('manual');
+    expect(useMemoDeskStore.getState().syncPolicy.onBlur).toBe(false);
+    expect(useMemoDeskStore.getState().syncPolicy.onLifecycle).toBe(false);
+    expect(useMemoDeskStore.getState().syncPolicy.intervalSec).toBe(0);
+    expect(useMemoDeskStore.getState().syncPolicy.realtimePull).toBe(false);
+
+    // 1. Pristine blank checklist template -> trashMemo purges immediately without cluttering Trash
+    const blankChecklistId = await useMemoDeskStore.getState().createMemo({ template: 'checklist' });
+    expect(useMemoDeskStore.getState().memos[blankChecklistId]?.contentMd).toBe('- [ ] ');
+    await useMemoDeskStore.getState().trashMemo(blankChecklistId);
+    expect(useMemoDeskStore.getState().memos[blankChecklistId]).toBeUndefined();
+
+    // 2. Checklist that held content and was then emptied -> protected via Trash
+    const writtenChecklistId = await useMemoDeskStore.getState().createMemo({ template: 'checklist' });
+    await useMemoDeskStore.getState().updateMemo(writtenChecklistId, { contentMd: '- [ ] 우유' });
+    await useMemoDeskStore.getState().updateMemo(writtenChecklistId, { contentMd: '- [ ] ' });
+    await useMemoDeskStore.getState().trashMemo(writtenChecklistId);
+    expect(useMemoDeskStore.getState().memos[writtenChecklistId]?.status).toBe('trashed');
+  });
 });

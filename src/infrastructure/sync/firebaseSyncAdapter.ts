@@ -25,6 +25,8 @@ import type {
   SettingsRepository,
   SyncMetaPort,
   SyncPort,
+  SyncStartOptions,
+  TriggerSyncOptions,
   WorkspaceRepository,
 } from '@/domain/ports';
 import { mergeInitialSnapshots, reconcileRemoteMemo } from '@/domain/services/syncMerge';
@@ -151,7 +153,7 @@ export class FirebaseSyncAdapter implements SyncPort {
     this.setStatus('local', null);
   }
 
-  async startRealtime(userId: string): Promise<void> {
+  async startRealtime(userId: string, options?: SyncStartOptions): Promise<void> {
     this.stopRealtime();
     const instances = ensureFirebaseInstances();
     if (!instances) {
@@ -159,8 +161,10 @@ export class FirebaseSyncAdapter implements SyncPort {
       return;
     }
 
+    const subscribeRealtime = options?.subscribeRealtime ?? true;
+    const initialSync = options?.initialSync ?? true;
+
     this.activeUserId = userId;
-    this.setStatus('syncing', null);
 
     try {
       const db = instances.db;
@@ -169,226 +173,238 @@ export class FirebaseSyncAdapter implements SyncPort {
       const presetsCol = collection(db, 'users', userId, 'presets');
       const settingsDocRef = doc(db, 'users', userId, 'settings', 'appearance');
 
-      // 1. Initial pull & deterministic reconciliation against local IndexedDB
-      const [
-        remoteMemosSnap,
-        remoteWsSnap,
-        remotePresetsSnap,
-        remoteSettingsSnap,
-        localMemos,
-        localWorkspaces,
-        localPresets,
-        localSettings,
-        pendingOps,
-        metaList,
-      ] = await Promise.all([
-        getDocs(memosCol),
-        getDocs(workspacesCol),
-        getDocs(presetsCol),
-        getDoc(settingsDocRef),
-        this.deps.memoRepo.getAll(),
-        this.deps.workspaceRepo.getAll(),
-        this.deps.presetRepo.getAll(),
-        this.deps.settingsRepo.get(),
-        this.deps.outbox.listPending(),
-        this.deps.syncMeta.getAll(),
-      ]);
-
-      const remoteMemos = remoteMemosSnap.docs.map((d) => d.data() as Memo);
-      const remoteWorkspaces = remoteWsSnap.docs.map((d) => d.data() as Workspace);
-      const remotePresets = remotePresetsSnap.docs.map((d) => d.data() as SavedLayoutPreset);
-      const remoteSettings = remoteSettingsSnap.exists()
-        ? ((remoteSettingsSnap.data() as RemoteSettingsDoc).settings ?? null)
-        : null;
-
-      const lastSyncedRevisions: Record<string, number> = {};
-      for (const m of metaList) {
-        if (m.entityType === 'memo') {
-          lastSyncedRevisions[m.entityId] = m.lastSyncedRevision;
-        }
+      // 1. Optional initial pull & deterministic reconciliation
+      if (initialSync) {
+        this.setStatus('syncing', null);
+        await this.pullAndReconcile(userId);
       }
-      const pendingMemoIds = new Set(
-        pendingOps.filter((o) => o.entityType === 'memo').map((o) => o.entityId),
-      );
 
-      const plan = mergeInitialSnapshots(
-        {
-          memos: localMemos,
-          workspaces: localWorkspaces,
-          presets: localPresets,
-          settings: localSettings ?? { ...DEFAULT_APPEARANCE },
-          pendingMemoIds,
-          lastSyncedRevisions,
-        },
-        {
-          memos: remoteMemos,
-          workspaces: remoteWorkspaces,
-          presets: remotePresets,
-          settings: remoteSettings,
-        },
-      );
-
-      const now = Date.now();
-
-      if (plan.replaceLocalWithRemoteSeed) {
-        await Promise.all([
-          this.deps.memoRepo.bulkReplace(plan.memosToApplyLocally),
-          this.deps.workspaceRepo.bulkReplace(plan.workspacesToApplyLocally),
-          this.deps.presetRepo.bulkReplace(plan.presetsToApplyLocally),
-          plan.settingsToApplyLocally
-            ? this.deps.settingsRepo.save(plan.settingsToApplyLocally)
-            : Promise.resolve(),
-          this.deps.outbox.clear(),
-        ]);
-
-        for (const memo of plan.memosToApplyLocally) {
-          await this.deps.syncMeta.set({
-            entityType: 'memo',
-            entityId: memo.id,
-            lastSyncedRevision: memo.revision as number,
-            lastSyncedAt: now,
-          });
-        }
-
-        this.emitRemoteChange({
-          entityType: 'snapshot',
-          memos: plan.memosToApplyLocally,
-          workspaces: plan.workspacesToApplyLocally,
-          presets: plan.presetsToApplyLocally,
-          settings: plan.settingsToApplyLocally,
-        });
-      } else {
-        // Apply remote updates locally
-        for (const memo of plan.memosToApplyLocally) {
-          await this.deps.memoRepo.upsert(memo);
-          await this.deps.syncMeta.set({
-            entityType: 'memo',
-            entityId: memo.id,
-            lastSyncedRevision: memo.revision as number,
-            lastSyncedAt: now,
-          });
-          this.emitRemoteChange({ entityType: 'memo', op: 'upsert', memo });
-        }
-        for (const ws of plan.workspacesToApplyLocally) {
-          await this.deps.workspaceRepo.upsert(ws);
-          this.emitRemoteChange({ entityType: 'workspace', op: 'upsert', workspace: ws });
-        }
-        for (const preset of plan.presetsToApplyLocally) {
-          await this.deps.presetRepo.upsert(preset);
-          this.emitRemoteChange({ entityType: 'preset', op: 'upsert', preset });
-        }
-        if (plan.settingsToApplyLocally) {
-          await this.deps.settingsRepo.save(plan.settingsToApplyLocally);
-          this.emitRemoteChange({
-            entityType: 'settings',
-            op: 'upsert',
-            settings: plan.settingsToApplyLocally,
-            updatedAt: now,
-          });
-        }
-
-        // Emit conflicts discovered during initial merge
-        for (const conflict of plan.conflicts) {
-          this.emitConflict(conflict);
-        }
-
-        // Push local-only / fast-forward items to Firestore
-        for (const memo of plan.memosToPushRemotely) {
-          await setDoc(doc(memosCol, memo.id), stripUndefined(memo));
-          await this.deps.syncMeta.set({
-            entityType: 'memo',
-            entityId: memo.id,
-            lastSyncedRevision: memo.revision as number,
-            lastSyncedAt: now,
-          });
-          await this.removeOutboxOps('memo', memo.id);
-        }
-        for (const ws of plan.workspacesToPushRemotely) {
-          await setDoc(doc(workspacesCol, ws.id), stripUndefined(ws));
-          await this.removeOutboxOps('workspace', ws.id);
-        }
-        for (const preset of plan.presetsToPushRemotely) {
-          await setDoc(doc(presetsCol, preset.id), stripUndefined(preset));
-          await this.removeOutboxOps('preset', preset.id);
-        }
-        if (plan.pushLocalSettings) {
-          const settingsToPush = localSettings ?? { ...DEFAULT_APPEARANCE };
-          await setDoc(
+      // 2. Optional real-time Firestore snapshot streams
+      if (subscribeRealtime) {
+        this.unsubscribers.push(
+          onSnapshot(
+            memosCol,
+            (snap) => {
+              if (snap.metadata.hasPendingWrites) return;
+              void this.handleRemoteMemoChanges(snap.docChanges());
+            },
+            (err) => {
+              this.setStatus('retry', formatSyncError(err));
+            },
+          ),
+          onSnapshot(
+            workspacesCol,
+            (snap) => {
+              if (snap.metadata.hasPendingWrites) return;
+              void this.handleRemoteWorkspaceChanges(snap.docChanges());
+            },
+            (err) => {
+              this.setStatus('retry', formatSyncError(err));
+            },
+          ),
+          onSnapshot(
+            presetsCol,
+            (snap) => {
+              if (snap.metadata.hasPendingWrites) return;
+              void this.handleRemotePresetChanges(snap.docChanges());
+            },
+            (err) => {
+              this.setStatus('retry', formatSyncError(err));
+            },
+          ),
+          onSnapshot(
             settingsDocRef,
-            stripUndefined({ settings: settingsToPush, updatedAt: now }),
-          );
-          await this.removeOutboxOps('settings', 'appearance');
-        }
+            (snap) => {
+              if (snap.metadata.hasPendingWrites || !snap.exists()) return;
+              void this.handleRemoteSettingsChange(snap.data() as RemoteSettingsDoc);
+            },
+            (err) => {
+              this.setStatus('retry', formatSyncError(err));
+            },
+          ),
+        );
       }
 
-      // 2. Subscribe to real-time Firestore streams
-      this.unsubscribers.push(
-        onSnapshot(
-          memosCol,
-          (snap) => {
-            if (snap.metadata.hasPendingWrites) return;
-            void this.handleRemoteMemoChanges(snap.docChanges());
-          },
-          (err) => {
-            this.setStatus('retry', formatSyncError(err));
-          },
-        ),
-        onSnapshot(
-          workspacesCol,
-          (snap) => {
-            if (snap.metadata.hasPendingWrites) return;
-            void this.handleRemoteWorkspaceChanges(snap.docChanges());
-          },
-          (err) => {
-            this.setStatus('retry', formatSyncError(err));
-          },
-        ),
-        onSnapshot(
-          presetsCol,
-          (snap) => {
-            if (snap.metadata.hasPendingWrites) return;
-            void this.handleRemotePresetChanges(snap.docChanges());
-          },
-          (err) => {
-            this.setStatus('retry', formatSyncError(err));
-          },
-        ),
-        onSnapshot(
-          settingsDocRef,
-          (snap) => {
-            if (snap.metadata.hasPendingWrites || !snap.exists()) return;
-            void this.handleRemoteSettingsChange(snap.data() as RemoteSettingsDoc);
-          },
-          (err) => {
-            this.setStatus('retry', formatSyncError(err));
-          },
-        ),
-      );
-
-      // 3. Auto-resume sync when device regains connectivity
+      // 3. Track offline indicator without forcing unrequested auto-syncs
       if (typeof window !== 'undefined') {
-        const onOnline = () => {
-          void this.triggerSync();
-        };
         const onOffline = () => {
           this.setStatus('local', null);
         };
-        window.addEventListener('online', onOnline);
         window.addEventListener('offline', onOffline);
         this.networkCleanup = () => {
-          window.removeEventListener('online', onOnline);
           window.removeEventListener('offline', onOffline);
         };
       }
 
-      // 4. Flush any remaining outbox operations (e.g. deletes or edits made mid-init)
-      await this.triggerSync();
+      // 4. Flush any remaining outbox operations after initial pull
+      if (initialSync) {
+        await this.triggerSync({ pullRemote: false });
+      }
     } catch (err) {
       this.setStatus('retry', formatSyncError(err));
     }
   }
 
-  async triggerSync(): Promise<SyncStatus> {
+  private async pullAndReconcile(userId: string): Promise<void> {
+    const instances = ensureFirebaseInstances();
+    if (!instances) return;
+
+    const db = instances.db;
+    const memosCol = collection(db, 'users', userId, 'memos');
+    const workspacesCol = collection(db, 'users', userId, 'workspaces');
+    const presetsCol = collection(db, 'users', userId, 'presets');
+    const settingsDocRef = doc(db, 'users', userId, 'settings', 'appearance');
+
+    const [
+      remoteMemosSnap,
+      remoteWsSnap,
+      remotePresetsSnap,
+      remoteSettingsSnap,
+      localMemos,
+      localWorkspaces,
+      localPresets,
+      localSettings,
+      pendingOps,
+      metaList,
+    ] = await Promise.all([
+      getDocs(memosCol),
+      getDocs(workspacesCol),
+      getDocs(presetsCol),
+      getDoc(settingsDocRef),
+      this.deps.memoRepo.getAll(),
+      this.deps.workspaceRepo.getAll(),
+      this.deps.presetRepo.getAll(),
+      this.deps.settingsRepo.get(),
+      this.deps.outbox.listPending(),
+      this.deps.syncMeta.getAll(),
+    ]);
+
+    const remoteMemos = remoteMemosSnap.docs.map((d) => d.data() as Memo);
+    const remoteWorkspaces = remoteWsSnap.docs.map((d) => d.data() as Workspace);
+    const remotePresets = remotePresetsSnap.docs.map((d) => d.data() as SavedLayoutPreset);
+    const remoteSettings = remoteSettingsSnap.exists()
+      ? ((remoteSettingsSnap.data() as RemoteSettingsDoc).settings ?? null)
+      : null;
+
+    const lastSyncedRevisions: Record<string, number> = {};
+    for (const m of metaList) {
+      if (m.entityType === 'memo') {
+        lastSyncedRevisions[m.entityId] = m.lastSyncedRevision;
+      }
+    }
+    const pendingMemoIds = new Set(
+      pendingOps.filter((o) => o.entityType === 'memo').map((o) => o.entityId),
+    );
+
+    const plan = mergeInitialSnapshots(
+      {
+        memos: localMemos,
+        workspaces: localWorkspaces,
+        presets: localPresets,
+        settings: localSettings ?? { ...DEFAULT_APPEARANCE },
+        pendingMemoIds,
+        lastSyncedRevisions,
+      },
+      {
+        memos: remoteMemos,
+        workspaces: remoteWorkspaces,
+        presets: remotePresets,
+        settings: remoteSettings,
+      },
+    );
+
+    const now = Date.now();
+
+    if (plan.replaceLocalWithRemoteSeed) {
+      await Promise.all([
+        this.deps.memoRepo.bulkReplace(plan.memosToApplyLocally),
+        this.deps.workspaceRepo.bulkReplace(plan.workspacesToApplyLocally),
+        this.deps.presetRepo.bulkReplace(plan.presetsToApplyLocally),
+        plan.settingsToApplyLocally
+          ? this.deps.settingsRepo.save(plan.settingsToApplyLocally)
+          : Promise.resolve(),
+        this.deps.outbox.clear(),
+      ]);
+
+      for (const memo of plan.memosToApplyLocally) {
+        await this.deps.syncMeta.set({
+          entityType: 'memo',
+          entityId: memo.id,
+          lastSyncedRevision: memo.revision as number,
+          lastSyncedAt: now,
+        });
+      }
+
+      this.emitRemoteChange({
+        entityType: 'snapshot',
+        memos: plan.memosToApplyLocally,
+        workspaces: plan.workspacesToApplyLocally,
+        presets: plan.presetsToApplyLocally,
+        settings: plan.settingsToApplyLocally,
+      });
+    } else {
+      for (const memo of plan.memosToApplyLocally) {
+        await this.deps.memoRepo.upsert(memo);
+        await this.deps.syncMeta.set({
+          entityType: 'memo',
+          entityId: memo.id,
+          lastSyncedRevision: memo.revision as number,
+          lastSyncedAt: now,
+        });
+        this.emitRemoteChange({ entityType: 'memo', op: 'upsert', memo });
+      }
+      for (const ws of plan.workspacesToApplyLocally) {
+        await this.deps.workspaceRepo.upsert(ws);
+        this.emitRemoteChange({ entityType: 'workspace', op: 'upsert', workspace: ws });
+      }
+      for (const preset of plan.presetsToApplyLocally) {
+        await this.deps.presetRepo.upsert(preset);
+        this.emitRemoteChange({ entityType: 'preset', op: 'upsert', preset });
+      }
+      if (plan.settingsToApplyLocally) {
+        await this.deps.settingsRepo.save(plan.settingsToApplyLocally);
+        this.emitRemoteChange({
+          entityType: 'settings',
+          op: 'upsert',
+          settings: plan.settingsToApplyLocally,
+          updatedAt: now,
+        });
+      }
+
+      for (const conflict of plan.conflicts) {
+        this.emitConflict(conflict);
+      }
+
+      for (const memo of plan.memosToPushRemotely) {
+        await setDoc(doc(memosCol, memo.id), stripUndefined(memo));
+        await this.deps.syncMeta.set({
+          entityType: 'memo',
+          entityId: memo.id,
+          lastSyncedRevision: memo.revision as number,
+          lastSyncedAt: now,
+        });
+        await this.removeOutboxOps('memo', memo.id);
+      }
+      for (const ws of plan.workspacesToPushRemotely) {
+        await setDoc(doc(workspacesCol, ws.id), stripUndefined(ws));
+        await this.removeOutboxOps('workspace', ws.id);
+      }
+      for (const preset of plan.presetsToPushRemotely) {
+        await setDoc(doc(presetsCol, preset.id), stripUndefined(preset));
+        await this.removeOutboxOps('preset', preset.id);
+      }
+      if (plan.pushLocalSettings) {
+        const settingsToPush = localSettings ?? { ...DEFAULT_APPEARANCE };
+        await setDoc(
+          settingsDocRef,
+          stripUndefined({ settings: settingsToPush, updatedAt: now }),
+        );
+        await this.removeOutboxOps('settings', 'appearance');
+      }
+    }
+  }
+
+  async triggerSync(options?: TriggerSyncOptions): Promise<SyncStatus> {
     const instances = ensureFirebaseInstances();
     if (!this.activeUserId || !instances) {
       this.setStatus('local', null);
@@ -411,6 +427,12 @@ export class FirebaseSyncAdapter implements SyncPort {
     try {
       const uid = this.activeUserId;
       const db = instances.db;
+
+      // Pull fresh remote state on explicit pullRemote or whenever live snapshot streams are turned off
+      if (options?.pullRemote === true || (options?.pullRemote !== false && this.unsubscribers.length === 0)) {
+        await this.pullAndReconcile(uid);
+      }
+
       const pending = await this.deps.outbox.listPending();
       let hadUnresolvedConflict = false;
 

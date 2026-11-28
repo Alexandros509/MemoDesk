@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import {
   DEFAULT_APPEARANCE,
+  DEFAULT_MOBILE_PREFS,
+  DEFAULT_SYNC_POLICY,
   type AppearanceSettings,
   type AuthUser,
   type AvailableUpdate,
@@ -10,12 +12,14 @@ import {
   type ConflictRecord,
   type Memo,
   type MemoColor,
+  type MobileDevicePrefs,
   type RemoteChangeEvent,
   type SavedLayoutPreset,
   type SidebarTab,
   type SortMode,
   type SplitDirection,
   type SplitNode,
+  type SyncPolicy,
   type SyncStatus,
   type UpdateInstallProgress,
   type Workspace,
@@ -73,6 +77,12 @@ import {
   updateSplitRatio,
 } from '@/domain/services/splitTree';
 import { parseFirebaseConfigInput } from '@/domain/services/syncMerge';
+import {
+  describeSyncPolicy,
+  normalizeMobilePrefs,
+  normalizeSyncPolicy,
+  SYNC_POLICY_PRESETS,
+} from '@/domain/services/syncPolicy';
 import { APP_VERSION } from '@/domain/services/semver';
 import {
   asDeviceId,
@@ -138,7 +148,12 @@ export interface MemoDeskState {
   syncStatus: SyncStatus;
   syncError: string | null;
   lastSyncedAt: number | null;
+  pendingSyncCount: number;
   syncModalOpen: boolean;
+
+  // Per-device local preferences (NOT synced across devices)
+  syncPolicy: SyncPolicy;
+  mobilePrefs: MobileDevicePrefs;
 
   // App updater state
   appVersion: string;
@@ -227,9 +242,13 @@ export interface MemoDeskState {
   updateSettings: (patch: Partial<AppearanceSettings>) => Promise<void>;
 
   // Sync, conflicts, backup, app update & desktop window
+  updateSyncPolicy: (patch: Partial<SyncPolicy>) => void;
+  applySyncPolicyPreset: (preset: 'smart' | 'lifecycle' | 'manual') => void;
+  updateMobilePrefs: (patch: Partial<MobileDevicePrefs>) => void;
+  notifyEditorBlur: () => void;
   checkForAppUpdate: (silent?: boolean) => Promise<void>;
   installAvailableUpdate: () => Promise<void>;
-  triggerSync: () => Promise<void>;
+  triggerSync: (opts?: { pullRemote?: boolean; showFeedback?: boolean }) => Promise<void>;
   cycleSyncStatusPreview: () => void;
   simulateConflictPreview: () => void;
   resolveActiveConflict: (choice: ConflictResolutionChoice) => Promise<void>;
@@ -248,12 +267,60 @@ export interface MemoDeskState {
 let portsRef: MemoDeskPorts | null = null;
 let portSubscriptions: Array<() => void> = [];
 let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let syncIntervalTimer: ReturnType<typeof setInterval> | null = null;
 let toastSeq = 0;
+
+const SYNC_POLICY_STORAGE_KEY = 'memodesk_sync_policy_v1';
+const MOBILE_PREFS_STORAGE_KEY = 'memodesk_mobile_prefs_v1';
+
+function loadLocalSyncPolicy(): SyncPolicy {
+  if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_SYNC_POLICY };
+  try {
+    const raw = window.localStorage.getItem(SYNC_POLICY_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SYNC_POLICY };
+    return normalizeSyncPolicy(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SYNC_POLICY };
+  }
+}
+
+function saveLocalSyncPolicy(policy: SyncPolicy): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(SYNC_POLICY_STORAGE_KEY, JSON.stringify(policy));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadLocalMobilePrefs(): MobileDevicePrefs {
+  if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_MOBILE_PREFS };
+  try {
+    const raw = window.localStorage.getItem(MOBILE_PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_MOBILE_PREFS };
+    return normalizeMobilePrefs(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_MOBILE_PREFS };
+  }
+}
+
+function saveLocalMobilePrefs(prefs: MobileDevicePrefs): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(MOBILE_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function cleanupRuntimeHandles(): void {
   if (autoSyncTimer) {
     clearTimeout(autoSyncTimer);
     autoSyncTimer = null;
+  }
+  if (syncIntervalTimer) {
+    clearInterval(syncIntervalTimer);
+    syncIntervalTimer = null;
   }
   for (const unsub of portSubscriptions) {
     unsub();
@@ -309,16 +376,55 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     set({ toast: { id: toastSeq, message, canUndoTrash } });
   };
 
-  const scheduleAutoSync = (delayMs = 700) => {
+  const refreshPendingSyncCount = () => {
     const ports = portsRef;
-    if (!ports || !get().authUser) return;
+    if (!ports) return;
+    void ports.outbox.listPending().then((ops) => {
+      set({ pendingSyncCount: ops.length });
+    });
+  };
+
+  const reconfigureSyncInterval = () => {
+    if (syncIntervalTimer) {
+      clearInterval(syncIntervalTimer);
+      syncIntervalTimer = null;
+    }
+    const { authUser, syncPolicy } = get();
+    if (!authUser || syncPolicy.intervalSec <= 0) return;
+    syncIntervalTimer = setInterval(() => {
+      const st = get();
+      if (!st.authUser || !portsRef) return;
+      if (st.pendingSyncCount > 0 || !st.syncPolicy.realtimePull) {
+        void st.triggerSync({ pullRemote: !st.syncPolicy.realtimePull });
+      }
+    }, syncPolicy.intervalSec * 1000);
+  };
+
+  const scheduleAutoSync = (kindOrDelay: 'typing' | 'action' | number = 'action') => {
+    refreshPendingSyncCount();
+    const ports = portsRef;
+    const { authUser, syncPolicy } = get();
+    if (!ports || !authUser) return;
+
+    // Never push mid-typing: clear any pending blur timer and wait for blur / lifecycle / interval / manual sync
+    if (kindOrDelay === 'typing') {
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+      return;
+    }
+
+    if (!syncPolicy.onBlur) return;
+
+    const delayMs = Math.max(1000, syncPolicy.blurDelaySec * 1000);
     if (autoSyncTimer) {
       clearTimeout(autoSyncTimer);
     }
     autoSyncTimer = setTimeout(() => {
       autoSyncTimer = null;
       if (!get().authUser || !portsRef) return;
-      void portsRef.sync.triggerSync();
+      void get().triggerSync({ pullRemote: false });
     }, delayMs);
   };
 
@@ -423,7 +529,11 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     syncStatus: 'local',
     syncError: null,
     lastSyncedAt: null,
+    pendingSyncCount: 0,
     syncModalOpen: false,
+
+    syncPolicy: loadLocalSyncPolicy(),
+    mobilePrefs: loadLocalMobilePrefs(),
 
     appVersion: APP_VERSION,
     availableUpdate: null,
@@ -493,6 +603,9 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
       const cfg = ports.auth.getConfig();
       const initialUser = ports.auth.getCurrentUser();
+      const initialPending = await ports.outbox.listPending();
+      const loadedSyncPolicy = loadLocalSyncPolicy();
+      const loadedMobilePrefs = loadLocalMobilePrefs();
 
       set({
         initialized: true,
@@ -511,10 +624,39 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         syncStatus: ports.sync.getStatus(),
         syncError: ports.sync.getLastError(),
         lastSyncedAt: ports.sync.getLastSyncedAt(),
+        pendingSyncCount: initialPending.length,
+        syncPolicy: loadedSyncPolicy,
+        mobilePrefs: loadedMobilePrefs,
       });
 
       // Wire live Sync, Auth & Native Window state subscriptions
       let activeRealtimeUid: string | null = null;
+
+      if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+        const onVisibilityChange = () => {
+          const st = get();
+          if (!st.authUser || !st.syncPolicy.onLifecycle) return;
+          if (document.visibilityState === 'hidden') {
+            if (st.pendingSyncCount > 0) {
+              void st.triggerSync({ pullRemote: false });
+            }
+          } else if (document.visibilityState === 'visible') {
+            void st.triggerSync({ pullRemote: true });
+          }
+        };
+        const onPageHide = () => {
+          const st = get();
+          if (st.authUser && st.syncPolicy.onLifecycle && st.pendingSyncCount > 0) {
+            void st.triggerSync({ pullRemote: false });
+          }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('pagehide', onPageHide);
+        portSubscriptions.push(() => {
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          window.removeEventListener('pagehide', onPageHide);
+        });
+      }
 
       portSubscriptions.push(
         ports.platform.onHardwareBackButton(() => {
@@ -550,6 +692,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
             syncError: error,
             lastSyncedAt: ports.sync.getLastSyncedAt(),
           });
+          refreshPendingSyncCount();
         }),
         ports.sync.onRemoteChange((event) => {
           applyRemoteEvent(event);
@@ -561,10 +704,16 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           set({ authUser: user, authError: null });
           if (user && activeRealtimeUid !== user.uid) {
             activeRealtimeUid = user.uid;
-            void ports.sync.startRealtime(user.uid);
+            const policy = get().syncPolicy;
+            void ports.sync.startRealtime(user.uid, {
+              subscribeRealtime: policy.realtimePull,
+              initialSync: policy.onLifecycle || policy.realtimePull,
+            });
+            reconfigureSyncInterval();
           } else if (!user && activeRealtimeUid !== null) {
             activeRealtimeUid = null;
             ports.sync.stopRealtime();
+            reconfigureSyncInterval();
           }
         }),
       );
@@ -721,9 +870,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
       if (!activeWs) throw new Error('활성 작업공간이 없습니다.');
 
-      const contentMd =
-        opts.template === 'checklist' ? '- [ ] 할 일 1\n- [ ] 할 일 2' : '';
-      const title = opts.template === 'checklist' ? '체크리스트' : '';
+      const contentMd = opts.template === 'checklist' ? '- [ ] ' : '';
+      const title = '';
       const memo = createNewMemo({
         title,
         contentMd,
@@ -785,7 +933,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }));
       await ports.memoRepo.upsert(updated);
       await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
-      scheduleAutoSync(850);
+      scheduleAutoSync('typing');
     },
 
     closeMemoFromBoard: async (leafId, collapseSlot = true) => {
@@ -1535,6 +1683,51 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       scheduleAutoSync(800);
     },
 
+    updateSyncPolicy: (patch) => {
+      const prev = get().syncPolicy;
+      const next = normalizeSyncPolicy({ ...prev, ...patch });
+      saveLocalSyncPolicy(next);
+      set({ syncPolicy: next });
+      reconfigureSyncInterval();
+
+      const authUser = get().authUser;
+      if (authUser && portsRef && prev.realtimePull !== next.realtimePull) {
+        void portsRef.sync.startRealtime(authUser.uid, {
+          subscribeRealtime: next.realtimePull,
+          initialSync: false,
+        });
+      }
+      if (!next.onBlur && autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+    },
+
+    applySyncPolicyPreset: (preset) => {
+      get().updateSyncPolicy({ ...SYNC_POLICY_PRESETS[preset] });
+      showToast(`동기화 방식: ${describeSyncPolicy(get().syncPolicy)}`);
+    },
+
+    updateMobilePrefs: (patch) => {
+      const next = normalizeMobilePrefs({ ...get().mobilePrefs, ...patch });
+      saveLocalMobilePrefs(next);
+      set({ mobilePrefs: next });
+    },
+
+    notifyEditorBlur: () => {
+      const { authUser, syncPolicy, pendingSyncCount } = get();
+      if (!authUser || !portsRef || !syncPolicy.onBlur || pendingSyncCount <= 0) return;
+      const delayMs = Math.max(1000, syncPolicy.blurDelaySec * 1000);
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+      }
+      autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        if (!get().authUser || !portsRef || get().pendingSyncCount <= 0) return;
+        void get().triggerSync({ pullRemote: false });
+      }, delayMs);
+    },
+
     checkForAppUpdate: async (silent = false) => {
       const ports = requirePorts();
       if (get().updateChecking) return;
@@ -1580,15 +1773,32 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }
     },
 
-    triggerSync: async () => {
+    triggerSync: async (opts) => {
       const ports = requirePorts();
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
       set({ syncStatus: 'syncing', syncError: null });
-      const status = await ports.sync.triggerSync();
+      const status = await ports.sync.triggerSync({
+        pullRemote: opts?.pullRemote ?? true,
+      });
+      const remaining = await ports.outbox.listPending();
       set({
         syncStatus: status,
         syncError: ports.sync.getLastError(),
         lastSyncedAt: ports.sync.getLastSyncedAt(),
+        pendingSyncCount: remaining.length,
       });
+      if (opts?.showFeedback) {
+        if (status === 'synced') {
+          showToast('클라우드와 동기화를 완료했습니다.');
+        } else if (status === 'retry') {
+          showToast('동기화에 실패했습니다. 네트워크 상태를 확인해 주세요.');
+        } else {
+          showToast('기기에 저장됨 상태입니다.');
+        }
+      }
     },
 
     cycleSyncStatusPreview: () => {

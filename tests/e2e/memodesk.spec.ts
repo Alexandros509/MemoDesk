@@ -84,11 +84,40 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     await expect(page.getByTestId('command-palette')).toHaveCount(0);
   });
 
-  test('mobile viewport renders Material 3 shell with synced workspace memos', async ({ page }) => {
+  test('mobile viewport renders Material 3 shell with keyboard toolbar, double-tap focus, and sync settings', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto('/');
     await expect(page.getByTestId('mobile-m3-shell')).toBeVisible();
-    await expect(page.getByTestId('memo-editor-mobile-memo-seed-1')).toBeVisible();
+
+    const header = page.getByTestId('mobile-card-header-memo-seed-1');
+    await expect(header).toBeVisible();
+    await expect(header).not.toContainText('탭해 바로 수정');
+
+    const editor = page.getByTestId('memo-editor-mobile-memo-seed-1');
+    await expect(editor).toBeVisible();
+    await editor.click();
+
+    // Typing inline reveals slim keyboard formatting toolbar and keeps card header visible
+    await expect(page.getByTestId('mobile-editor-toolbar')).toBeVisible();
+    await expect(header).toBeVisible();
+
+    // Tapping Done restores top chrome & sync button
+    await page.getByTestId('mobile-edit-done-btn').click();
+    await expect(page.getByTestId('mobile-editor-toolbar')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-sync-btn')).toBeVisible();
+
+    // Double-clicking card header enters focused full-screen view
+    await header.dblclick();
+    await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
+    await page.getByRole('button', { name: '카드 목록' }).click();
+    await expect(page.getByTestId('mobile-focused-view')).toHaveCount(0);
+
+    // Sync modal exposes per-device SyncPolicy & mobile autoFocusOnTap toggle
+    await page.getByTestId('mobile-sync-btn').click();
+    await expect(page.getByTestId('sync-policy-section')).toBeVisible();
+    await expect(page.getByTestId('mobile-prefs-section')).toBeVisible();
   });
 
   test('split tiling gutter drags smoothly without overlapping tiles', async ({ page }) => {

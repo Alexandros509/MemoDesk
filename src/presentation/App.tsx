@@ -14,6 +14,8 @@ export function App() {
   const hideToTray = useMemoDeskStore((s) => s.hideToTray);
   const restoreFromTray = useMemoDeskStore((s) => s.restoreFromTray);
   const toggleFullscreen = useMemoDeskStore((s) => s.toggleFullscreen);
+  const triggerSync = useMemoDeskStore((s) => s.triggerSync);
+  const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
 
   const [windowWidth, setWindowWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280,
@@ -65,6 +67,14 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen(!useMemoDeskStore.getState().commandOpen);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        const st = useMemoDeskStore.getState();
+        if (st.authUser) {
+          void triggerSync({ pullRemote: true, showFeedback: true });
+        } else {
+          setSyncModalOpen(true);
+        }
       } else if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
         if (useMemoDeskStore.getState().minimizedToTray) {
@@ -83,7 +93,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setCommandOpen, setFocusedMemoId, hideToTray, restoreFromTray, toggleFullscreen]);
+  }, [setCommandOpen, setFocusedMemoId, hideToTray, restoreFromTray, toggleFullscreen, triggerSync, setSyncModalOpen]);
 
   if (!initialized) {
     return (

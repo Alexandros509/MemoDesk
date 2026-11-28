@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
-import type { SyncStatus } from '@/domain/models/types';
+import type { SyncIntervalSec, SyncStatus } from '@/domain/models/types';
+import {
+  describeSyncPolicy,
+  getSyncPolicyPresetId,
+  SYNC_BLUR_DELAY_OPTIONS,
+  SYNC_INTERVAL_OPTIONS,
+} from '@/domain/services/syncPolicy';
 import { Icon } from '../icons/UntitledIcons';
 import { Button } from '../ui/primitives';
 
@@ -49,6 +55,9 @@ export function SyncAccountModal() {
   const syncStatus = useMemoDeskStore((s) => s.syncStatus);
   const syncError = useMemoDeskStore((s) => s.syncError);
   const lastSyncedAt = useMemoDeskStore((s) => s.lastSyncedAt);
+  const pendingSyncCount = useMemoDeskStore((s) => s.pendingSyncCount);
+  const syncPolicy = useMemoDeskStore((s) => s.syncPolicy);
+  const mobilePrefs = useMemoDeskStore((s) => s.mobilePrefs);
   const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
   const appVersion = useMemoDeskStore((s) => s.appVersion);
   const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
@@ -61,6 +70,9 @@ export function SyncAccountModal() {
   const signInWithGoogle = useMemoDeskStore((s) => s.signInWithGoogle);
   const signOut = useMemoDeskStore((s) => s.signOut);
   const triggerSync = useMemoDeskStore((s) => s.triggerSync);
+  const updateSyncPolicy = useMemoDeskStore((s) => s.updateSyncPolicy);
+  const applySyncPolicyPreset = useMemoDeskStore((s) => s.applySyncPolicyPreset);
+  const updateMobilePrefs = useMemoDeskStore((s) => s.updateMobilePrefs);
   const checkForAppUpdate = useMemoDeskStore((s) => s.checkForAppUpdate);
   const installAvailableUpdate = useMemoDeskStore((s) => s.installAvailableUpdate);
 
@@ -85,6 +97,9 @@ export function SyncAccountModal() {
 
   const statusMeta = SYNC_STATUS_DESC[syncStatus];
   const showConfigEditor = !firebaseConfigured || editingConfig;
+  const activePresetId = getSyncPolicyPresetId(syncPolicy);
+  const isCompactViewport =
+    isMobileNative || (typeof window !== 'undefined' && window.innerWidth < 768);
   const userInitial = (
     authUser?.displayName?.trim()?.[0] ??
     authUser?.email?.trim()?.[0] ??
@@ -187,10 +202,16 @@ export function SyncAccountModal() {
                     size="md"
                     disabled={syncStatus === 'syncing'}
                     data-testid="sync-now-btn"
-                    onClick={() => void triggerSync()}
+                    onClick={() => void triggerSync({ pullRemote: true, showFeedback: true })}
                   >
                     <Icon name="restore" size={13} />
-                    <span>{syncStatus === 'syncing' ? '동기화 중...' : '지금 동기화'}</span>
+                    <span>
+                      {syncStatus === 'syncing'
+                        ? '동기화 중...'
+                        : pendingSyncCount > 0
+                          ? `지금 동기화 (${pendingSyncCount})`
+                          : '지금 동기화'}
+                    </span>
                   </Button>
                   <Button
                     variant="outline"
@@ -350,6 +371,144 @@ export function SyncAccountModal() {
                   </Button>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Per-Device Sync Policy Settings (Independent per PC / Mobile) */}
+          <div
+            data-testid="sync-policy-section"
+            className="space-y-2.5 border-t border-[var(--border)] pt-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[12.5px]">동기화 타이밍 (이 기기 전용)</span>
+              <span className="text-[10.5px] text-[var(--fg-muted)]">PC·모바일 독립 저장</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-[var(--bg-muted)] p-0.5">
+              {(
+                [
+                  { id: 'smart', label: '스마트 권장' },
+                  { id: 'lifecycle', label: '앱 전환 시만' },
+                  { id: 'manual', label: '완전 수동' },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`sync-preset-${preset.id}`}
+                  onClick={() => applySyncPolicyPreset(preset.id)}
+                  className={`h-7 cursor-pointer rounded-md text-[11px] font-medium transition-all ${
+                    activePresetId === preset.id
+                      ? 'bg-[var(--bg-surface)] font-semibold text-[var(--fg)] shadow-2xs'
+                      : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5 text-[11.5px]">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="sync-toggle-onblur"
+                    checked={syncPolicy.onBlur}
+                    onChange={(e) => updateSyncPolicy({ onBlur: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-[var(--primary)]"
+                  />
+                  <span>편집 종료(포커스 해제) 시 자동 업로드</span>
+                </label>
+                {syncPolicy.onBlur && (
+                  <select
+                    aria-label="포커스 해제 지연 시간"
+                    value={syncPolicy.blurDelaySec}
+                    onChange={(e) => updateSyncPolicy({ blurDelaySec: Number(e.target.value) })}
+                    className="h-6 rounded border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 text-[11px] text-[var(--fg)] outline-none"
+                  >
+                    {SYNC_BLUR_DELAY_OPTIONS.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec}초 후
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 select-none">
+                <input
+                  type="checkbox"
+                  data-testid="sync-toggle-lifecycle"
+                  checked={syncPolicy.onLifecycle}
+                  onChange={(e) => updateSyncPolicy({ onLifecycle: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--primary)]"
+                />
+                <span>앱 열기 · 백그라운드/종료 전환 시 동기화</span>
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2 select-none">
+                <input
+                  type="checkbox"
+                  data-testid="sync-toggle-realtime"
+                  checked={syncPolicy.realtimePull}
+                  onChange={(e) => updateSyncPolicy({ realtimePull: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--primary)]"
+                />
+                <span>다른 기기 변경사항 실시간 자동 수신</span>
+              </label>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[var(--fg-muted)]">주기적 자동 동기화</span>
+                <select
+                  data-testid="sync-interval-select"
+                  aria-label="주기적 자동 동기화 간격"
+                  value={syncPolicy.intervalSec}
+                  onChange={(e) =>
+                    updateSyncPolicy({ intervalSec: Number(e.target.value) as SyncIntervalSec })
+                  }
+                  className="h-6 rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--fg)] outline-none"
+                >
+                  {SYNC_INTERVAL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="text-[10.5px] text-[var(--fg-muted)]">
+              현재 동작: <strong className="text-[var(--fg)]">{describeSyncPolicy(syncPolicy)}</strong>
+              <br />
+              * 로컬 기기 저장은 설정과 무관하게 항상 즉시 이루어집니다.
+            </div>
+          </div>
+
+          {/* Per-Device Mobile Editing Preference */}
+          {isCompactViewport && (
+            <div
+              data-testid="mobile-prefs-section"
+              className="space-y-2 border-t border-[var(--border)] pt-3"
+            >
+              <div className="font-semibold text-[12.5px]">모바일 편집 설정 (이 기기 전용)</div>
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5 text-[11.5px] select-none">
+                <input
+                  type="checkbox"
+                  data-testid="mobile-autofocus-toggle"
+                  checked={mobilePrefs.autoFocusOnTap}
+                  onChange={(e) => updateMobilePrefs({ autoFocusOnTap: e.target.checked })}
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--primary)]"
+                />
+                <span>
+                  <span className="block font-medium text-[var(--fg)]">
+                    메모 탭 시 바로 전체화면 집중 편집으로 열기
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] text-[var(--fg-muted)]">
+                    끄면 목록에서 1탭 바로 수정 + 키보드 위 슬림 서식 바 사용 (카드 상단 더블 탭으로 언제든 확대 가능)
+                  </span>
+                </span>
+              </label>
             </div>
           )}
 
