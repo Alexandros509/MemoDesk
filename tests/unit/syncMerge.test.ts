@@ -8,6 +8,7 @@ import {
 } from '@/domain/services/syncMerge';
 import {
   asDeviceId,
+  asLayoutPresetId,
   asLeafId,
   asMemoId,
   asRevision,
@@ -373,5 +374,40 @@ describe('mergeInitialSnapshots', () => {
     );
 
     expect(plan.memosToApplyLocally).toHaveLength(0);
+  });
+
+  it('propagates remote deletion of previously synced workspaces and layout presets without resurrecting them', () => {
+    const wsKeep = makeWorkspace({ id: asWorkspaceId('ws-work'), name: '업무' });
+    const wsDeletedRemotely = makeWorkspace({ id: asWorkspaceId('ws-temp'), name: '임시' });
+    const presetDeletedRemotely = {
+      id: asLayoutPresetId('preset-old'),
+      name: '삭제된 배치',
+      skeleton: { type: 'leaf' as const, id: asLeafId('lf-p'), memoId: null },
+      createdAt: 1000,
+    };
+
+    const plan = mergeInitialSnapshots(
+      {
+        memos: [],
+        workspaces: [wsKeep, wsDeletedRemotely],
+        presets: [presetDeletedRemotely],
+        settings: DEFAULT_APPEARANCE,
+        pendingMemoIds: new Set(),
+        lastSyncedRevisions: {},
+        knownSyncedWorkspaceIds: new Set(['ws-work', 'ws-temp']),
+        knownSyncedPresetIds: new Set(['preset-old']),
+      },
+      {
+        memos: [],
+        workspaces: [wsKeep],
+        presets: [],
+        settings: DEFAULT_APPEARANCE,
+      },
+    );
+
+    expect(plan.workspacesToDeleteLocally).toEqual([asWorkspaceId('ws-temp')]);
+    expect(plan.workspacesToPushRemotely).toHaveLength(0);
+    expect(plan.presetsToDeleteLocally).toEqual([asLayoutPresetId('preset-old')]);
+    expect(plan.presetsToPushRemotely).toHaveLength(0);
   });
 });

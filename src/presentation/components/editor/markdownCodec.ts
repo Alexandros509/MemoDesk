@@ -74,13 +74,44 @@ export function markdownToTipTapHtml(md: string): string {
   }) as string;
 }
 
+function escapeInlineMarkdown(text: string): string {
+  // Escape GFM inline syntax punctuation inside plain text nodes so literal text like `2*3*4`
+  // or `~~raw~~` or `<div>` never mutates into formatting or HTML on reload.
+  return text.replace(/([\\*_~`[\]<])/g, '\\$1');
+}
+
+function escapeLeadingBlockSyntax(blockText: string): string {
+  return blockText
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^(\s*)(#{1,6})(\s|$)/, '$1\\$2$3')
+        .replace(/^(\s*)>/, '$1\\>')
+        .replace(/^(\s*)([-+])(\s)/, '$1\\$2$3')
+        .replace(/^(\s*\d+)([.)])(\s)/, '$1\\$2$3')
+        .replace(/^(\s*)(-{3,})([ \t]*)$/, '$1\\$2$3'),
+    )
+    .join('\n');
+}
+
 function inlineNodeToMarkdown(node: ChildNode): string {
   if (node.nodeType === 3) {
-    return node.textContent ?? '';
+    return escapeInlineMarkdown(node.textContent ?? '');
   }
   if (node.nodeType !== 1) return '';
   const el = node as HTMLElement;
   const tag = el.tagName.toLowerCase();
+
+  // Never escape text inside inline <code> elements
+  if (tag === 'code') {
+    const raw = el.textContent ?? '';
+    if (!raw) return '';
+    if (raw.includes('`')) {
+      return `\`\` ${raw} \`\``;
+    }
+    return `\`${raw}\``;
+  }
+
   const children = Array.from(el.childNodes).map(inlineNodeToMarkdown).join('');
 
   switch (tag) {
@@ -94,13 +125,6 @@ function inlineNodeToMarkdown(node: ChildNode): string {
     case 's':
     case 'strike':
       return children ? `~~${children}~~` : '';
-    case 'code': {
-      if (!children) return '';
-      if (children.includes('`')) {
-        return `\`\` ${children} \`\``;
-      }
-      return `\`${children}\``;
-    }
     case 'a': {
       const href = el.getAttribute('href') ?? '';
       return href ? `[${children || href}](${href})` : children;
@@ -148,8 +172,8 @@ function serializeListItemChildren(
   const head =
     nonEmptyText.length > 0
       ? nonEmptyText
-          .map((part, idx) => (idx === 0 ? `${prefix}${part}` : `${indent}  ${part}`))
-          .join('\n')
+        .map((part, idx) => (idx === 0 ? `${prefix}${part}` : `${indent}  ${part}`))
+        .join('\n')
       : prefix;
 
   if (nestedLists.length === 0) return head;
@@ -169,7 +193,7 @@ function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
   if (tag === 'h3') return `### ${Array.from(el.childNodes).map(inlineNodeToMarkdown).join('').trim()}`;
 
   if (tag === 'p') {
-    return Array.from(el.childNodes).map(inlineNodeToMarkdown).join('');
+    return escapeLeadingBlockSyntax(Array.from(el.childNodes).map(inlineNodeToMarkdown).join(''));
   }
 
   if (tag === 'hr') {

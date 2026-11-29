@@ -113,6 +113,7 @@ export function MobileM3Shell() {
   const workspaces = useMemoDeskStore((s) => s.workspaces);
   const activeWorkspaceId = useMemoDeskStore((s) => s.activeWorkspaceId);
   const memos = useMemoDeskStore((s) => s.memos);
+  const theme = useMemoDeskStore((s) => s.settings.theme);
   const authUser = useMemoDeskStore((s) => s.authUser);
   const syncStatus = useMemoDeskStore((s) => s.syncStatus);
   const pendingSyncCount = useMemoDeskStore((s) => s.pendingSyncCount);
@@ -278,7 +279,7 @@ export function MobileM3Shell() {
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      <div className="paper-grain" />
+      {theme === 'paper' && <div className="paper-grain" />}
 
       {/* Top Search Bar & Workspace Filter Chips: auto-hide while typing inline to reclaim ~100px for keyboard */}
       {!isTypingInline && (

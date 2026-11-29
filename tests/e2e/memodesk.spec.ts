@@ -220,6 +220,13 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
     await page.keyboard.type('하위 항목');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    // Literal special characters (`2*3*4` and `# 일반텍스트` pasted as plain text) must NOT become italic/heading
+    await page.keyboard.type('2*3*4 계산식');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('# 제목아닌문단');
 
     await page.waitForTimeout(300);
     await page.reload();
@@ -231,6 +238,10 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     await expect(reloadedEditor.locator('blockquote p').nth(0)).toHaveText('quote one');
     await expect(reloadedEditor.locator('blockquote p').nth(1)).toHaveText('quote two');
     await expect(reloadedEditor.locator('ul ul li')).toContainText('하위 항목');
+    await expect(reloadedEditor.locator('em')).toHaveCount(0);
+    await expect(reloadedEditor.locator('h1')).toHaveCount(0);
+    await expect(reloadedEditor).toContainText('2*3*4 계산식');
+    await expect(reloadedEditor).toContainText('# 제목아닌문단');
   });
 
   test('freeform variable-size board allows independent card resize and persists across reload', async ({

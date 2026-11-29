@@ -33,4 +33,40 @@ describe('markdownCodec GFM -> TipTap HTML conversion', () => {
     expect(html).toContain('data-checked="false"');
     expect(html).toContain('data-checked="true"');
   });
+
+  it('keeps escaped literal punctuation as plain text without turning into formatting or headings', () => {
+    const escapedMd = [
+      '2\\*3\\*4 및 a\\_b\\_c 그리고 \\~\\~문자그대로\\~\\~',
+      '',
+      '\\# 제목이 아닌 문단',
+      '',
+      '\\### 소제목이 아닌 문단',
+      '',
+      '\\> 인용이 아닌 문단',
+      '',
+      '\\- 목록이 아닌 문단',
+      '',
+      '1\\. 번호목록이 아닌 문단',
+      '',
+      '\\---',
+      '',
+      '인라인 코드 `2*3*4` 그대로',
+    ].join('\n');
+
+    const html = markdownToTipTapHtml(escapedMd);
+    expect(html).not.toContain('<em>');
+    expect(html).not.toContain('<del>');
+    expect(html).not.toContain('<h1>');
+    expect(html).not.toContain('<h3>');
+    expect(html).not.toContain('<blockquote>');
+    expect(html).not.toContain('<ul>');
+    expect(html).not.toContain('<ol>');
+    expect(html).not.toContain('<hr>');
+    expect(html).toContain('2*3*4');
+    expect(html).toContain('a_b_c');
+    expect(html).toContain('~~문자그대로~~');
+    expect(html).toContain('# 제목이 아닌 문단');
+    expect(html).toContain('### 소제목이 아닌 문단');
+    expect(html).toContain('<code>2*3*4</code>');
+  });
 });

@@ -81,7 +81,7 @@ export function DesktopShell() {
         alwaysOnTop ? 'ring-2 ring-inset ring-[var(--primary)]' : ''
       }`}
     >
-      <div className="paper-grain" />
+      {settings.theme === 'paper' && <div className="paper-grain" />}
 
       {/* Frameless 44px Top Chrome Strip */}
       <header className="group/bar relative z-10 flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-chrome)] px-2.5 backdrop-blur-md select-none">

@@ -18,8 +18,8 @@ describe('memoLifecycle domain service', () => {
   const ws = asWorkspaceId('ws-work');
 
   it('strips markdown syntax cleanly for search plainText', () => {
-    const md = '### 회의록\n> 인용 문장\n---\n- [x] **핵심** ~~삭제됨~~ 기능 `SPEC` 확인\n- [링크](https://example.com)';
-    expect(extractPlainText(md)).toBe('회의록\n인용 문장\n핵심 삭제됨 기능 SPEC 확인\n링크');
+    const md = '### 회의록\n> 인용 문장\n---\n- [x] **핵심** ~~삭제됨~~ 기능 `SPEC` 확인\n- [링크](https://example.com)\n2\\*3\\*4 \\# 일반태그';
+    expect(extractPlainText(md)).toBe('회의록\n인용 문장\n핵심 삭제됨 기능 SPEC 확인\n링크\n2*3*4 # 일반태그');
   });
 
   it('transitions active -> archived -> trashed -> restored while preserving color and incrementing revision', () => {
