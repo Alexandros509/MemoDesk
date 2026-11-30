@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import type { PlatformWindowPort, WindowStateSnapshot } from '@/domain/ports';
+import type { PcRuntimePrefs, PlatformWindowPort, WindowStateSnapshot } from '@/domain/ports';
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -169,5 +169,27 @@ export class TauriOrWebWindowAdapter implements PlatformWindowPort {
     if (!this.isDesktopNative) return;
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     await getCurrentWindow().setAlwaysOnTop(pinned);
+  }
+
+  async getPcRuntimePrefs(): Promise<PcRuntimePrefs> {
+    if (!this.isDesktopNative) {
+      return { lowMemoryMode: false, activeLowMemoryMode: false };
+    }
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<PcRuntimePrefs>('get_pc_runtime_prefs');
+  }
+
+  async setLowMemoryMode(enabled: boolean): Promise<PcRuntimePrefs> {
+    if (!this.isDesktopNative) {
+      return { lowMemoryMode: false, activeLowMemoryMode: false };
+    }
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<PcRuntimePrefs>('set_low_memory_mode', { enabled });
+  }
+
+  async relaunchApp(): Promise<void> {
+    if (!this.isDesktopNative) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('relaunch_app');
   }
 }

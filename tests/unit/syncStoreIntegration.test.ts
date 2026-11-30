@@ -433,4 +433,65 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect(pendingDeletes.map((o) => o.entityId)).toContain(blankId);
     expect(pendingDeletes.map((o) => o.entityId)).toContain(contentId);
   });
+
+  it('keeps PC low-memory mode strictly device-local without touching AppearanceSettings or cloud Outbox', async () => {
+    let savedFlag = false;
+    let relaunchCalls = 0;
+    const settingsRepo = new DexieSettingsRepository(db);
+    const desktopPlatform: PlatformWindowPort = {
+      ...noopPlatform,
+      isDesktopNative: true,
+      getPcRuntimePrefs: async () => ({
+        lowMemoryMode: savedFlag,
+        activeLowMemoryMode: false,
+      }),
+      setLowMemoryMode: async (enabled: boolean) => {
+        savedFlag = enabled;
+        return {
+          lowMemoryMode: savedFlag,
+          activeLowMemoryMode: false,
+        };
+      },
+      relaunchApp: async () => {
+        relaunchCalls += 1;
+      },
+    };
+
+    configureMemoDeskPorts({
+      memoRepo: new DexieMemoRepository(db),
+      workspaceRepo: new DexieWorkspaceRepository(db),
+      presetRepo: new DexieLayoutPresetRepository(db),
+      settingsRepo,
+      outbox,
+      syncMeta: new DexieSyncMetaAdapter(db),
+      auth: fakeAuth,
+      sync: fakeSync,
+      platform: desktopPlatform,
+      backup: noopBackup,
+      updater: noopUpdater,
+    });
+
+    await useMemoDeskStore.getState().bootstrap();
+    await outbox.clear();
+
+    const settingsBefore = { ...useMemoDeskStore.getState().settings };
+    expect(useMemoDeskStore.getState().isDesktopNative).toBe(true);
+    expect(useMemoDeskStore.getState().lowMemoryMode).toBe(false);
+    expect(useMemoDeskStore.getState().activeLowMemoryMode).toBe(false);
+
+    await useMemoDeskStore.getState().setLowMemoryMode(true);
+
+    expect(savedFlag).toBe(true);
+    expect(useMemoDeskStore.getState().lowMemoryMode).toBe(true);
+    expect(useMemoDeskStore.getState().activeLowMemoryMode).toBe(false);
+    // Must NEVER leak into cloud-synced AppearanceSettings or Outbox
+    expect(useMemoDeskStore.getState().settings).toEqual(settingsBefore);
+    expect('lowMemoryMode' in (useMemoDeskStore.getState().settings as unknown as Record<string, unknown>)).toBe(false);
+    const storedSettings = await settingsRepo.get();
+    expect(storedSettings).toEqual(settingsBefore);
+    expect(await outbox.listPending()).toHaveLength(0);
+
+    await useMemoDeskStore.getState().relaunchDesktopApp();
+    expect(relaunchCalls).toBe(1);
+  });
 });

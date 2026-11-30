@@ -7,6 +7,7 @@ import { AppModals } from './components/modals/AppModals';
 export function App() {
   const initialized = useMemoDeskStore((s) => s.initialized);
   const isMobileNative = useMemoDeskStore((s) => s.isMobileNative);
+  const activeLowMemoryMode = useMemoDeskStore((s) => s.activeLowMemoryMode);
   const bootstrap = useMemoDeskStore((s) => s.bootstrap);
   const settings = useMemoDeskStore((s) => s.settings);
   const setCommandOpen = useMemoDeskStore((s) => s.setCommandOpen);
@@ -41,6 +42,15 @@ export function App() {
     root.style.setProperty('--md-line-height', `${settings.lineHeight}`);
     root.style.setProperty('--md-gap', `${settings.tileGap}px`);
   }, [settings]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (activeLowMemoryMode) {
+      root.setAttribute('data-low-memory', 'true');
+    } else {
+      root.removeAttribute('data-low-memory');
+    }
+  }, [activeLowMemoryMode]);
 
   // Reveal scrollbars ONLY while an element is actively scrolling, then auto-hide smoothly
   useEffect(() => {

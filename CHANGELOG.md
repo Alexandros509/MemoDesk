@@ -6,6 +6,19 @@
 
 ## 2026-11-30
 
+### [v0.2.3] 종이 질감 정적 PNG 타일 교체 · PC 전용 저메모리 모드 토글(재시작 연동)
+- **종이색 테마 질감 경량화 (`styles.css` · `src/presentation/assets/paper-grain.png`)**:
+  - `.paper-grain`의 SVG `<feTurbulence>` 필터를 128×128 정적 노이즈 PNG 타일(13.7 KB)로 교체해 종이 질감을 유지하면서 필터 래스터화 비용을 제거.
+  - 실측(`2560×1600` 최대화, 종이색 테마, 격리 프로필): GPU ON `298.1 → 275.0 MB` (`Private WS` `-23.1 MB`), 저메모리 모드 `148.2 → 128.2 MB` (`-20.0 MB`).
+- **PC 전용 저메모리 모드 토글 (`lib.rs` · `DesktopShell.tsx` · `platformWindowAdapter.ts`)**:
+  - `"main"` 창 생성을 `tauri.conf.json` 고정 선언에서 Rust `setup()` 코드 기반으로 이전해 기기 로컬 설정(`pc_prefs.json`, 클라우드 미동기화, 기본값 `OFF`)에 따라 WebView2 브라우저 인자를 적용.
+  - 저메모리 모드 활성화 시 Tauri 기본 플래그(`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`)를 보존한 채 `--disable-gpu`로 기동하고, 초기화 스크립트 + `html[data-low-memory="true"]` CSS 규칙으로 `backdrop-filter` 블러를 자동 비활성화해 소프트웨어 렌더링 CPU 부담을 완화.
+  - 스타일 팝오버에 PC 전용 토글(`저메모리 모드`)과 1클릭 **`지금 재시작해 적용`** 버튼 추가. 재시작(`relaunch_app`) 및 인앱 업데이터 재시작 모두 단일 인스턴스 잠금을 선해제(`tauri_plugin_single_instance::destroy`)한 뒤 재기동하도록 보완하고 2회 연속 재시작(`OFF→ON→OFF`) 라이브 검증 완료.
+  - 실측(`2560×1600` 최대화, 2회 평균, 격리 프로필): 라이트 유휴 `221.6 → 110.2 MB` (`GPU_Shared 144.1 → 0 MB`), 6초 자유 보드 드래그·리사이즈·스크롤 후 `298.8 → 149.9 MB` (`165.0 fps`, `p95 6.1 ms`, 전체 프로세스 CPU `31.3%`), 종이색 유휴 `275.0 → 128.2 MB`.
+- **테스트 & 버전 범프**:
+  - 저메모리 설정이 `AppearanceSettings`·클라우드 Outbox로 누출되지 않음을 검증하는 단위 테스트 추가(Vitest 46/46), 종이 질감 PNG 적용 및 `data-low-memory` 블러 해제 E2E 검증 추가(Playwright 11/11).
+  - 버전 범프: `v0.2.2` → `v0.2.3` (`android versionCode 7`).
+
 ### [v0.2.2] PC 단일 인스턴스 잠금(데이터 정합성) · Markdown 특수문자 이스케이프 보강
 - **PC 단일 인스턴스 잠금 (`tauri-plugin-single-instance`)**:
   - 시스템 트레이 상주 중 MemoDesk를 다시 실행해도 두 번째 프로세스·렌더러를 띄우지 않고 기존 트레이 창을 즉시 앞으로 소환하도록 수정.

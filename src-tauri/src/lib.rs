@@ -1,11 +1,104 @@
 mod auth_loopback;
 
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, WindowEvent,
+    Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Tauri 2 default WebView2 feature flags that must be preserved whenever
+/// `additional_browser_args` is specified (otherwise Tauri's defaults are replaced).
+const TAURI_DEFAULT_WV2_FEATURES: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+const LOW_MEMORY_INIT_SCRIPT: &str =
+    "window.__MEMODESK_LOW_MEMORY__ = true; if (document.documentElement) { document.documentElement.setAttribute('data-low-memory', 'true'); }";
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct PcRuntimePrefsFile {
+    #[serde(default)]
+    low_memory_mode: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PcRuntimePrefsStatus {
+    low_memory_mode: bool,
+    active_low_memory_mode: bool,
+}
+
+struct ActiveLowMemoryState(bool);
+
+fn pc_prefs_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("pc_prefs.json"))
+}
+
+fn load_pc_prefs(app: &tauri::AppHandle) -> PcRuntimePrefsFile {
+    let Some(path) = pc_prefs_path(app) else {
+        return PcRuntimePrefsFile::default();
+    };
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return PcRuntimePrefsFile::default();
+    };
+    serde_json::from_str::<PcRuntimePrefsFile>(&raw).unwrap_or_default()
+}
+
+fn save_pc_prefs(app: &tauri::AppHandle, prefs: &PcRuntimePrefsFile) -> Result<(), String> {
+    let path = pc_prefs_path(app)
+        .ok_or_else(|| "앱 설정 경로를 확인할 수 없습니다.".to_string())?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("설정 폴더 생성 실패: {err}"))?;
+    }
+    let body = serde_json::to_string_pretty(prefs)
+        .map_err(|err| format!("설정 직렬화 실패: {err}"))?;
+    fs::write(&path, body).map_err(|err| format!("설정 저장 실패: {err}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_pc_runtime_prefs(
+    app: tauri::AppHandle,
+    active: State<'_, ActiveLowMemoryState>,
+) -> PcRuntimePrefsStatus {
+    let saved = load_pc_prefs(&app);
+    PcRuntimePrefsStatus {
+        low_memory_mode: saved.low_memory_mode,
+        active_low_memory_mode: active.0,
+    }
+}
+
+#[tauri::command]
+fn set_low_memory_mode(
+    app: tauri::AppHandle,
+    active: State<'_, ActiveLowMemoryState>,
+    enabled: bool,
+) -> Result<PcRuntimePrefsStatus, String> {
+    let prefs = PcRuntimePrefsFile {
+        low_memory_mode: enabled,
+    };
+    save_pc_prefs(&app, &prefs)?;
+    Ok(PcRuntimePrefsStatus {
+        low_memory_mode: enabled,
+        active_low_memory_mode: active.0,
+    })
+}
+
+#[tauri::command]
+fn relaunch_app(app: tauri::AppHandle) {
+    // Release the single-instance lock explicitly before requesting restart so the newly spawned
+    // instance can never collide with a lingering mutex on Windows.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    tauri_plugin_single_instance::destroy(&app);
+    app.request_restart();
+}
 
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -53,11 +146,41 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            auth_loopback::start_firebase_loopback_auth
+            auth_loopback::start_firebase_loopback_auth,
+            get_pc_runtime_prefs,
+            set_low_memory_mode,
+            relaunch_app
         ])
         .setup(|app| {
+            // Read device-local PC runtime preferences (never synced to cloud) before creating main window
+            let saved_prefs = load_pc_prefs(app.handle());
+            let active_low_memory = saved_prefs.low_memory_mode;
+            app.manage(ActiveLowMemoryState(active_low_memory));
+
+            // Create the "main" window programmatically so WebView2 browser args reflect pc_prefs.json
+            let mut win_builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                    .title("MemoDesk")
+                    .inner_size(1240.0, 820.0)
+                    .min_inner_size(680.0, 460.0)
+                    .decorations(false)
+                    .resizable(true)
+                    .transparent(false)
+                    .center();
+
+            if active_low_memory {
+                win_builder = win_builder
+                    .additional_browser_args(&format!(
+                        "{TAURI_DEFAULT_WV2_FEATURES} --disable-gpu"
+                    ))
+                    .initialization_script(LOW_MEMORY_INIT_SCRIPT);
+            }
+
+            let _main_window = win_builder.build()?;
+
             // Register default global summon shortcut: Ctrl+Alt+M
-            let summon_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM);
+            let summon_shortcut =
+                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM);
             let shortcut_registered = match app.global_shortcut().register(summon_shortcut) {
                 Ok(()) => true,
                 Err(err) => {
@@ -69,7 +192,8 @@ pub fn run() {
             };
 
             // System tray with show/toggle & explicit Quit
-            let toggle_item = MenuItem::with_id(app, "toggle", "MemoDesk 열기 / 숨기기", true, None::<&str>)?;
+            let toggle_item =
+                MenuItem::with_id(app, "toggle", "MemoDesk 열기 / 숨기기", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "완전 종료", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&toggle_item, &quit_item])?;
 

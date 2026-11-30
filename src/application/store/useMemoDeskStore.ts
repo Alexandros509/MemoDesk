@@ -166,7 +166,10 @@ export interface MemoDeskState {
   updateError: string | null;
 
   // UI view & native window state
+  isDesktopNative: boolean;
   isMobileNative: boolean;
+  lowMemoryMode: boolean;
+  activeLowMemoryMode: boolean;
   sidebarOpen: boolean;
   sidebarTab: SidebarTab;
   searchQuery: string;
@@ -270,6 +273,8 @@ export interface MemoDeskState {
   minimizeWindow: () => Promise<void>;
   toggleMaximize: () => Promise<void>;
   toggleFullscreen: () => Promise<void>;
+  setLowMemoryMode: (enabled: boolean) => Promise<void>;
+  relaunchDesktopApp: () => Promise<void>;
 }
 
 let portsRef: MemoDeskPorts | null = null;
@@ -567,7 +572,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     updateProgress: null,
     updateError: null,
 
+    isDesktopNative: false,
     isMobileNative: false,
+    lowMemoryMode: false,
+    activeLowMemoryMode: false,
     sidebarOpen: false,
     sidebarTab: 'all',
     searchQuery: '',
@@ -589,14 +597,25 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const ports = requirePorts();
       cleanupRuntimeHandles();
 
-      const [storedMemos, storedWorkspaces, storedPresets, storedSettings, initialMaximized] =
-        await Promise.all([
-          ports.memoRepo.getAll(),
-          ports.workspaceRepo.getAll(),
-          ports.presetRepo.getAll(),
-          ports.settingsRepo.get(),
-          ports.platform.isMaximized().catch(() => false),
-        ]);
+      const [
+        storedMemos,
+        storedWorkspaces,
+        storedPresets,
+        storedSettings,
+        initialMaximized,
+        pcRuntimePrefs,
+      ] = await Promise.all([
+        ports.memoRepo.getAll(),
+        ports.workspaceRepo.getAll(),
+        ports.presetRepo.getAll(),
+        ports.settingsRepo.get(),
+        ports.platform.isMaximized().catch(() => false),
+        ports.platform.isDesktopNative && ports.platform.getPcRuntimePrefs
+          ? ports.platform
+              .getPcRuntimePrefs()
+              .catch(() => ({ lowMemoryMode: false, activeLowMemoryMode: false }))
+          : Promise.resolve({ lowMemoryMode: false, activeLowMemoryMode: false }),
+      ]);
 
       let memosList = storedMemos;
       let workspaces = storedWorkspaces;
@@ -646,7 +665,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         googleWebClientId: cfg?.googleWebClientId ?? null,
         authUser: initialUser,
         appVersion: ports.updater.currentVersion,
+        isDesktopNative: ports.platform.isDesktopNative,
         isMobileNative: ports.platform.isMobileNative,
+        lowMemoryMode: pcRuntimePrefs.lowMemoryMode,
+        activeLowMemoryMode: pcRuntimePrefs.activeLowMemoryMode,
         isMaximized: initialMaximized,
         syncStatus: ports.sync.getStatus(),
         syncError: ports.sync.getLastError(),
@@ -2164,6 +2186,36 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const ports = requirePorts();
       const fullscreen = await ports.platform.toggleFullscreen();
       set({ isFullscreen: fullscreen });
+    },
+
+    setLowMemoryMode: async (enabled) => {
+      const ports = requirePorts();
+      if (!ports.platform.isDesktopNative || !ports.platform.setLowMemoryMode) return;
+      try {
+        const next = await ports.platform.setLowMemoryMode(enabled);
+        set({
+          lowMemoryMode: next.lowMemoryMode,
+          activeLowMemoryMode: next.activeLowMemoryMode,
+        });
+        showToast(
+          next.lowMemoryMode !== next.activeLowMemoryMode
+            ? next.lowMemoryMode
+              ? '저메모리 모드가 저장되었습니다. 재시작하면 적용됩니다.'
+              : '기본 GPU 렌더링으로 복귀 설정됨. 재시작하면 적용됩니다.'
+            : next.lowMemoryMode
+              ? '저메모리 모드가 적용 중입니다.'
+              : '기본 GPU 렌더링 모드가 적용 중입니다.',
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '저메모리 설정 저장에 실패했습니다.';
+        showToast(msg);
+      }
+    },
+
+    relaunchDesktopApp: async () => {
+      const ports = requirePorts();
+      if (!ports.platform.isDesktopNative || !ports.platform.relaunchApp) return;
+      await ports.platform.relaunchApp();
     },
   };
 });

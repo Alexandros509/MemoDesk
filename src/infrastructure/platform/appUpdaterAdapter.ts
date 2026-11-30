@@ -147,8 +147,8 @@ export class CrossPlatformUpdaterAdapter implements AppUpdaterPort {
         }
       });
 
-      const { relaunch } = await import('@tauri-apps/plugin-process');
-      await relaunch();
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('relaunch_app');
       return;
     }
 

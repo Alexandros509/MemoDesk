@@ -36,6 +36,9 @@ export function DesktopShell() {
   const syncPolicy = useMemoDeskStore((s) => s.syncPolicy);
   const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
   const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
+  const isDesktopNative = useMemoDeskStore((s) => s.isDesktopNative);
+  const lowMemoryMode = useMemoDeskStore((s) => s.lowMemoryMode);
+  const activeLowMemoryMode = useMemoDeskStore((s) => s.activeLowMemoryMode);
 
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
   const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
@@ -59,6 +62,8 @@ export function DesktopShell() {
   const startWindowDrag = useMemoDeskStore((s) => s.startWindowDrag);
   const minimizeWindow = useMemoDeskStore((s) => s.minimizeWindow);
   const toggleMaximize = useMemoDeskStore((s) => s.toggleMaximize);
+  const setLowMemoryMode = useMemoDeskStore((s) => s.setLowMemoryMode);
+  const relaunchDesktopApp = useMemoDeskStore((s) => s.relaunchDesktopApp);
 
   const [layoutNameDraft, setLayoutNameDraft] = useState('');
 
@@ -410,6 +415,44 @@ export function DesktopShell() {
                   }}
                 />
               </div>
+
+              {isDesktopNative && (
+                <div className="border-t border-[var(--border)] pt-3">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-semibold text-[var(--fg)]">
+                      저메모리 모드 (이 PC 전용)
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={lowMemoryMode}
+                      data-testid="low-memory-mode-toggle"
+                      onClick={() => void setLowMemoryMode(!lowMemoryMode)}
+                      className={`inline-flex h-5 cursor-pointer items-center rounded-full border px-2 text-[10.5px] font-semibold transition-colors ${
+                        lowMemoryMode
+                          ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]'
+                          : 'border-[var(--border-strong)] bg-[var(--bg-muted)] text-[var(--fg-muted)]'
+                      }`}
+                    >
+                      {lowMemoryMode ? '켜짐' : '꺼짐'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]">
+                    GPU 가속과 블러 효과를 꺼서 메모리 사용량을 줄입니다. 클라우드로 동기화되지 않으며 변경 시 재시작이 필요합니다.
+                  </p>
+                  {lowMemoryMode !== activeLowMemoryMode && (
+                    <button
+                      type="button"
+                      data-testid="relaunch-app-btn"
+                      onClick={() => void relaunchDesktopApp()}
+                      className="mt-2 inline-flex h-7 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[var(--primary)] px-2.5 text-[11.5px] font-semibold text-[var(--primary-fg)] transition-opacity hover:opacity-90"
+                    >
+                      <Icon name="restore" size={12} />
+                      <span>지금 재시작해 적용</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </PopoverContent>
         </Popover>

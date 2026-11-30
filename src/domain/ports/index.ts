@@ -101,6 +101,11 @@ export interface WindowStateSnapshot {
   fullscreen: boolean;
 }
 
+export interface PcRuntimePrefs {
+  lowMemoryMode: boolean;
+  activeLowMemoryMode: boolean;
+}
+
 export interface PlatformWindowPort {
   readonly isDesktopNative: boolean;
   readonly isMobileNative: boolean;
@@ -113,6 +118,9 @@ export interface PlatformWindowPort {
   onHardwareBackButton(handler: () => boolean): () => void;
   hideToTray(): Promise<void>;
   setAlwaysOnTop(pinned: boolean): Promise<void>;
+  getPcRuntimePrefs?(): Promise<PcRuntimePrefs>;
+  setLowMemoryMode?(enabled: boolean): Promise<PcRuntimePrefs>;
+  relaunchApp?(): Promise<void>;
 }
 
 export interface BackupPort {

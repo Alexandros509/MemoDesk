@@ -69,12 +69,31 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     const butterTile = page.getByTestId('memo-tile-memo-seed-1');
     await expect(butterTile).toHaveAttribute('data-color', 'butter');
 
-    // Switch theme to dark via Style Popover
+    // Switch theme to paper first and verify .paper-grain uses static PNG (no SVG feTurbulence filter)
     await page.getByTestId('style-popover-btn').click();
+    await page.getByTestId('theme-btn-paper').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+    const paperGrain = page.locator('.paper-grain');
+    await expect(paperGrain).toHaveCount(1);
+    const grainBg = await paperGrain.evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(grainBg).not.toContain('feTurbulence');
+    expect(grainBg).toMatch(/\.png|image\/png/i);
+
+    // Switch theme to dark via Style Popover -> .paper-grain unmounts cleanly
     await page.getByTestId('theme-btn-dark').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('.paper-grain')).toHaveCount(0);
     // Individual memo tint attribute remains preserved
     await expect(butterTile).toHaveAttribute('data-color', 'butter');
+
+    // Low-memory attribute must disable header backdrop-filter blur in compiled CSS
+    const blurWhenLowMem = await page.evaluate(() => {
+      document.documentElement.setAttribute('data-low-memory', 'true');
+      const val = getComputedStyle(document.querySelector('header')!).backdropFilter;
+      document.documentElement.removeAttribute('data-low-memory');
+      return val;
+    });
+    expect(blurWhenLowMem).toBe('none');
 
     // Ctrl+K opens Command Palette
     await page.keyboard.press('Escape');
