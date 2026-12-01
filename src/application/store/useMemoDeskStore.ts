@@ -45,6 +45,7 @@ import {
   estimateNaturalMemoHeight,
   packMasonryCanvasItems,
   removeCanvasItem,
+  resolveCanvasOverlaps,
   updateCanvasItemGeometry,
 } from '@/domain/services/canvasLayout';
 import {
@@ -180,6 +181,7 @@ export interface MemoDeskState {
   isFullscreen: boolean;
   minimizedToTray: boolean;
   commandOpen: boolean;
+  helpOpen: boolean;
   conflictQueue: ConflictRecord[];
   activeConflict: ConflictRecord | null;
   pendingPermanentDeleteId: MemoId | null;
@@ -195,6 +197,11 @@ export interface MemoDeskState {
   setSortBy: (sort: SortMode) => void;
   setActiveWorkspace: (workspaceId: WorkspaceId) => void;
   addWorkspace: (name?: string, icon?: WorkspaceIcon) => Promise<void>;
+  renameWorkspace: (id: WorkspaceId, name: string) => Promise<void>;
+  deleteWorkspace: (id: WorkspaceId) => Promise<void>;
+  transferMemo: (memoId: MemoId, targetId: WorkspaceId, shared?: boolean, sourceId?: WorkspaceId) => Promise<void>;
+  flushMemoSave: (memoId: MemoId) => Promise<void>;
+  setHelpOpen: (open: boolean) => void;
   setFocusedMemoId: (memoId: MemoId | null) => void;
   setCommandOpen: (open: boolean) => void;
   setSyncModalOpen: (open: boolean) => void;
@@ -241,6 +248,8 @@ export interface MemoDeskState {
   bringCanvasMemoToFront: (memoId: MemoId) => void;
   fitCanvasMemoHeight: (memoId: MemoId) => Promise<void>;
   autoArrangeCanvas: (boardWidth: number, fitContentHeight?: boolean) => Promise<void>;
+  repackCanvas: (boardWidth: number) => Promise<void>;
+  undoCanvasArrange: () => Promise<void>;
   splitPane: (leafId: LeafId, dir: SplitDirection) => Promise<MemoId | null>;
   pruneEmptySlotsInActiveWorkspace: () => Promise<void>;
   resizeSplit: (splitId: SplitId, ratio: number) => void;
@@ -283,6 +292,8 @@ let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncIntervalTimer: ReturnType<typeof setInterval> | null = null;
 let toastSeq = 0;
 let lastTypedAt = 0;
+const localMemoWrites = new Map<MemoId, Promise<void>>();
+const localMemoErrors = new Map<MemoId, unknown>();
 
 function isCheckboxToggleOnly(prevMd: string, nextMd: string): boolean {
   if (prevMd === nextMd) return false;
@@ -356,6 +367,8 @@ function requirePorts(): MemoDeskPorts {
 }
 
 export function configureMemoDeskPorts(ports: MemoDeskPorts): void {
+  localMemoWrites.clear();
+  localMemoErrors.clear();
   cleanupRuntimeHandles();
   portsRef = ports;
 }
@@ -586,6 +599,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     isFullscreen: false,
     minimizedToTray: false,
     commandOpen: false,
+    helpOpen: false,
     conflictQueue: [],
     activeConflict: null,
     pendingPermanentDeleteId: null,
@@ -797,6 +811,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     },
     setFocusedMemoId: (memoId) => set({ focusedMemoId: memoId }),
     setCommandOpen: (open) => set({ commandOpen: open }),
+    setHelpOpen: (open) => set({ helpOpen: open }),
     setSyncModalOpen: (open) => set({ syncModalOpen: open, authError: open ? get().authError : null }),
     setPendingPermanentDeleteId: (memoId) => set({ pendingPermanentDeleteId: memoId }),
     setPendingBulkDelete: (target) => set({ pendingBulkDelete: target }),
@@ -878,6 +893,76 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         authError: null,
       });
       showToast('Google 계정에서 로그아웃했습니다 · 로컬 메모는 그대로 유지됩니다.');
+    },
+
+    renameWorkspace: async (id, name) => {
+      const current = get().workspaces.find(ws => ws.id === id);
+      if (!current || !name.trim()) return;
+      const updated = { ...current, name: name.trim().slice(0, 60), updatedAt: Date.now() };
+      await requirePorts().workspaceRepo.commitChanges({ workspaces: [updated], operations: [{ entityType: 'workspace', entityId: id, op: 'upsert' }] });
+      set(s => ({ workspaces: s.workspaces.map(ws => ws.id === id ? updated : ws), syncStatus: 'local' }));
+      scheduleAutoSync('action');
+    },
+
+    deleteWorkspace: async (id) => {
+      await Promise.all(Object.values(get().memos).map(m => get().flushMemoSave(m.id)));
+      const { workspaces, memos, deviceId, activeWorkspaceId } = get();
+      if (workspaces.length <= 1) { showToast('마지막 공간은 삭제할 수 없습니다.'); return; }
+      const remaining = workspaces.filter(ws => ws.id !== id);
+      if (remaining.length === workspaces.length) return;
+      const fallback = remaining[0]!;
+      const open = getAllOpenMemoIds(remaining);
+      const removed = workspaces.find(ws => ws.id === id)!;
+      const removedIds = new Set(getOpenMemoIdsForWorkspace(removed));
+      const changed: Memo[] = [];
+      for (const memo of Object.values(memos)) {
+        const orphaned = memo.status === 'active' && removedIds.has(memo.id) && !open.has(memo.id);
+        if (memo.originWorkspaceId !== id && !orphaned) continue;
+        const next = orphaned ? archiveMemoEntity(memo, deviceId) : updateMemoEntity(memo, {}, deviceId);
+        changed.push({ ...next, originWorkspaceId: memo.originWorkspaceId === id ? fallback.id : memo.originWorkspaceId });
+      }
+      await requirePorts().workspaceRepo.commitChanges({
+        workspaces: [], deleteIds: [id], memos: changed,
+        operations: [{ entityType: 'workspace', entityId: id, op: 'delete' }, ...changed.map(m => ({ entityType: 'memo' as const, entityId: m.id, op: 'upsert' as const }))],
+      });
+      const nextId = activeWorkspaceId === id ? fallback.id : activeWorkspaceId;
+      set(s => ({ workspaces: remaining, memos: { ...s.memos, ...Object.fromEntries(changed.map(m => [m.id, m])) }, activeWorkspaceId: nextId, focusedMemoId: null, syncStatus: 'local' }));
+      if (nextId) get().setActiveWorkspace(nextId);
+      scheduleAutoSync('action');
+      showToast('공간을 삭제했습니다. 메모는 보관함에 남아 있습니다.');
+    },
+
+    transferMemo: async (memoId, targetId, shared = false, sourceId) => {
+      await get().flushMemoSave(memoId);
+      const { workspaces, memos, deviceId, activeWorkspaceId, settings } = get();
+      const original = memos[memoId];
+      const target = workspaces.find(ws => ws.id === targetId);
+      const holders = workspaces.filter(ws => getOpenMemoIdsForWorkspace(ws).includes(memoId));
+      const source = holders.some(ws => ws.id === sourceId) ? sourceId
+        : holders.some(ws => ws.id === activeWorkspaceId) ? activeWorkspaceId
+        : holders.length === 1 ? holders[0]!.id : undefined;
+      if (!shared && !source && holders.length > 1) throw new Error('여러 공간에 표시 중입니다. 메모 메뉴에서 출발 공간을 선택해주세요.');
+      if (!original || original.status === 'trashed' || !target || (!shared && source === targetId && getOpenMemoIdsForWorkspace(target).includes(memoId))) return;
+      const memo = { ...(original.status === 'archived' ? unarchiveMemoEntity(original, deviceId) : updateMemoEntity(original, {}, deviceId)), originWorkspaceId: shared ? original.originWorkspaceId : targetId };
+      const nextMemos = { ...memos, [memoId]: memo };
+      const changed = workspaces.flatMap(ws => {
+        if (ws.id === targetId) return [{ ...ws, layout: appendMemoToTree(ws.layout, memoId), canvasItems: ws.viewMode === 'canvas' || ws.canvasItems ? ensureCanvasItemsForMemos(ws.canvasItems, [...getOpenMemoIdsForWorkspace(ws), memoId], nextMemos, 1200, settings.tileGap + 4) : undefined, updatedAt: Date.now() }];
+        if (!shared && ws.id === source) return [{ ...ws, layout: clearMemoFromTree(ws.layout, memoId), canvasItems: removeCanvasItem(ws.canvasItems, memoId), updatedAt: Date.now() }];
+        return [];
+      });
+      await requirePorts().workspaceRepo.commitChanges({ workspaces: changed, memos: [memo], operations: [
+        { entityType: 'memo', entityId: memoId, op: 'upsert' }, ...changed.map(ws => ({ entityType: 'workspace' as const, entityId: ws.id, op: 'upsert' as const })),
+      ] });
+      set(s => ({ memos: { ...s.memos, [memoId]: memo }, workspaces: s.workspaces.map(ws => changed.find(c => c.id === ws.id) ?? ws), focusedMemoId: null, syncStatus: 'local' }));
+      if (!shared) get().setActiveWorkspace(targetId);
+      scheduleAutoSync('action');
+      showToast(shared ? `${target.name}에도 같은 메모를 표시합니다.` : `${target.name} 공간으로 이동했습니다.`);
+    },
+
+    flushMemoSave: async (memoId) => {
+      let pending: Promise<void> | undefined;
+      do { pending = localMemoWrites.get(memoId); if (pending) await pending; } while (pending && localMemoWrites.get(memoId) !== pending && localMemoWrites.has(memoId));
+      if (localMemoErrors.has(memoId)) throw localMemoErrors.get(memoId);
     },
 
     addWorkspace: async (name, icon = 'folder') => {
@@ -985,8 +1070,18 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         memos: { ...s.memos, [memoId]: updated },
         syncStatus: 'local',
       }));
-      await ports.memoRepo.upsert(updated);
-      await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
+      const previous = localMemoWrites.get(memoId) ?? Promise.resolve();
+      const writing = previous.then(async () => {
+        await ports.memoRepo.upsert(updated);
+        await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
+        localMemoErrors.delete(memoId);
+      }).catch(error => {
+        localMemoErrors.set(memoId, error);
+        showToast('기기에 저장하지 못했습니다. 내용을 유지한 채 다시 시도해주세요.');
+      });
+      localMemoWrites.set(memoId, writing);
+      await writing;
+      if (localMemoWrites.get(memoId) === writing) localMemoWrites.delete(memoId);
       const isDiscreteAction =
         patch.color !== undefined ||
         patch.tags !== undefined ||
@@ -1009,7 +1104,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
       const closedMemoId = findLeafById(activeWs.layout, leafId)?.memoId ?? null;
       const closedMemo = closedMemoId ? memos[closedMemoId] : undefined;
-      const shouldPurgeEmpty = Boolean(closedMemo && isPristineEmptyMemo(closedMemo));
+      const shouldPurgeEmpty = Boolean(closedMemo && isPristineEmptyMemo(closedMemo)
+        && !workspaces.some(ws => ws.id !== activeWs.id && getOpenMemoIdsForWorkspace(ws).includes(closedMemo.id)));
 
       const nextLayout = closeLeaf(activeWs.layout, leafId, collapseSlot);
       const nextCanvasItems =
@@ -1086,7 +1182,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       if (!activeWs) return;
 
       const closingMemo = memos[memoId];
-      const shouldPurgeEmpty = Boolean(closingMemo && isPristineEmptyMemo(closingMemo));
+      const shouldPurgeEmpty = Boolean(closingMemo && isPristineEmptyMemo(closingMemo)
+        && !workspaces.some(ws => ws.id !== activeWs.id && getOpenMemoIdsForWorkspace(ws).includes(memoId)));
       const now = Date.now();
 
       const nextLayout = clearMemoFromTree(activeWs.layout, memoId);
@@ -1679,31 +1776,67 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         .map((id) => memos[id])
         .filter((m): m is Memo => Boolean(m && m.status === 'active'));
 
-      const packed = packMasonryCanvasItems(
-        activeMemos,
-        boardWidth,
-        settings.tileGap + 4,
-        activeWs.canvasItems,
-        fitContentHeight,
-      );
+      const current = ensureCanvasItemsForMemos(activeWs.canvasItems, activeMemos.map(m => m.id), memos, boardWidth, settings.tileGap + 4);
+      const packed = fitContentHeight
+        ? current.map(item => ({ ...item, height: estimateNaturalMemoHeight(memos[item.memoId]!, item.width) }))
+        : resolveCanvasOverlaps(current, undefined, settings.tileGap + 4);
       const updatedWs: Workspace = {
         ...activeWs,
         viewMode: 'canvas',
         canvasItems: packed,
+        previousCanvasItems: current.map(item => ({ ...item })),
         updatedAt: Date.now(),
       };
+      try {
+        await ports.workspaceRepo.commitChanges({ workspaces: [updatedWs], operations: [{ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' }] });
+      } catch {
+        showToast('정리를 저장하지 못했습니다. 기존 배치를 유지합니다.');
+        return;
+      }
       set((s) => ({
         workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
         syncStatus: 'local',
       }));
-      await ports.workspaceRepo.upsert(updatedWs);
-      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
       scheduleAutoSync(300);
       showToast(
         fitContentHeight
-          ? '내용 길이에 맞춰 겹치지 않게 자동 정리했습니다.'
-          : '현재 카드 크기를 유지해 겹치지 않게 정리했습니다.',
+          ? '위치를 유지하고 내용 높이만 맞췄습니다.'
+          : '메모 크기와 정상 배치를 유지하고 겹침을 해소했습니다.',
       );
+    },
+
+    repackCanvas: async (boardWidth) => {
+      const ws = getActiveWorkspace(get());
+      if (!ws) return;
+      const memos = getOpenMemoIdsForWorkspace(ws).map(id => get().memos[id]).filter((m): m is Memo => !!m && m.status === 'active');
+      const updated = { ...ws, previousCanvasItems: ws.canvasItems?.map(i => ({ ...i })) ?? [], canvasItems: packMasonryCanvasItems(memos, boardWidth, get().settings.tileGap + 4, ws.canvasItems, false), updatedAt: Date.now() };
+      try {
+        await requirePorts().workspaceRepo.commitChanges({ workspaces: [updated], operations: [{ entityType: 'workspace', entityId: ws.id, op: 'upsert' }] });
+      } catch {
+        showToast('재배치를 저장하지 못했습니다. 기존 배치를 유지합니다.');
+        return;
+      }
+      set(s => ({ workspaces: s.workspaces.map(w => w.id === ws.id ? updated : w), syncStatus: 'local' }));
+      scheduleAutoSync('action');
+      showToast('전체를 재배치했습니다. 직전 정리로 되돌릴 수 있습니다.');
+    },
+
+    undoCanvasArrange: async () => {
+      const ws = getActiveWorkspace(get());
+      if (!ws?.previousCanvasItems) return;
+      const open = new Set(getOpenMemoIdsForWorkspace(ws));
+      const restored = ws.previousCanvasItems.filter(i => open.has(i.memoId) && get().memos[i.memoId]?.status === 'active');
+      const next = ensureCanvasItemsForMemos(restored, [...open], get().memos);
+      const updated = { ...ws, canvasItems: next, previousCanvasItems: undefined, updatedAt: Date.now() };
+      try {
+        await requirePorts().workspaceRepo.commitChanges({ workspaces: [updated], operations: [{ entityType: 'workspace', entityId: ws.id, op: 'upsert' }] });
+      } catch {
+        showToast('복원한 배치를 저장하지 못했습니다. 다시 시도해주세요.');
+        return;
+      }
+      set(s => ({ workspaces: s.workspaces.map(w => w.id === ws.id ? updated : w), syncStatus: 'local' }));
+      scheduleAutoSync('action');
+      showToast('직전 정리 전 배치로 복원했습니다.');
     },
 
     splitPane: async (leafId, dir) => {
@@ -2241,4 +2374,8 @@ export const MEMO_COLOR_OPTIONS: Array<{ id: MemoColor; name: string; dot: strin
   { id: 'sky', name: '스카이', dot: '#38bdf8' },
   { id: 'peach', name: '피치', dot: '#fb923c' },
   { id: 'lavender', name: '라벤더', dot: '#c084fc' },
+  { id: 'rose', name: '로즈', dot: 'var(--memo-dot-rose)' },
+  { id: 'coral', name: '코랄', dot: 'var(--memo-dot-coral)' },
+  { id: 'sand', name: '샌드', dot: 'var(--memo-dot-sand)' },
+  { id: 'gray', name: '그레이', dot: 'var(--memo-dot-gray)' },
 ];

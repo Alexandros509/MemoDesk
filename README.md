@@ -13,8 +13,8 @@
 [![License](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-6366F1?style=flat-square)](./LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-x64_.exe_%2F_.msi-0078D4?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-APK_7.0%2B-16A34A?style=flat-square&logo=android&logoColor=white)
-![Vitest](https://img.shields.io/badge/Unit-Vitest_46%2F46-16A34A?style=flat-square&logo=vitest&logoColor=white)
-![Playwright](https://img.shields.io/badge/E2E-Playwright_11%2F11-059669?style=flat-square)
+![Vitest](https://img.shields.io/badge/Unit-Vitest_59%2F59-16A34A?style=flat-square&logo=vitest&logoColor=white)
+![Playwright](https://img.shields.io/badge/E2E-Playwright_19%2F19-059669?style=flat-square)
 
 ![React](https://img.shields.io/badge/React-19-087EA4?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
@@ -137,9 +137,9 @@
 <tr>
 <td width="42%" valign="middle">
 
-### 2. 자유 크기 스티커 보드 &amp; 1클릭 Masonry 정리
+### 2. 자유 크기 스티커 보드 &amp; 배치를 보존하는 겹침 해소
 
-작업공간별로 **분할 ↔ 자유 크기** 모드를 즉시 전환합니다. 메모마다 원하는 가로·세로 크기로 자유롭게 조절하고, 하단 가장자리 더블클릭으로 내용 길이에 맞추거나 우하단 **자동 정리 · 내용 맞춤**으로 겹치지 않게 정렬합니다.
+작업공간별로 **분할 ↔ 자유 크기** 모드를 즉시 전환합니다. 기본 **겹침 해소**는 메모 크기와 정상 위치를 보존하며, **전체 재배치**와 **내용 높이 맞춤**은 별도 도구입니다. 직전 정리 전 배치를 공간별 1회 저장해 재시작 후에도 복원합니다. 창을 좁히면 화면에 맞춰 임시 이동하고, 다시 넓히면 직접 바꾸지 않은 배치를 복원합니다.
 
 </td>
 <td width="58%">
@@ -167,7 +167,7 @@ PC·모바일 각각 독립적으로 **스마트 권장 / 앱 전환 시만 / �
 
 ### 4. 3종 테마 · 모바일 키보드 툴바 &amp; 인앱 1클릭 업데이터
 
-`밝음 · 종이색(미세 그레인) · 어둠` 3종 테마에서도 개별 메모 색상(6종)은 유지됩니다. Android에서는 타이핑 시 상단·FAB 자동 숨김 + 키보드 위 슬림 바(`↩ B ☑ • ⤢ 완료`), 헤더 더블탭 확대, Pull-to-Refresh 동기화, PC·Android 인앱 자동 업데이터를 제공합니다.
+`밝음 · 종이색(미세 그레인) · 어둠` 3종 테마에서도 개별 메모 색상(10종)은 유지됩니다. Android에서는 타이핑 시 상단·FAB 자동 숨김 + 키보드 위 슬림 바(`↩ B ☑ • ⤢ 완료`), 헤더 더블탭 확대, Pull-to-Refresh 동기화, PC·Android 인앱 자동 업데이터를 제공합니다. `완료`는 로컬 저장 성공 후 목록으로 복귀하며 실패하면 편집 상태를 유지합니다.
 
 </td>
 <td width="58%">
@@ -206,7 +206,7 @@ MemoDesk/
 │   └── presentation/    # PC(shadcn+Untitled UI SVG+TipTap) · Freeform 보드 · Mobile Material 3 + 키보드 툴바
 ├── src-tauri/           # Rust 프레임리스 창 · 단일 인스턴스 · 트레이 · 전역 단축키 · Loopback OAuth · Ed25519 업데이터
 ├── android/             # Capacitor 8 Android 프로젝트 · ApkUpdaterPlugin.java · Adaptive Icon
-├── tests/               # Vitest 단위/통합 (46개) + Playwright E2E (11개)
+├── tests/               # Vitest 단위/통합 (59개) + Playwright E2E (19개)
 └── firestore.rules      # UID 본인 격리 Firestore 보안 규칙
 ```
 
@@ -286,7 +286,7 @@ MemoDesk/
 npm install
 npm run dev
 
-# 2. 전체 품질 검증 (TypeScript strict + ESLint 계층 검사 + Vitest 46개 + 프로덕션 빌드)
+# 2. 전체 품질 검증 (TypeScript strict + ESLint 계층 검사 + Vitest 59개 + 프로덕션 빌드)
 npm run verify
 npm run test:e2e
 ```
@@ -336,6 +336,10 @@ Set-Location android
 <a id="shortcuts"></a>
 ## ⌨️ 단축키 · 제스처 & 환경 설정
 
+상단 **도움말(?)** 또는 `Ctrl+K`의 **도움말·단축키·태그 설정**에서 안내와 추천 태그 규칙을 엽니다. 추천은 기존 태그·등록한 키워드로 기기 안에서 계산하며, 누를 때만 적용합니다.
+
+메모의 **⋯ → 공간으로 이동**은 출발 공간에서 메모를 옮깁니다. **다른 공간에도 표시**는 같은 원본을 함께 보여주므로 내용 수정이 공유됩니다. 보관함이나 보드의 메모를 공간 탭에 드래그해도 이동할 수 있습니다. 공간 탭의 **⋯**에서 이름 변경·삭제를 실행하며, 마지막 공간은 남기고 메모는 보존합니다.
+
 | 단축키 / 제스처 | 동작 |
 | :--- | :--- |
 | `Ctrl + K` | 커맨드 팔레트 (메모 검색·열기, 보드 전환, 프리셋, 테마, 동기화, 업데이트 확인) |
@@ -343,6 +347,7 @@ Set-Location android
 | `Ctrl + Alt + M` | 시스템 트레이에서 MemoDesk 창 전역 소환 / 숨기기 (PC 네이티브) |
 | `F11` / 상단 빈 영역 더블클릭 | 전체화면 전환 / 작업표시줄 유지 창 최대화·복원 (`□` ↔ `❐`) |
 | `Esc` | 집중 확대 모드 · 커맨드 팔레트 · 동기화 모달 닫기 |
+| 본문 첫 화면 줄 `↑` / 제목 `↓` | 같은 메모의 제목 / 본문으로 이동 (IME 조합 중 제외) |
 | `Alt + 카드 드래그` / 하단 경계 더블클릭 | 자유 크기 보드 1px 정밀 이동 / 카드 세로 높이 내용 자동 맞춤 |
 | 모바일 헤더 더블 탭 / 목록 아래로 당기기 | 전체화면 집중 편집 확대·복귀 / Pull-to-Refresh 즉시 클라우드 동기화 |
 
@@ -360,8 +365,8 @@ Set-Location android
 | :--- | :---: | :--- |
 | **TypeScript Strict** | **0 errors** | `noUncheckedIndexedAccess` 포함 전체 엄격 검사 |
 | **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
-| **Vitest 단위 · 통합** | **9개 파일 · 46/46 PASS** | 분할 트리·빈 칸 정리, 자유 보드, 빈 메모·휴지통 일괄 정리, 동기화·삭제 연동·Outbox 경합, 기기 로컬 저메모리 격리, Markdown 변환·이스케이프, 버전 비교 |
-| **Playwright E2E** | **11/11 PASS** | Edge WebView2 기준 1클릭 편집·Markdown 왕복·이스케이프·PNG 종이 질감·`data-low-memory` 블러 해제·`Ctrl+Shift+S` 분리·빈 칸 정리·휴지통 일괄 정리·모바일 키보드 툴바 |
+| **Vitest 단위 · 통합** | **10개 파일 · 59/59 PASS** | 기존 검증 + 이동·공간 삭제 트랜잭션, 저장 실패·재시도, 배치 복원, 화면 맞춤, 추천 태그 |
+| **Playwright E2E** | **19/19 PASS** | Microsoft Edge 기준 기존 편집·보관함·동기화 UI + 방향키, 이동·공간 편집, 재시작 후 정리 복원, 좁은 창·툴바, 태그·색상, 모바일 저장 실패·재시도·메모 간 편집 격리 |
 | **Windows 릴리스 번들** | **NSIS 3.57 MiB · MSI 5.25 MiB** | Tauri 2.0 최적화 릴리스 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
 | **Android 릴리스 APK** | **서명 APK 5.54 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` 검증 완료) |
 

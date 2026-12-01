@@ -8,7 +8,7 @@ import type {
   WorkspaceId,
 } from '../value-objects/ids';
 
-export type MemoColor = 'default' | 'butter' | 'mint' | 'sky' | 'peach' | 'lavender';
+export type MemoColor = 'default' | 'butter' | 'mint' | 'sky' | 'peach' | 'lavender' | 'rose' | 'coral' | 'sand' | 'gray';
 export type MemoStatus = 'active' | 'archived' | 'trashed';
 export type SplitDirection = 'row' | 'col';
 export type WorkspaceIcon = 'briefcase' | 'lightbulb' | 'home' | 'folder';
@@ -71,6 +71,8 @@ export interface Workspace {
   viewMode?: BoardViewMode;
   layout: SplitNode;
   canvasItems?: CanvasMemoItem[];
+  /** Last explicit arrangement only; viewport fitting never changes this snapshot. */
+  previousCanvasItems?: CanvasMemoItem[];
   updatedAt: number;
 }
 
@@ -87,7 +89,10 @@ export interface AppearanceSettings {
   lineHeight: number;
   tileGap: number;
   defaultMemoColor: MemoColor;
+  tagRules?: TagRule[];
 }
+
+export interface TagRule { tag: string; keywords: string[] }
 
 export interface OutboxOperation {
   id: string;

@@ -7,6 +7,8 @@ import {
 import type { Memo } from '@/domain/models/types';
 import { asLeafId, asMemoId, type LeafId } from '@/domain/value-objects/ids';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
+import { MemoActions } from './MemoActions';
+import { MemoTagSuggestions } from './MemoTagSuggestions';
 import { Icon } from '../icons/UntitledIcons';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
 
@@ -47,10 +49,10 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
     setDragOver(false);
     const droppedMemoId = e.dataTransfer.getData('text/memo-id');
     const sourceLeafId = e.dataTransfer.getData('text/source-leaf-id');
-    if (droppedMemoId) {
-      void openMemoInBoard(asMemoId(droppedMemoId), leafId);
-    } else if (sourceLeafId && sourceLeafId !== leafId) {
+    if (sourceLeafId && sourceLeafId !== leafId) {
       void swapLeaves(asLeafId(sourceLeafId), leafId);
+    } else if (droppedMemoId) {
+      void openMemoInBoard(asMemoId(droppedMemoId), leafId);
     }
   };
 
@@ -85,7 +87,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
         <div
           draggable
           title={`드래그해 다른 메모 칸과 위치 맞바꾸기 · 마지막 수정: ${new Date(memo.updatedAt).toLocaleString('ko-KR')}`}
-          onDragStart={(e) => e.dataTransfer.setData('text/source-leaf-id', leafId)}
+          onDragStart={(e) => { e.dataTransfer.setData('text/source-leaf-id', leafId); e.dataTransfer.setData('text/memo-id', memo.id); e.dataTransfer.setData('text/source-workspace-id', useMemoDeskStore.getState().activeWorkspaceId ?? ''); }}
           className="inline-flex min-w-0 cursor-grab items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg-muted)] opacity-55 select-none group-hover:opacity-95 group-focus-within:opacity-95"
         >
           <span
@@ -173,7 +175,9 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
       </div>
 
       {/* Inline borderless title */}
+      <div className="memo-context-actions"><MemoActions memoId={memo.id}/></div>
       <input
+        data-memo-title
         type="text"
         value={memo.title}
         placeholder="제목 (선택)"
@@ -195,6 +199,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
       />
 
       {/* Compact Tag + Formatting Footer */}
+      <MemoTagSuggestions memo={memo}/>
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-500/10 px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-1">
           {memo.tags.map((tag) => (

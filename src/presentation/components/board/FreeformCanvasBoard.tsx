@@ -1,11 +1,14 @@
 import type { Editor } from '@tiptap/react';
-import { useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import {
   MEMO_COLOR_OPTIONS,
   useMemoDeskStore,
 } from '@/application/store/useMemoDeskStore';
 import type { CanvasMemoItem, Memo, Workspace } from '@/domain/models/types';
-import { asMemoId } from '@/domain/value-objects/ids';
+import { asMemoId, asWorkspaceId } from '@/domain/value-objects/ids';
+import { projectCanvasToViewport } from '@/domain/services/canvasLayout';
+import { MemoActions } from './MemoActions';
+import { MemoTagSuggestions } from './MemoTagSuggestions';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
 import { Icon } from '../icons/UntitledIcons';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
@@ -68,10 +71,17 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       );
     };
 
-    const onUp = () => {
+    const onUp = (event: globalThis.PointerEvent) => {
       setDragging(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      const targetId = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-workspace-drop]')?.dataset.workspaceDrop;
+      if (targetId && targetId !== useMemoDeskStore.getState().activeWorkspaceId) {
+        void useMemoDeskStore.getState().transferMemo(memo.id, asWorkspaceId(targetId)).catch(() => {
+          useMemoDeskStore.setState({ toast: { id: Date.now(), message: '메모를 이동하지 못했습니다. 다시 시도해주세요.' } });
+        });
+        return;
+      }
       void commitLayout();
     };
 
@@ -91,8 +101,10 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
 
     const startClientX = e.clientX;
     const startClientY = e.clientY;
-    const originW = item.width;
-    const originH = item.height;
+    const current = useMemoDeskStore.getState();
+    const canonical = current.workspaces.find(ws => ws.id === current.activeWorkspaceId)?.canvasItems?.find(i => i.memoId === memo.id);
+    const originW = axes === 'y' ? canonical?.width ?? item.width : item.width;
+    const originH = axes === 'x' ? canonical?.height ?? item.height : item.height;
 
     const onMove = (ev: globalThis.PointerEvent) => {
       const nextW =
@@ -232,7 +244,9 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       </div>
 
       {/* Inline borderless title */}
+      <div className="memo-context-actions"><MemoActions memoId={memo.id}/></div>
       <input
+        data-memo-title
         type="text"
         value={memo.title}
         placeholder="제목 (선택)"
@@ -254,6 +268,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       />
 
       {/* Compact Tag + Quick Formatting Footer */}
+      <MemoTagSuggestions memo={memo}/>
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-500/10 px-2.5 py-1 pr-5">
         <div className="flex flex-wrap items-center gap-1">
           {memo.tags.map((tag) => (
@@ -373,15 +388,25 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const autoArrangeCanvas = useMemoDeskStore((s) => s.autoArrangeCanvas);
+  const undoArrange = useMemoDeskStore(s => s.undoCanvasArrange);
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
+  const [boardWidth, setBoardWidth] = useState(0);
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setBoardWidth(el.clientWidth));
+    setBoardWidth(el.clientWidth); observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-  const items = (workspace.canvasItems ?? []).filter((item) => {
+  const canonicalItems = (workspace.canvasItems ?? []).filter((item) => {
     const m = memos[item.memoId];
     return Boolean(m && m.status === 'active');
   });
+  const items = projectCanvasToViewport(canonicalItems, boardWidth);
 
   const maxRight = items.reduce((m, i) => Math.max(m, i.x + i.width), 0);
   const maxBottom = items.reduce((m, i) => Math.max(m, i.y + i.height), 0);
@@ -420,7 +445,7 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
         <div
           className="relative min-h-full min-w-full"
           style={{
-            width: maxRight > 0 ? `max(100%, ${maxRight + 48}px)` : '100%',
+            width: maxRight > 0 ? `max(100%, ${maxRight + 14}px)` : '100%',
             height: maxBottom > 0 ? `max(100%, ${maxBottom + 120}px)` : '100%',
           }}
         >
@@ -473,7 +498,7 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
             title="현재 카드 높이를 유지하며 겹치지 않게 정리"
             onClick={() => void autoArrangeCanvas(getBoardWidth(), false)}
           >
-            <Icon name="stickyBoard" size={13} /> 자동 정리
+            <Icon name="stickyBoard" size={13} /> 겹침 해소
           </Button>
           <Button
             variant="ghost"
@@ -483,8 +508,9 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
             title="각 메모 내용 길이에 맞춰 세로 크기를 조절하고 겹치지 않게 정리"
             onClick={() => void autoArrangeCanvas(getBoardWidth(), true)}
           >
-            <Icon name="fitHeight" size={13} /> 내용 맞춤
+            <Icon name="fitHeight" size={13} /> 내용 높이 맞춤
           </Button>
+          <Button disabled={!workspace.previousCanvasItems} title="직전 정리 전 위치·크기로 복원" onClick={() => void undoArrange()}><Icon name="undo" size={13}/>되돌리기</Button>
         </div>
       </div>
 
@@ -507,6 +533,7 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
             className="memo-surface mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col overflow-hidden rounded-xl border border-[var(--border)] shadow-sm"
           >
             <input
+              data-memo-title
               type="text"
               value={focusedMemo.title}
               placeholder="제목"

@@ -11,6 +11,10 @@ import { formatRelativeTime } from '../board/MemoTileCard';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
 import { Icon } from '../icons/UntitledIcons';
 import { SidebarForge } from '../sidebar/SidebarForge';
+import { MemoActions } from '../board/MemoActions';
+import { MemoTagSuggestions } from '../board/MemoTagSuggestions';
+import { WorkspaceTab } from '../desktop/WorkspaceTab';
+import { tipTapHtmlToMarkdown } from '../editor/markdownCodec';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
 
 const MOBILE_PLACEHOLDER = '여기를 탭해 바로 작성하세요... (- [ ] 체크박스)';
@@ -20,9 +24,11 @@ interface MobileEditorToolbarProps {
   editor: Editor | null;
   onExpand?: () => void;
   onDone: () => void;
+  saving?: boolean;
+  error?: string;
 }
 
-function MobileEditorToolbar({ editor, onExpand, onDone }: MobileEditorToolbarProps) {
+function MobileEditorToolbar({ editor, onExpand, onDone, saving = false, error = '' }: MobileEditorToolbarProps) {
   const preventFocusLoss = (e: { preventDefault: () => void }) => {
     e.preventDefault();
   };
@@ -30,8 +36,9 @@ function MobileEditorToolbar({ editor, onExpand, onDone }: MobileEditorToolbarPr
   return (
     <div
       data-testid="mobile-editor-toolbar"
-      className="relative z-25 flex shrink-0 items-center justify-between gap-1 border-t border-[var(--border)] bg-[var(--bg-chrome)] px-2.5 py-1.5 backdrop-blur-md"
+      className="relative z-25 flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-[var(--border)] bg-[var(--bg-chrome)] px-2.5 py-1.5 backdrop-blur-md"
     >
+      {error && <p role="alert" className="w-full text-xs text-[var(--danger)]">{error}</p>}
       <div className="flex items-center gap-1">
         <Button
           size="icon"
@@ -97,12 +104,13 @@ function MobileEditorToolbar({ editor, onExpand, onDone }: MobileEditorToolbarPr
           size="sm"
           variant="primary"
           data-testid="mobile-edit-done-btn"
+          disabled={saving}
           onMouseDown={preventFocusLoss}
           onPointerDown={preventFocusLoss}
           onClick={onDone}
         >
           <Icon name="check" size={13} />
-          <span>완료</span>
+          <span>{saving ? '저장 중…' : '완료'}</span>
         </Button>
       </div>
     </div>
@@ -121,7 +129,6 @@ export function MobileM3Shell() {
   const focusedMemoId = useMemoDeskStore((s) => s.focusedMemoId);
   const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
 
-  const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
   const sidebarOpen = useMemoDeskStore((s) => s.sidebarOpen);
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
@@ -138,12 +145,17 @@ export function MobileM3Shell() {
   const [editingMemoId, setEditingMemoId] = useState<MemoId | null>(null);
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
   const [focusedEditor, setFocusedEditor] = useState<Editor | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [pullDistance, setPullDistance] = useState(0);
 
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const pullStartYRef = useRef<number | null>(null);
   const lastHeaderTapRef = useRef<{ id: string; time: number }>({ id: '', time: 0 });
   const blurGraceTimerRef = useRef<number | null>(null);
+  const focusScrollRef = useRef(0);
+  const inlineEditorsRef = useRef(new Map<MemoId, Editor>());
+  useEffect(() => { if (focusedMemoId) focusScrollRef.current = mainScrollRef.current?.scrollTop ?? 0; }, [focusedMemoId]);
 
   useEffect(() => {
     return () => {
@@ -191,7 +203,7 @@ export function MobileM3Shell() {
     }
     setFabOpen(false);
     setEditingMemoId(memoId);
-    if (editorInstance) setActiveEditor(editorInstance);
+    setActiveEditor(editorInstance ?? inlineEditorsRef.current.get(memoId) ?? null);
   };
 
   const scheduleInlineBlurCheck = () => {
@@ -210,7 +222,14 @@ export function MobileM3Shell() {
     }, 180);
   };
 
-  const finishMobileEditing = () => {
+  const finishMobileEditing = async () => {
+    if (saving) return;
+    const memoId = focusedMemoId ?? editingMemoId;
+    if (!memoId) return;
+    const editor = focusedMemoId ? focusedEditor : activeEditor;
+    const retry = !!saveError;
+    const scrollTop = focusedMemoId ? focusScrollRef.current : mainScrollRef.current?.scrollTop ?? 0;
+    setSaving(true); setSaveError('');
     if (blurGraceTimerRef.current !== null) {
       window.clearTimeout(blurGraceTimerRef.current);
       blurGraceTimerRef.current = null;
@@ -218,9 +237,23 @@ export function MobileM3Shell() {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    setEditingMemoId(null);
-    setActiveEditor(null);
-    notifyEditorBlur();
+    if (blurGraceTimerRef.current !== null) { window.clearTimeout(blurGraceTimerRef.current); blurGraceTimerRef.current = null; }
+    try {
+      await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+      if (editor) {
+        const contentMd = tipTapHtmlToMarkdown(editor.getHTML());
+        if (retry || contentMd !== useMemoDeskStore.getState().memos[memoId]?.contentMd) await updateMemo(memoId, { contentMd });
+      } else if (retry) {
+        await updateMemo(memoId, { title: useMemoDeskStore.getState().memos[memoId]?.title ?? '' });
+      }
+      await useMemoDeskStore.getState().flushMemoSave(memoId);
+      setEditingMemoId(null); setActiveEditor(null); setFocusedEditor(null); setFocusedMemoId(null);
+      notifyEditorBlur();
+      window.requestAnimationFrame(() => { if (mainScrollRef.current) mainScrollRef.current.scrollTop = scrollTop; });
+    } catch {
+      setSaveError('기기에 저장하지 못했습니다. 내용을 유지한 채 다시 시도해주세요.');
+      editor?.commands.focus();
+    } finally { setSaving(false); }
   };
 
   const handleHeaderTap = (targetId: string, onDoubleTap: () => void, eventTarget: EventTarget) => {
@@ -351,24 +384,9 @@ export function MobileM3Shell() {
 
           {/* Material 3 Workspace Filter Chips */}
           <div className="relative z-10 flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2">
-            {workspaces.map((ws) => {
-              const isActive = activeWs?.id === ws.id;
-              return (
-                <button
-                  key={ws.id}
-                  type="button"
-                  onClick={() => setActiveWorkspace(ws.id)}
-                  className={`inline-flex h-7.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${
-                    isActive
-                      ? 'bg-[var(--m3-primary-container)] font-semibold text-[var(--m3-on-primary-container)]'
-                      : 'border border-[var(--m3-outline)] bg-transparent text-[var(--fg-muted)]'
-                  }`}
-                >
-                  <Icon name={isActive ? 'check' : ws.icon} size={13} />
-                  <span>{ws.name}</span>
-                </button>
-              );
-            })}
+            {workspaces.map(ws => <WorkspaceTab key={ws.id} workspace={ws} mobile/>)}
+            <Button size="xsIcon" aria-label="새 작업공간 추가" onClick={() => void useMemoDeskStore.getState().addWorkspace()}><Icon name="plus" size={13}/></Button>
+            <Button size="xsIcon" aria-label="도움말·단축키·태그 설정" onClick={() => useMemoDeskStore.getState().setHelpOpen(true)}><Icon name="help" size={14}/></Button>
           </div>
         </>
       )}
@@ -475,6 +493,7 @@ export function MobileM3Shell() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-0.5">
+                    <MemoActions memoId={memo.id}/>
                     <Button
                       size="xsIcon"
                       aria-label="전체화면 확대"
@@ -504,6 +523,7 @@ export function MobileM3Shell() {
                 </div>
 
                 <input
+                  data-memo-title
                   type="text"
                   value={memo.title}
                   placeholder="제목 (선택)"
@@ -514,6 +534,7 @@ export function MobileM3Shell() {
                 />
                 <MemoMarkdownEditor
                   memoId={`mobile-${memo.id}`}
+                  onEditorReady={editor => { if (editor) inlineEditorsRef.current.set(memo.id, editor); else inlineEditorsRef.current.delete(memo.id); }}
                   contentMd={memo.contentMd}
                   onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}
                   onFocusEditor={(ed) => markInlineFocus(memo.id, ed)}
@@ -522,6 +543,7 @@ export function MobileM3Shell() {
                   autoGrow
                   className="px-3 pt-1 pb-3.5"
                 />
+                <MemoTagSuggestions memo={memo}/>
               </article>
             );
           })
@@ -532,6 +554,8 @@ export function MobileM3Shell() {
       {isTypingInline && (
         <MobileEditorToolbar
           editor={activeEditor}
+          saving={saving}
+          error={saveError}
           onExpand={
             editingMemoId
               ? () => {
@@ -683,6 +707,7 @@ export function MobileM3Shell() {
               className="memo-surface flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--m3-outline)]"
             >
               <input
+                data-memo-title
                 type="text"
                 value={focusedMemo.title}
                 placeholder="제목"
@@ -700,17 +725,15 @@ export function MobileM3Shell() {
                 className="px-4 pb-6"
                 autoFocus
               />
+              <MemoTagSuggestions memo={focusedMemo}/>
             </div>
           </div>
 
           <MobileEditorToolbar
             editor={focusedEditor}
-            onDone={() => {
-              if (document.activeElement instanceof HTMLElement) {
-                document.activeElement.blur();
-              }
-              notifyEditorBlur();
-            }}
+            saving={saving}
+            error={saveError}
+            onDone={() => void finishMobileEditing()}
           />
         </div>
       )}

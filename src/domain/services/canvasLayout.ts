@@ -228,3 +228,43 @@ export function removeCanvasItem(items: CanvasMemoItem[] | undefined, memoId: Me
   if (!items) return [];
   return items.filter((item) => item.memoId !== memoId);
 }
+
+/** Keep unaffected geometry. Reposition only overflowing/overlapping cards, with stable ordering. */
+export function resolveCanvasOverlaps(items: CanvasMemoItem[], boardWidth?: number, gap = 12): CanvasMemoItem[] {
+  const bounded = boardWidth !== undefined;
+  const right = Math.max(1, (boardWidth ?? Infinity) - CANVAS_PADDING);
+  const overlaps = (a: CanvasMemoItem, b: CanvasMemoItem) =>
+    a.x < b.x + b.width + gap && a.x + a.width + gap > b.x &&
+    a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
+  const fits = (a: CanvasMemoItem) => a.x >= 0 && a.x + a.width <= right;
+  const settled: CanvasMemoItem[] = [];
+  // In-bounds cards anchor the projection; overflowing cards move around them.
+  const ordered = [...items].sort((a, b) =>
+    (bounded ? Number(!fits(a)) - Number(!fits(b)) : 0) || a.y - b.y || a.x - b.x || a.memoId.localeCompare(b.memoId));
+  for (const original of ordered) {
+    const width = bounded ? Math.min(original.width, Math.max(1, right - CANVAS_PADDING)) : original.width;
+    let next = { ...original, width, x: bounded ? Math.max(0, Math.min(original.x, right - width)) : original.x };
+    if (settled.some(item => overlaps(next, item))) {
+      const xs = [next.x, CANVAS_PADDING, ...settled.flatMap(item => [item.x + item.width + gap, item.x - width - gap])];
+      const ys = [next.y, CANVAS_PADDING, ...settled.map(item => item.y + item.height + gap)];
+      const candidates: CanvasMemoItem[] = [];
+      for (const x of xs) for (const y of ys) {
+        const candidate = { ...next, x, y };
+        if (x < 0 || y < 0 || (bounded && !fits(candidate)) || settled.some(item => overlaps(candidate, item))) continue;
+        candidates.push(candidate);
+      }
+      candidates.sort((a, b) =>
+        (Math.abs(a.x - original.x) + Math.abs(a.y - original.y)) - (Math.abs(b.x - original.x) + Math.abs(b.y - original.y)) || a.y - b.y || a.x - b.x);
+      next = candidates[0] ?? { ...next, x: CANVAS_PADDING, y: Math.max(CANVAS_PADDING, ...settled.map(item => item.y + item.height + gap)) };
+    }
+    settled.push(next);
+  }
+  const byId = new Map(settled.map(item => [item.memoId, item]));
+  return items.map(item => byId.get(item.memoId)!);
+}
+
+/** Viewport-only projection: leaves valid manual overlaps/coordinates untouched until fitting is needed. */
+export function projectCanvasToViewport(items: CanvasMemoItem[], boardWidth: number, gap = 12): CanvasMemoItem[] {
+  if (boardWidth <= 0 || items.every(item => item.x + item.width <= boardWidth - CANVAS_PADDING)) return items;
+  return resolveCanvasOverlaps(items, boardWidth, gap);
+}

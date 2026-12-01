@@ -66,6 +66,16 @@ export class DexieWorkspaceRepository implements WorkspaceRepository {
   async delete(workspaceId: WorkspaceId): Promise<void> {
     await this.db.workspaces.delete(workspaceId);
   }
+
+  async commitChanges(change: Parameters<WorkspaceRepository['commitChanges']>[0]): Promise<void> {
+    await this.db.transaction('rw', this.db.workspaces, this.db.memos, this.db.outbox, async () => {
+      if (change.workspaces.length) await this.db.workspaces.bulkPut(change.workspaces);
+      if (change.memos?.length) await this.db.memos.bulkPut(change.memos);
+      if (change.deleteIds?.length) await this.db.workspaces.bulkDelete(change.deleteIds);
+      const outbox = new DexieOutboxAdapter(this.db);
+      for (const op of change.operations) await outbox.enqueue(op);
+    });
+  }
 }
 
 export class DexieLayoutPresetRepository implements LayoutPresetRepository {

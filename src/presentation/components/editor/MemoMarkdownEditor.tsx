@@ -4,6 +4,7 @@ import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { Selection } from '@tiptap/pm/state';
 import { useEffect, useRef } from 'react';
 import { markdownToTipTapHtml, tipTapHtmlToMarkdown } from './markdownCodec';
 
@@ -61,6 +62,16 @@ export function MemoMarkdownEditor({
     ],
     content: markdownToTipTapHtml(contentMd),
     editorProps: {
+      handleKeyDown(view, event) {
+        if (event.key !== 'ArrowUp' || event.isComposing || view.composing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !view.state.selection.empty) return false;
+        if (!view.endOfTextblock('up')) return false;
+        const first = view.coordsAtPos(Selection.atStart(view.state.doc).from);
+        if (view.coordsAtPos(view.state.selection.from).top > first.bottom) return false;
+        const title = view.dom.closest('.memo-surface, [data-mobile-card="true"]')?.querySelector<HTMLInputElement>('input[data-memo-title]');
+        if (!title) return false;
+        title.focus(); title.setSelectionRange(title.value.length, title.value.length);
+        return true;
+      },
       attributes: {
         class: 'memodesk-tiptap',
         'data-testid': `memo-editor-${memoId}`,
@@ -96,6 +107,18 @@ export function MemoMarkdownEditor({
     onEditorReady?.(editor ?? null);
     return () => onEditorReady?.(null);
   }, [editor, onEditorReady]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const title = editor.view.dom.closest('.memo-surface, [data-mobile-card="true"]')?.querySelector<HTMLInputElement>('input[data-memo-title]');
+    if (!title) return;
+    const navigate = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown' || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || title.selectionStart !== title.selectionEnd) return;
+      event.preventDefault(); editor.commands.focus('start');
+    };
+    title.addEventListener('keydown', navigate);
+    return () => title.removeEventListener('keydown', navigate);
+  }, [editor]);
 
   // Sync external updates (e.g., switching tabs, conflict resolution, backup import, undo)
   useEffect(() => {

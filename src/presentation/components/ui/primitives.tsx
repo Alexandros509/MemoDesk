@@ -4,6 +4,7 @@ import * as SliderPrimitive from '@radix-ui/react-slider';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx, type ClassValue } from 'clsx';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { twMerge } from 'tailwind-merge';
 
 export function cn(...inputs: ClassValue[]) {
@@ -11,7 +12,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
   {
     variants: {
       variant: {
@@ -46,14 +47,23 @@ export interface ButtonProps
     VariantProps<typeof buttonVariants> {}
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, type = 'button', ...props }, ref) => (
-    <button
+  ({ className, variant, size, type = 'button', title, onMouseEnter, onMouseLeave, onFocus, onBlur, ...props }, ref) => {
+    const [tip, setTip] = React.useState<{ x: number; y: number } | null>(null);
+    const id = React.useId();
+    const show = (el: HTMLButtonElement) => { if (!title) return; const rect = el.getBoundingClientRect(); setTip({ x: Math.max(8, Math.min(rect.left, window.innerWidth - 250)), y: rect.bottom + 6 }); };
+    return <><button
       ref={ref}
       type={type}
       className={cn(buttonVariants({ variant, size }), className)}
+      aria-label={props['aria-label'] ?? title}
+      aria-describedby={tip ? id : props['aria-describedby']}
+      onMouseEnter={e => { show(e.currentTarget); onMouseEnter?.(e); }}
+      onMouseLeave={e => { setTip(null); onMouseLeave?.(e); }}
+      onFocus={e => { show(e.currentTarget); onFocus?.(e); }}
+      onBlur={e => { setTip(null); onBlur?.(e); }}
       {...props}
-    />
-  ),
+    />{tip && title && createPortal(<span id={id} role="tooltip" className="app-tooltip" style={{ left: tip.x, top: tip.y }}>{title}</span>, document.body)}</>;
+  },
 );
 Button.displayName = 'Button';
 

@@ -1,0 +1,39 @@
+import { useState } from 'react';
+import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
+import { asWorkspaceId, type MemoId } from '@/domain/value-objects/ids';
+import { collectLeafMemoIds } from '@/domain/services/splitTree';
+import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
+import { Icon } from '../icons/UntitledIcons';
+
+export function MemoActions({ memoId }: { memoId: MemoId }) {
+  const workspaces = useMemoDeskStore(s => s.workspaces);
+  const activeId = useMemoDeskStore(s => s.activeWorkspaceId);
+  const transfer = useMemoDeskStore(s => s.transferMemo);
+  const holders = workspaces.filter(ws => collectLeafMemoIds(ws.layout).includes(memoId) || ws.canvasItems?.some(i => i.memoId === memoId));
+  const [sourceChoice, setSourceChoice] = useState('');
+  const source = holders.some(ws => ws.id === sourceChoice) ? sourceChoice
+    : holders.some(ws => ws.id === activeId) ? activeId : holders.length === 1 ? holders[0]!.id : null;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (id: typeof activeId, shared: boolean) => {
+    if (!id) return;
+    setBusy(true); setError('');
+    try { await transfer(memoId, id, shared, source ? asWorkspaceId(source) : undefined); setSourceChoice(''); setOpen(false); }
+    catch { setError('이동을 저장하지 못했습니다. 다시 시도해주세요.'); }
+    finally { setBusy(false); }
+  };
+  return <Popover open={open} onOpenChange={value => { setOpen(value); if (value) { setSourceChoice(''); setError(''); } }}>
+    <PopoverTrigger asChild><Button size="xsIcon" onClick={e => e.stopPropagation()} aria-label="메모 이동·다른 공간에도 표시" title="메모 이동·다른 공간에도 표시"><Icon name="more" size={14} /></Button></PopoverTrigger>
+    <PopoverContent className="memo-actions-menu" onClick={e => e.stopPropagation()}>
+      <p className="mb-2 font-semibold">공간으로 이동</p>
+      {holders.length > 1 && !holders.some(ws => ws.id === activeId) && <label className="mb-2 block">출발 공간<select aria-label="출발 공간" value={sourceChoice} onChange={e => setSourceChoice(e.target.value)} className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--bg-surface)] p-1"><option value="">옮길 공간을 선택하세요</option>{holders.map(ws => <option key={ws.id} value={ws.id}>{ws.name}</option>)}</select></label>}
+      {workspaces.map(ws => <Button key={ws.id} disabled={busy || ws.id === source || (!source && holders.length > 1)} className="w-full justify-start" onClick={() => void run(ws.id, false)}>{ws.name}{ws.id === source ? ' · 출발 공간' : ''}</Button>)}
+      <details className="mt-2 border-t border-[var(--border)] pt-2"><summary className="cursor-pointer text-[var(--fg-muted)]">다른 공간에도 표시</summary>
+        <p className="my-2 text-[var(--fg-muted)]">같은 원본입니다. 한쪽의 수정이 다른 공간에도 반영됩니다.</p>
+        {workspaces.filter(ws => !holders.some(holder => holder.id === ws.id)).map(ws => <Button key={ws.id} disabled={busy} className="w-full justify-start" onClick={() => void run(ws.id, true)}>{ws.name}에도 표시</Button>)}
+      </details>
+      {busy && <p role="status">저장 중…</p>}{error && <p role="alert" className="mt-2 text-[var(--danger)]">{error}</p>}
+    </PopoverContent>
+  </Popover>;
+}

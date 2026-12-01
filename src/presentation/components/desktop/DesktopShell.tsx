@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { WorkspaceTab } from './WorkspaceTab';
 import {
   getActiveWorkspace,
   useMemoDeskStore,
@@ -41,10 +42,11 @@ export function DesktopShell() {
   const activeLowMemoryMode = useMemoDeskStore((s) => s.activeLowMemoryMode);
 
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
-  const setActiveWorkspace = useMemoDeskStore((s) => s.setActiveWorkspace);
   const addWorkspace = useMemoDeskStore((s) => s.addWorkspace);
   const setWorkspaceViewMode = useMemoDeskStore((s) => s.setWorkspaceViewMode);
   const autoArrangeCanvas = useMemoDeskStore((s) => s.autoArrangeCanvas);
+  const repackCanvas = useMemoDeskStore(s => s.repackCanvas);
+  const undoArrange = useMemoDeskStore(s => s.undoCanvasArrange);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const applyPreset = useMemoDeskStore((s) => s.applyPreset);
   const pruneEmptySlotsInActiveWorkspace = useMemoDeskStore(
@@ -66,6 +68,21 @@ export function DesktopShell() {
   const relaunchDesktopApp = useMemoDeskStore((s) => s.relaunchDesktopApp);
 
   const [layoutNameDraft, setLayoutNameDraft] = useState('');
+  const toolbarRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el) return;
+    let frame = 0;
+    const fit = () => {
+      el.dataset.rows = 'one'; el.dataset.compact = 'false';
+      if (el.scrollWidth > el.clientWidth + 1) el.dataset.compact = 'true';
+      if (el.scrollWidth > el.clientWidth + 1) el.dataset.rows = 'two';
+    };
+    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+    const resize = new ResizeObserver(schedule); resize.observe(el);
+    const content = new MutationObserver(schedule); content.observe(el, { childList: true, characterData: true, subtree: true });
+    fit(); return () => { resize.disconnect(); content.disconnect(); cancelAnimationFrame(frame); };
+  }, []);
 
   const activeWs = getActiveWorkspace({ workspaces, activeWorkspaceId });
   const activeViewMode = activeWs?.viewMode ?? 'split';
@@ -89,7 +106,7 @@ export function DesktopShell() {
       {settings.theme === 'paper' && <div className="paper-grain" />}
 
       {/* Frameless 44px Top Chrome Strip */}
-      <header className="group/bar relative z-10 flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-chrome)] px-2.5 backdrop-blur-md select-none">
+      <header ref={toolbarRef} data-testid="desktop-toolbar" className="desktop-toolbar group/bar relative z-10 flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-chrome)] px-2.5 backdrop-blur-md select-none">
         <Button
           variant={sidebarOpen ? 'active' : 'ghost'}
           data-testid="toggle-sidebar-btn"
@@ -108,25 +125,7 @@ export function DesktopShell() {
           aria-label="작업공간 탭"
           className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--bg-muted)] p-0.5"
         >
-          {workspaces.map((ws) => {
-            const isActive = activeWs?.id === ws.id;
-            return (
-              <button
-                key={ws.id}
-                type="button"
-                data-testid={`ws-tab-${ws.id}`}
-                onClick={() => setActiveWorkspace(ws.id)}
-                className={`inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-all ${
-                  isActive
-                    ? 'bg-[var(--bg-surface)] font-semibold text-[var(--fg)] shadow-2xs'
-                    : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
-                }`}
-              >
-                <Icon name={ws.icon} size={13} />
-                <span>{ws.name}</span>
-              </button>
-            );
-          })}
+          {workspaces.map(ws => <WorkspaceTab key={ws.id} workspace={ws}/>)}
           <button
             type="button"
             title="새 작업공간 추가"
@@ -146,12 +145,13 @@ export function DesktopShell() {
             if (e.buttons === 1 && e.detail === 1) void startWindowDrag();
           }}
           onDoubleClick={() => void toggleMaximize()}
-          className="group/drag flex h-full min-w-6 flex-1 cursor-grab items-center justify-center"
+          className="group/drag flex min-h-7 min-w-6 flex-1 cursor-grab items-center justify-center self-stretch"
         >
           <div className="h-1 w-10 rounded-full bg-[var(--border-strong)] opacity-45 transition-all group-hover/drag:w-14 group-hover/drag:opacity-85" />
         </div>
 
         {/* Board Mode Switcher: Split Tiling vs Variable-Size Freeform Sticky Board */}
+        <div className="desktop-tools">
         <div
           role="group"
           aria-label="보드 배치 모드"
@@ -220,8 +220,8 @@ export function DesktopShell() {
         {/* Layout Preset Popover */}
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="ghost" data-testid="layout-popover-btn">
-              <Icon name="layout" size={14} /> 배치
+            <Button variant="ghost" data-testid="layout-popover-btn" title="배치·정리·되돌리기" aria-label="배치·정리·되돌리기">
+              <Icon name="layout" size={14} /><span>배치</span>
             </Button>
           </PopoverTrigger>
           <PopoverContent>
@@ -250,7 +250,7 @@ export function DesktopShell() {
                     )
                   }
                 >
-                  <Icon name="stickyBoard" size={13} /> 겹치지 않게 자동 정리
+                  <Icon name="stickyBoard" size={13} /> 겹침 해소 (크기 유지)
                 </Button>
                 <Button
                   variant="outline"
@@ -263,8 +263,10 @@ export function DesktopShell() {
                     )
                   }
                 >
-                  <Icon name="fitHeight" size={13} /> 내용 길이 맞춤 + 자동 정리
+                  <Icon name="fitHeight" size={13} /> 내용 높이만 맞춤
                 </Button>
+                <Button variant="outline" onClick={() => void repackCanvas(document.querySelector('[data-testid="freeform-canvas-board"]')?.clientWidth ?? 1200)}><Icon name="layout" size={13}/>전체 재정렬</Button>
+                <Button variant="outline" disabled={!activeWs?.previousCanvasItems} onClick={() => void undoArrange()}><Icon name="undo" size={13}/>직전 정리 되돌리기</Button>
               </div>
             )}
 
@@ -340,8 +342,8 @@ export function DesktopShell() {
         {/* Theme & Style Popover */}
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="ghost" data-testid="style-popover-btn">
-              <Icon name="sliders" size={14} /> 스타일
+            <Button variant="ghost" data-testid="style-popover-btn" title="스타일·글꼴·테마" aria-label="스타일·글꼴·테마">
+              <Icon name="sliders" size={14}/><span>스타일</span>
             </Button>
           </PopoverTrigger>
           <PopoverContent>
@@ -527,6 +529,8 @@ export function DesktopShell() {
         </button>
 
         {/* Corner Window Controls: subtle at rest, visible on hover/focus */}
+        <Button title="도움말·단축키·태그 설정" aria-label="도움말·단축키·태그 설정" size="icon" onClick={() => useMemoDeskStore.getState().setHelpOpen(true)}><Icon name="help" size={14}/></Button>
+        </div>
         <div
           className={`flex items-center gap-0.5 border-l border-[var(--border)] pl-2 transition-opacity ${
             alwaysOnTop

@@ -207,6 +207,117 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     await useMemoDeskStore.getState().bootstrap();
   });
 
+  it('moves a shared original and commits both workspaces with its outbox', async () => {
+    const s=useMemoDeskStore.getState(), id=asMemoId('memo-seed-1');
+    await s.transferMemo(id,asWorkspaceId('ws-idea'),true);
+    expect((await db.workspaces.get('ws-work'))!.layout).not.toBeNull();
+    expect(useMemoDeskStore.getState().memos[id]!.id).toBe(id);
+    await useMemoDeskStore.getState().transferMemo(id,asWorkspaceId('ws-idea'),false,asWorkspaceId('ws-work'));
+    const current=useMemoDeskStore.getState();
+    const work=current.workspaces.find(w=>w.id==='ws-work')!;
+    expect(JSON.stringify(work.layout)).not.toContain(id);
+    expect(current.activeWorkspaceId).toBe('ws-idea');
+    expect(current.memos[id]!.originWorkspaceId).toBe('ws-idea');
+    expect((await outbox.listPending()).some(op=>op.entityId==='ws-work')).toBe(true);
+    expect((await outbox.listPending()).some(op=>op.entityId==='ws-idea')).toBe(true);
+  });
+
+  it('preserves notes when deleting spaces, including shared notes and last-space protection', async () => {
+    const s=useMemoDeskStore.getState(), id=asMemoId('memo-seed-1');
+    await s.transferMemo(id,asWorkspaceId('ws-idea'),true);
+    await s.deleteWorkspace(asWorkspaceId('ws-work'));
+    expect(await db.workspaces.get('ws-work')).toBeUndefined();
+    expect((await db.memos.get(id))!.status).toBe('active');
+    expect((await db.memos.get('memo-seed-2'))!.status).toBe('archived');
+    await useMemoDeskStore.getState().deleteWorkspace(asWorkspaceId('ws-personal'));
+    await useMemoDeskStore.getState().deleteWorkspace(asWorkspaceId('ws-idea'));
+    expect(useMemoDeskStore.getState().workspaces).toHaveLength(1);
+  });
+
+  it('infers the actual source from the global library and requires a choice for ambiguous moves', async () => {
+    const id = asMemoId('memo-seed-1');
+    const work = asWorkspaceId('ws-work'), idea = asWorkspaceId('ws-idea'), personal = asWorkspaceId('ws-personal');
+    const s = useMemoDeskStore.getState();
+    s.setActiveWorkspace(idea);
+    await s.transferMemo(id, idea);
+    expect(JSON.stringify((await db.workspaces.get(work))!.layout)).not.toContain(id);
+    expect(JSON.stringify((await db.workspaces.get(idea))!.layout)).toContain(id);
+
+    await s.transferMemo(id, personal, true);
+    s.setActiveWorkspace(work);
+    await expect(s.transferMemo(id, work)).rejects.toThrow('출발 공간');
+    await s.transferMemo(id, work, false, idea);
+    expect(JSON.stringify((await db.workspaces.get(idea))!.layout)).not.toContain(id);
+    expect(JSON.stringify((await db.workspaces.get(personal))!.layout)).toContain(id);
+    expect(JSON.stringify((await db.workspaces.get(work))!.layout)).toContain(id);
+  });
+
+  it('closes only the current shared display, protects shared blank notes, and trashes the original everywhere', async () => {
+    const s = useMemoDeskStore.getState(), idea = asWorkspaceId('ws-idea');
+    const blank = await s.createMemo();
+    await s.transferMemo(blank, idea, true);
+    await s.closeMemoFromActiveWorkspace(blank);
+    expect(await db.memos.get(blank)).toBeDefined();
+    expect(JSON.stringify((await db.workspaces.get(idea))!.layout)).toContain(blank);
+
+    const id = asMemoId('memo-seed-1');
+    await s.transferMemo(id, idea, true);
+    await s.closeMemoFromActiveWorkspace(id);
+    expect((await db.memos.get(id))!.status).toBe('active');
+    expect(JSON.stringify((await db.workspaces.get(idea))!.layout)).toContain(id);
+    await s.trashMemo(id);
+    expect((await db.memos.get(id))!.status).toBe('trashed');
+    expect((await db.workspaces.toArray()).every(ws => !JSON.stringify(ws.layout).includes(id) && !ws.canvasItems?.some(item => item.memoId === id))).toBe(true);
+  });
+
+  it('does not publish half a move if the local transaction fails', async () => {
+    const before=await db.workspaces.toArray();const pending=await outbox.listPending();
+    const fail=()=>{throw new Error('simulated disk failure');};
+    db.workspaces.hook('updating',fail);
+    await expect(useMemoDeskStore.getState().transferMemo(asMemoId('memo-seed-1'),asWorkspaceId('ws-idea'))).rejects.toThrow('simulated disk failure');
+    db.workspaces.hook('updating').unsubscribe(fail);
+    expect(await db.workspaces.toArray()).toEqual(before);
+    expect(await outbox.listPending()).toEqual(pending);
+    expect(useMemoDeskStore.getState().activeWorkspaceId).toBe('ws-work');
+  });
+
+  it('retains an arrangement snapshot across reload and restores only geometry', async () => {
+    const s=useMemoDeskStore.getState();await s.setWorkspaceViewMode('canvas',1200);
+    const id=asMemoId('memo-seed-1');s.moveCanvasMemo(id,176,96);s.resizeCanvasMemo(id,410,310);await s.commitActiveWorkspaceLayout();
+    const before=useMemoDeskStore.getState().workspaces.find(w=>w.id==='ws-work')!.canvasItems;
+    await s.repackCanvas(900);
+    useMemoDeskStore.setState({workspaces:await db.workspaces.toArray()});
+    await s.updateMemo(id,{title:'내용은 되돌리지 않음'});
+    await s.undoCanvasArrange();
+    expect(useMemoDeskStore.getState().workspaces.find(w=>w.id==='ws-work')!.canvasItems).toEqual(before);
+    expect(useMemoDeskStore.getState().memos[id]!.title).toBe('내용은 되돌리지 않음');
+  });
+
+  it('preserves the layout, snapshot and outbox when an explicit arrangement cannot be saved', async () => {
+    const s = useMemoDeskStore.getState();await s.setWorkspaceViewMode('canvas', 1200);
+    const before = await db.workspaces.get('ws-work'), pending = await outbox.listPending();
+    const fail = () => { throw new Error('disk full'); };
+    db.workspaces.hook('updating', fail);
+    await s.autoArrangeCanvas(900);
+    db.workspaces.hook('updating').unsubscribe(fail);
+    expect(await db.workspaces.get('ws-work')).toEqual(before);
+    expect(useMemoDeskStore.getState().workspaces.find(ws => ws.id === 'ws-work')).toEqual(before);
+    expect(await outbox.listPending()).toEqual(pending);
+    expect(useMemoDeskStore.getState().toast?.message).toContain('기존 배치를 유지');
+  });
+
+  it('surfaces failed local saves to Done and clears the error after a successful retry', async () => {
+    const id=asMemoId('memo-seed-1');const fail=()=>{throw new Error('disk full');};
+    db.memos.hook('updating',fail);
+    await useMemoDeskStore.getState().updateMemo(id,{title:'실패해도 편집 내용 유지'});
+    await expect(useMemoDeskStore.getState().flushMemoSave(id)).rejects.toThrow('disk full');
+    expect(useMemoDeskStore.getState().memos[id]!.title).toBe('실패해도 편집 내용 유지');
+    db.memos.hook('updating').unsubscribe(fail);
+    await useMemoDeskStore.getState().updateMemo(id,{title:'다시 저장'});
+    await expect(useMemoDeskStore.getState().flushMemoSave(id)).resolves.toBeUndefined();
+    expect((await db.memos.get(id))!.title).toBe('다시 저장');
+  });
+
   it('saves Firebase config, signs into Google, starts realtime sync, and applies remote memos', async () => {
     const store = useMemoDeskStore.getState();
     const ok = await store.saveFirebaseConfig(`

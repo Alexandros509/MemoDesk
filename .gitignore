@@ -19,9 +19,9 @@ src-tauri/gen/schemas/
 # Personal memo backups & local runtime databases
 memodesk-backup*.json
 *.backup.json
-*.sqlite
-*.sqlite3
+*.sqlite*
 *.db
+*.db-*
 
 # Environment variables & Firebase / Auth credentials
 .env

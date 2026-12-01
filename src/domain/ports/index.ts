@@ -28,6 +28,13 @@ export interface WorkspaceRepository {
   upsert(workspace: Workspace): Promise<void>;
   bulkReplace(workspaces: Workspace[]): Promise<void>;
   delete(workspaceId: WorkspaceId): Promise<void>;
+  /** Commit a workspace operation and its cloud outbox as one local transaction. */
+  commitChanges(change: {
+    workspaces: Workspace[];
+    memos?: Memo[];
+    deleteIds?: WorkspaceId[];
+    operations: Array<Omit<OutboxOperation, 'id' | 'createdAt' | 'retryCount'>>;
+  }): Promise<void>;
 }
 
 export interface LayoutPresetRepository {

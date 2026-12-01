@@ -12,6 +12,7 @@ import {
 import type { MemoId } from '@/domain/value-objects/ids';
 import { formatRelativeTime } from '../board/MemoTileCard';
 import { Icon } from '../icons/UntitledIcons';
+import { MemoActions } from '../board/MemoActions';
 import { Button } from '../ui/primitives';
 
 export interface SidebarForgeProps {
@@ -360,6 +361,7 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                 </div>
 
                 <div className="flex items-center justify-between gap-1">
+                  {memo.status !== 'trashed' && <MemoActions memoId={memo.id}/>}
                   <div className="flex flex-wrap items-center gap-1">
                     {memo.tags.map((t) => (
                       <span

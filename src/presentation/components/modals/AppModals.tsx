@@ -19,6 +19,7 @@ import {
   Button,
 } from '../ui/primitives';
 import { SyncAccountModal } from './SyncAccountModal';
+import { HelpSettingsModal } from './HelpSettingsModal';
 
 export function AppModals() {
   const commandOpen = useMemoDeskStore((s) => s.commandOpen);
@@ -118,6 +119,7 @@ export function AppModals() {
                 heading="빠른 실행"
                 className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-[var(--fg-muted)]"
               >
+                <Command.Item onSelect={() => { setCommandOpen(false); useMemoDeskStore.getState().setHelpOpen(true); }} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"><Icon name="help" size={14}/>도움말·단축키·태그 설정</Command.Item>
                 <Command.Item
                   onSelect={() => {
                     setCommandOpen(false);
@@ -525,6 +527,7 @@ export function AppModals() {
 
       {/* 4. Google Account & Cloud Sync Settings Modal */}
       <SyncAccountModal />
+      <HelpSettingsModal />
 
       {/* 5. Toast Notification with Undo */}
       {toast && (
