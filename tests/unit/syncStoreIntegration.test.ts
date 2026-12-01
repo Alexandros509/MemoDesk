@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
+import { exportLedgerKey, normalizeVaultIdentity, buildObsidianRelativePath } from '@/domain/services/obsidianExport';
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   configureMemoDeskPorts,
   useMemoDeskStore,
@@ -758,7 +760,7 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     const first = await useMemoDeskStore.getState().exportMemoToObsidian(memoId, { mode: 'manual' });
     expect(first).toBe('created');
     expect(dailyLinks).toHaveLength(1);
-    const ledger1 = useMemoDeskStore.getState().exportLedger[memoId]!;
+    const ledger1 = Object.values(useMemoDeskStore.getState().exportLedger).find(r => r.memoId === memoId)!;
     expect(ledger1.conflictState).toBeNull();
 
     // 4. Subsequent MemoDesk edit updates in-place without duplicating daily link
@@ -784,5 +786,199 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect(vaultFiles.size).toBe(2);
     expect(vaultFiles.get(ledger1.relativePath)?.hash).toBe('external-obsidian-edit');
     expect(useMemoDeskStore.getState().pendingObsidianConflict).toBeNull();
+  });
+});
+
+
+describe('v0.4.1 vault ownership, queue cancellation, and staged recovery', () => {
+  let db: MemoDeskDexieDb;
+  let ledger: DexieExportLedgerAdapter;
+  let files: Map<string, string>;
+  let writes: number;
+  let dailyCalls: string[];
+  let failWrite: boolean;
+  let failDaily: boolean;
+  let blockWrite: (() => Promise<void>) | undefined;
+  const id = asMemoId('memo-seed-1');
+  const state = () => useMemoDeskStore.getState();
+  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+  const fileKey = (vault: string, path: string) => `${normalizeVaultIdentity(vault)}|${path}`;
+  const record = () => state().exportLedger[exportLedgerKey(state().obsidianConfig.vaultPath, id)]!;
+
+  beforeEach(async () => {
+    db = new MemoDeskDexieDb(`MemoDeskVaultRegression_${Date.now()}_${Math.random()}`);
+    ledger = new DexieExportLedgerAdapter(db);
+    files = new Map(); writes = 0; dailyCalls = []; failWrite = false; failDaily = false; blockWrite = undefined;
+    const vault: VaultExportPort = {
+      supportsDirectVault: true, pickVaultFolder: async () => 'D:/VaultA',
+      writeVaultNote: async ({ vaultPath, relativePath, content, expectedHash, forceOverwrite }) => {
+        writes += 1;
+        if (blockWrite) await blockWrite();
+        if (failWrite) throw new Error('read-only vault');
+        const key = fileKey(vaultPath, relativePath), existing = files.get(key);
+        if (existing !== undefined && !forceOverwrite && (!expectedHash || expectedHash !== hash(existing))) {
+          return { status: 'modified_in_obsidian', relativePath, contentHash: hash(existing) };
+        }
+        if (existing === undefined && expectedHash) return { status: 'missing_in_obsidian', relativePath, contentHash: '' };
+        files.set(key, content);
+        return { status: existing === undefined ? 'created' : existing === content ? 'unchanged' : 'updated', relativePath, contentHash: hash(content) };
+      },
+      appendDailySeedLink: async ({ vaultPath, wikilinkTarget }) => {
+        dailyCalls.push(`${vaultPath}|${wikilinkTarget}`);
+        if (failDaily) throw new Error('daily access denied');
+        return 'linked';
+      },
+      openInObsidian: async () => {}, exportSingleMarkdown: async () => 'downloaded', exportZipArchive: async () => {},
+    };
+    configureMemoDeskPorts({ memoRepo: new DexieMemoRepository(db), workspaceRepo: new DexieWorkspaceRepository(db),
+      presetRepo: new DexieLayoutPresetRepository(db), settingsRepo: new DexieSettingsRepository(db), outbox: new DexieOutboxAdapter(db),
+      syncMeta: new DexieSyncMetaAdapter(db), exportLedger: ledger, auth: new FakeAuthAdapter(), sync: new FakeCloudSyncAdapter(),
+      platform: noopPlatform, backup: noopBackup, updater: noopUpdater, vaultExport: vault });
+    await state().bootstrap();
+    state().updateObsidianConfig({ enabled: true, autoMode: 'all', vaultPath: 'D:/VaultA', targetSubfolder: 'Seeds', fileNameTemplate: '{title}', linkDailyNote: true });
+  });
+  afterEach(async () => {
+    state().updateObsidianConfig({ enabled: false });
+    vi.useRealTimers(); db.close(); await db.delete();
+  });
+
+  it('protects an unknown original on every retry and connects only an explicit fresh copy', async () => {
+    const path = buildObsidianRelativePath(state().memos[id]!, state().obsidianConfig);
+    files.set(fileKey('D:/VaultA', path), '---\ntype: note\n---\nHuman original');
+    for (let n = 0; n < 3; n += 1) expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('modified_in_obsidian');
+    expect(writes).toBe(1);
+    expect(record().contentHash).toBe('');
+    expect(record().ownership).toBe('unverified');
+    expect(files.get(fileKey('D:/VaultA', path))).toContain('Human original');
+    const config = state().obsidianConfig;
+    await state().bootstrap(); state().updateObsidianConfig(config);
+    expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('modified_in_obsidian');
+    expect(writes).toBe(1);
+    expect(await state().exportMemoToObsidian(id, { mode: 'copy' })).toBe('created');
+    const copyPath = record().relativePath;
+    expect(copyPath).not.toBe(path);
+    await state().updateMemo(id, { contentMd: 'Copy updated' });
+    expect(await state().exportMemoToObsidian(id)).toBe('updated');
+    expect(record().relativePath).toBe(copyPath);
+    expect(files.get(fileKey('D:/VaultA', path))).toContain('Human original');
+    files.set(fileKey('D:/VaultA', copyPath), 'Promoted copy');
+    expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('modified_in_obsidian');
+    expect(await state().exportMemoToObsidian(id, { mode: 'force' })).toBe('updated');
+  });
+
+  it('isolates vault history and daily links while retaining previously exported paths', async () => {
+    await state().exportMemoToObsidian(id);
+    const first = record().relativePath;
+    state().updateObsidianConfig({ targetSubfolder: 'Changed', fileNameTemplate: 'new {title}' });
+    await state().exportMemoToObsidian(id);
+    expect(record().relativePath).toBe(first);
+    state().updateObsidianConfig({ vaultPath: 'D:/VaultB' });
+    expect(await state().exportMemoToObsidian(id)).toBe('created');
+    expect(record().relativePath).toContain('Changed/');
+    expect(dailyCalls).toHaveLength(2);
+    state().updateObsidianConfig({ vaultPath: 'd:\\VAULTA\\' });
+    expect(await state().exportMemoToObsidian(id)).toBe('unchanged');
+    expect(record().relativePath).toBe(first);
+    expect(dailyCalls).toHaveLength(2);
+    expect(await ledger.getAll()).toHaveLength(2);
+  });
+
+  it('holds externally removed files and creates a new copy only by explicit choice', async () => {
+    await state().exportMemoToObsidian(id);
+    const path = record().relativePath;
+    files.delete(fileKey('D:/VaultA', path));
+    expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('missing_in_obsidian');
+    expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('missing_in_obsidian');
+    expect(files.has(fileKey('D:/VaultA', path))).toBe(false);
+    expect(await state().exportMemoToObsidian(id, { mode: 'copy' })).toBe('created');
+    expect(record().relativePath).not.toBe(path);
+  });
+
+  it('cancels scheduled exports when auto mode is switched off', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await state().updateMemo(id, { tags: ['씨앗'] });
+    state().updateObsidianConfig({ autoMode: 'off' });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(writes).toBe(0);
+    expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('cancelled');
+  });
+
+  it('finishes an in-flight write but cancels queued writes and leaves the daily stage retryable', async () => {
+    let release!: () => void;
+    let signalStarted!: () => void;
+    const started = new Promise<void>((resolve) => { signalStarted = resolve; });
+    blockWrite = () => { signalStarted(); return new Promise<void>((resolve) => { release = resolve; }); };
+    const first = state().exportMemoToObsidian(id, { mode: 'auto' });
+    await started;
+    const queued = state().exportMemoToObsidian(asMemoId('memo-seed-2'), { mode: 'auto' });
+    state().updateObsidianConfig({ autoMode: 'off' });
+    blockWrite = undefined; release();
+    expect(await first).toBe('partial');
+    expect(await queued).toBe('cancelled');
+    expect(writes).toBe(1); expect(dailyCalls).toHaveLength(0);
+    expect(record().ownership).toBe('managed');
+    expect(record().failureStage).toBe('daily');
+  });
+
+  it('records failures and partial success across restart and retries only the failed daily step', async () => {
+    failWrite = true;
+    expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('failed');
+    expect(record().error).toContain('read-only');
+    const summary = await state().exportTodayToObsidian();
+    expect(summary.created + summary.updated + summary.unchanged).toBe(0);
+    // Seed dates may precede today: make one target explicitly today.
+    useMemoDeskStore.setState({ memos: { ...state().memos, [id]: { ...state().memos[id]!, createdAt: Date.now() } } });
+    const failed = await state().exportTodayToObsidian();
+    expect(failed.failed).toBeGreaterThan(0);
+    expect(state().toast?.message).toContain('실패');
+    failWrite = false; failDaily = true;
+    expect(await state().exportMemoToObsidian(id)).toBe('partial');
+    const before = writes;
+    expect(record().failureStage).toBe('daily');
+    const config = state().obsidianConfig;
+    await state().bootstrap(); state().updateObsidianConfig(config);
+    failDaily = false;
+    expect(await state().exportMemoToObsidian(id, { mode: 'retry' })).toBe('unchanged');
+    expect(writes).toBe(before);
+    expect(record().failureStage).toBeUndefined();
+    expect(record().dailyLinkedDate).toBeDefined();
+  });
+
+  it('retries a failed ledger commit without another file write', async () => {
+    const original = ledger.upsert.bind(ledger);
+    let fail = true;
+    ledger.upsert = async row => { if (fail) throw new Error('ledger disk full'); await original(row); };
+    expect(await state().exportMemoToObsidian(id)).toBe('partial');
+    expect(record().failureStage).toBe('ledger');
+    const before = writes;
+    fail = false;
+    expect(await state().exportMemoToObsidian(id, { mode: 'retry' })).toBe('unchanged');
+    expect(writes).toBe(before);
+    expect(record().failureStage).toBeUndefined();
+  });
+
+  it('keeps notes readable and blocks exports if the ownership ledger cannot be loaded', async () => {
+    ledger.getAll = async () => { throw new Error('ledger unavailable'); };
+    await state().bootstrap();
+    expect(state().initialized).toBe(true);
+    expect(state().memos[id]).toBeDefined();
+    state().updateObsidianConfig({ vaultPath: 'D:/VaultA' });
+    expect(state().exportLedgerLoadError).toContain('ledger unavailable');
+    expect(await state().exportMemoToObsidian(id)).toBe('failed');
+    expect(writes).toBe(0);
+  });
+
+  it('migrates legacy ownership conservatively and consumes legacy rows once', async () => {
+    const other = asMemoId('legacy-conflict');
+    await db.exportLedger.bulkPut([
+      { memoId: id, relativePath: 'old.md', contentHash: 'written-hash', exportedAt: 1 },
+      { memoId: other, relativePath: 'human.md', contentHash: 'observed-foreign-hash', exportedAt: 1, conflictState: 'modified_in_obsidian' },
+    ]);
+    await ledger.migrateLegacy(normalizeVaultIdentity('D:/VaultA'));
+    expect((await ledger.get('D:/VaultA', id))?.ownership).toBe('unverified');
+    expect((await ledger.get('D:/VaultA', other))?.contentHash).toBe('');
+    await ledger.migrateLegacy(normalizeVaultIdentity('D:/VaultB'));
+    expect(await ledger.get('D:/VaultB', id)).toBeNull();
+    expect(await db.exportLedger.count()).toBe(0);
   });
 });

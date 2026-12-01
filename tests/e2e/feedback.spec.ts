@@ -139,7 +139,7 @@ test('mobile Done keeps failed edits open, retries saving, and returns from focu
   await page.getByRole('button',{name:'카드 목록',exact:true}).click();
   await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
   await expect(page.getByRole('alert').filter({hasText:'기기에 저장하지 못했습니다.'})).toBeVisible();
-  await page.getByTestId('mobile-edit-done-btn').click();await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
+  await page.getByTestId('mobile-edit-done-btn').click();await expect(page.getByTestId('mobile-edit-done-btn')).toBeEnabled();await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
   await page.evaluate(()=>{(window as unknown as {failMemoWrites:boolean}).failMemoWrites=false;});await page.getByTestId('mobile-edit-done-btn').click();
   await expect(page.getByTestId('mobile-focused-view')).toHaveCount(0);await page.reload();await expect(page.getByTestId('memo-editor-mobile-memo-seed-1')).toContainText('마지막 한글 저장 확인');
 });

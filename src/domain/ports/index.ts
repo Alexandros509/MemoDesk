@@ -137,10 +137,11 @@ export interface BackupPort {
 }
 
 export interface ExportLedgerPort {
-  get(memoId: MemoId): Promise<ObsidianExportRecord | null>;
+  migrateLegacy(vaultId: string): Promise<void>;
+  get(vaultId: string, memoId: MemoId): Promise<ObsidianExportRecord | null>;
   getAll(): Promise<ObsidianExportRecord[]>;
   upsert(record: ObsidianExportRecord): Promise<void>;
-  remove(memoId: MemoId): Promise<void>;
+  remove(vaultId: string, memoId: MemoId): Promise<void>;
   clear(): Promise<void>;
 }
 

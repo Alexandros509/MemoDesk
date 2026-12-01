@@ -7,11 +7,13 @@ import StarterKit from '@tiptap/starter-kit';
 import { Selection } from '@tiptap/pm/state';
 import { useEffect, useRef } from 'react';
 import { markdownToTipTapHtml, tipTapHtmlToMarkdown } from './markdownCodec';
+import { registerEditorSource } from './editorCommit';
 
 export interface MemoMarkdownEditorProps {
   memoId: string;
   contentMd: string;
   onChangeMd: (nextMd: string) => void;
+  restoreFullSource?: (visibleMd: string) => string;
   onEditorReady?: (editor: Editor | null) => void;
   onFocusEditor?: (editor: Editor) => void;
   onBlurEditor?: () => void;
@@ -27,6 +29,7 @@ export function MemoMarkdownEditor({
   memoId,
   contentMd,
   onChangeMd,
+  restoreFullSource,
   onEditorReady,
   onFocusEditor,
   onBlurEditor,
@@ -42,6 +45,8 @@ export function MemoMarkdownEditor({
   onFocusRef.current = onFocusEditor;
   const onBlurRef = useRef(onBlurEditor);
   onBlurRef.current = onBlurEditor;
+  const sourceRef = useRef({ contentMd, restoreFullSource });
+  sourceRef.current = { contentMd, restoreFullSource };
 
   const editor = useEditor({
     extensions: [
@@ -102,6 +107,16 @@ export function MemoMarkdownEditor({
       onBlurRef.current?.();
     },
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    return registerEditorSource(editor, () => {
+      const { contentMd: source, restoreFullSource: restore } = sourceRef.current;
+      const visible = tipTapHtmlToMarkdown(editor.getHTML());
+      const canonical = tipTapHtmlToMarkdown(markdownToTipTapHtml(source));
+      return restore ? restore(visible) : visible === canonical ? source : visible;
+    });
+  }, [editor]);
 
   useEffect(() => {
     onEditorReady?.(editor ?? null);

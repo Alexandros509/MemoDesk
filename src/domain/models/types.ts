@@ -252,14 +252,21 @@ export interface ObsidianExportConfig {
 
 export interface ObsidianExportRecord {
   memoId: MemoId;
+  vaultId: string;
+  ownership: 'managed' | 'unverified';
   relativePath: string;
   contentHash: string;
   exportedAt: number;
   dailyLinkedDate?: string;
-  conflictState?: 'modified_in_obsidian' | null;
+  conflictState?: 'modified_in_obsidian' | 'missing_in_obsidian' | null;
+  status?: ObsidianExportOutcome;
+  failureStage?: 'write' | 'daily' | 'ledger';
+  error?: string;
+  dailyPending?: { relativePath: string; sectionHeading: string; wikilinkTarget: string; date: string };
 }
 
-export type VaultWriteOutcome = 'created' | 'updated' | 'unchanged' | 'modified_in_obsidian';
+export type VaultWriteOutcome = 'created' | 'updated' | 'unchanged' | 'modified_in_obsidian' | 'missing_in_obsidian';
+export type ObsidianExportOutcome = VaultWriteOutcome | 'failed' | 'partial' | 'cancelled';
 
 export interface VaultWriteResult {
   status: VaultWriteOutcome;

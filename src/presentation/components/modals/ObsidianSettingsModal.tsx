@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import type { Memo, ObsidianAutoMode } from '@/domain/models/types';
-import { buildObsidianRelativePath } from '@/domain/services/obsidianExport';
+import { buildObsidianRelativePath, normalizeVaultIdentity } from '@/domain/services/obsidianExport';
 import { asDeviceId, asMemoId, asRevision, asWorkspaceId } from '@/domain/value-objects/ids';
 import { Icon } from '../icons/UntitledIcons';
 import {
@@ -23,6 +23,7 @@ export function ObsidianSettingsModal() {
   const supportsDirectVault = useMemoDeskStore((s) => s.supportsDirectVault);
   const workspaces = useMemoDeskStore((s) => s.workspaces);
   const memos = useMemoDeskStore((s) => s.memos);
+  const ledgerLoadError = useMemoDeskStore((s) => s.exportLedgerLoadError);
   const exportLedger = useMemoDeskStore((s) => s.exportLedger);
   const exportMemoToObsidian = useMemoDeskStore((s) => s.exportMemoToObsidian);
   const exportTodayToObsidian = useMemoDeskStore((s) => s.exportTodayToObsidian);
@@ -54,8 +55,10 @@ export function ObsidianSettingsModal() {
   }, [memos]);
 
   const previewPath = buildObsidianRelativePath(previewSample, config);
-  const ledgerValues = Object.values(exportLedger);
-  const conflictRecords = ledgerValues.filter((r) => r.conflictState === 'modified_in_obsidian');
+  const ledgerValues = Object.values(exportLedger).filter((r) => r.vaultId === normalizeVaultIdentity(config.vaultPath));
+  const conflictRecords = ledgerValues.filter((r) => Boolean(r.conflictState));
+  const conflictRecord = pendingConflict ? ledgerValues.find(r => r.memoId === pendingConflict.memoId) : undefined;
+  const conflictMissing = conflictRecord?.conflictState === 'missing_in_obsidian';
   const conflictMemo = pendingConflict ? memos[pendingConflict.memoId] : undefined;
 
   const toggleWorkspace = (wsId: typeof workspaces[number]['id']) => {
@@ -176,7 +179,7 @@ export function ObsidianSettingsModal() {
                         onClick={() => updateConfig({ fileNameTemplate: preset })}
                         className={`cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10px] ${
                           config.fileNameTemplate === preset
-                            ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                            ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]'
                             : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
                         }`}
                       >
@@ -258,7 +261,7 @@ export function ObsidianSettingsModal() {
                               onClick={() => toggleWorkspace(ws.id)}
                               className={`cursor-pointer rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                                 checked
-                                  ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                                  ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]'
                                   : 'border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-muted)]'
                               }`}
                             >
@@ -338,6 +341,7 @@ export function ObsidianSettingsModal() {
               </section>
             )}
 
+            {ledgerLoadError && <p role="alert" className="text-sm text-[var(--danger)]">내보내기 이력을 읽지 못해 파일 쓰기를 보류했습니다. 앱을 다시 열고 재시도해주세요. {ledgerLoadError}</p>}
             {/* 4. Immediate Batch Actions & Status */}
             <section className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-muted)]/35 p-3">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -387,6 +391,20 @@ export function ObsidianSettingsModal() {
                   )}
                 </div>
               )}
+              {ledgerValues.length > 0 && <ul className="max-h-48 space-y-2 overflow-y-auto text-xs" aria-label="볼트 내보내기 결과">
+                {ledgerValues.map((r) => <li key={r.memoId} className="border-t border-[var(--border)] pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">{memos[r.memoId]?.title || '제목 없음'}</span>
+                    <span className="shrink-0">{r.conflictState ? '보호' : r.status === 'failed' ? '실패' : r.status === 'partial' ? '부분 성공' : r.status === 'created' ? '생성' : r.status === 'updated' ? '갱신' : r.status === 'unchanged' ? '최신' : '기존 내보내기 이력'}</span>
+                  </div>
+                  {r.error && <p className="mt-1 break-words text-[var(--fg-muted)]" role="status">{r.failureStage === 'daily' ? '파일 저장됨 · 데일리 링크 대기: ' : ''}{r.error}</p>}
+                  {r.conflictState === 'missing_in_obsidian' && <p className="mt-1 text-[var(--fg-muted)]">외부 이동·삭제 확인 필요 · 자동 재생성 보류</p>}
+                  {r.conflictState && <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportMemoToObsidian(r.memoId, { mode: 'manual' })}>보호 처리 선택</Button>}
+                  {r.failureStage && !r.conflictState && <Button variant="outline" size="sm" disabled={busy} onClick={async () => {
+                    setBusy(true); try { await exportMemoToObsidian(r.memoId, { mode: 'retry' }); } finally { setBusy(false); }
+                  }}>{r.failureStage === 'daily' ? '데일리 링크만 재시도' : '실패 단계 재시도'}</Button>}
+                </li>)}
+              </ul>}
             </section>
           </div>
 
@@ -406,10 +424,10 @@ export function ObsidianSettingsModal() {
         }}
       >
         <AlertDialogContent data-testid="obsidian-conflict-dialog">
-          <AlertDialogTitle>Obsidian에서 이미 수정된 파일 보호</AlertDialogTitle>
+          <AlertDialogTitle>{conflictMissing ? '외부에서 이동·삭제된 파일 확인' : 'Obsidian 기존 파일 보호'}</AlertDialogTitle>
           <AlertDialogDescription>
             볼트의 <strong className="font-mono text-[var(--fg)]">{pendingConflict?.relativePath}</strong> 파일이
-            직전 내보내기 이후 Obsidian에서 편집되었거나 이미 존재합니다. 기존 볼트 내용을 지키기 위해 자동 덮어쓰기를 중단했습니다.
+            {conflictMissing ? '원래 경로에 없습니다. 자동 재생성을 보류했습니다. 기존 파일을 확인하거나 새 사본을 선택해주세요.' : '이미 존재하거나 Obsidian에서 수정되었습니다. 기존 내용을 지키기 위해 자동 덮어쓰기를 중단했습니다.'}
             {conflictMemo ? ` (${conflictMemo.title || '제목 없음'})` : ''}
           </AlertDialogDescription>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -419,9 +437,10 @@ export function ObsidianSettingsModal() {
             <Button
               variant="dangerGhost"
               data-testid="obsidian-conflict-force-btn"
-              onClick={() => {
+              disabled={busy || conflictMissing}
+              onClick={async () => {
                 if (!pendingConflict) return;
-                void exportMemoToObsidian(pendingConflict.memoId, { mode: 'force' });
+                setBusy(true); try { await exportMemoToObsidian(pendingConflict.memoId, { mode: 'force' }); } finally { setBusy(false); }
               }}
             >
               강제 덮어쓰기
@@ -429,9 +448,10 @@ export function ObsidianSettingsModal() {
             <Button
               variant="primary"
               data-testid="obsidian-conflict-copy-btn"
-              onClick={() => {
+              disabled={busy}
+              onClick={async () => {
                 if (!pendingConflict) return;
-                void exportMemoToObsidian(pendingConflict.memoId, { mode: 'copy' });
+                setBusy(true); try { await exportMemoToObsidian(pendingConflict.memoId, { mode: 'copy' }); } finally { setBusy(false); }
               }}
             >
               새 사본으로 내보내기

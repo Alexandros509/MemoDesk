@@ -97,7 +97,7 @@ describe('Keep/TickTick productivity features (pin, filters, checklist collapse)
     // Editing active area preserves collapsed completed lines losslessly
     const recombined = recombinePartitionedMarkdown(
       `${part.activeMd}\n- [ ] 새 할 일`,
-      part.completedItems.map((i) => i.rawLine),
+      part,
     );
     expect(recombined).toContain('- [ ] 새 할 일');
     expect(recombined).toContain('- [x] 완료된 항목 1');
@@ -222,5 +222,39 @@ describe('Obsidian seed export, daily link insertion, auto-rules, and pure ZIP b
     expect(zip[zip.length - 21]).toBe(0x4b);
     expect(zip[zip.length - 20]).toBe(0x05);
     expect(zip[zip.length - 19]).toBe(0x06);
+  });
+});
+
+
+describe('v0.4.1 source-preserving checklist projection', () => {
+  it('keeps completed tasks at original boundaries through edits, inserts, deletes, and unchecking', () => {
+    const source = '- [ ] A\n- [x] B\n- [ ] C';
+    const part = partitionCompletedChecklist(source);
+    expect(recombinePartitionedMarkdown(part.activeMd, part)).toBe(source);
+    const edited = recombinePartitionedMarkdown('- [ ] A edited\n- [ ] new\n- [ ] C', part);
+    expect(edited.indexOf('B')).toBeLessThan(edited.indexOf('C'));
+    expect(edited.indexOf('B')).toBeGreaterThan(edited.indexOf('A edited'));
+    const restored = uncheckCompletedChecklistItem(source, 1);
+    expect(restored).toBe('- [ ] A\n- [ ] B\n- [ ] C');
+    expect(recombinePartitionedMarkdown('- [ ] C', part)).toBe('- [x] B\n- [ ] C');
+    expect(recombinePartitionedMarkdown('', partitionCompletedChecklist('- [x] A\n- [x] B'))).toBe('- [x] A\n- [x] B');
+  });
+
+  it('respects fence kind and opening length and retains loose nested task parents', () => {
+    const source = '````markdown\n```\n- [x] code sample\n~~~\n````\n- [x] parent\n\n  - [ ] child\n\n- [x] standalone';
+    const part = partitionCompletedChecklist(source);
+    expect(part.completedItems.map(i => i.text)).toEqual(['standalone']);
+    expect(recombinePartitionedMarkdown(part.activeMd, part)).toBe(source);
+    expect(part.activeMd).toContain('- [x] parent\n\n  - [ ] child');
+    expect(part.activeMd).toContain('- [x] code sample');
+  });
+
+  it('preserves blank lines and repeated completed tasks without accidental deduplication', () => {
+    const source = '\n- [x] repeat\n\n\n- [ ] active\n- [x] repeat\n';
+    const part = partitionCompletedChecklist(source);
+    expect(recombinePartitionedMarkdown(part.activeMd, part)).toBe(source);
+    const edited = recombinePartitionedMarkdown(part.activeMd.replace('active','edited'), part);
+    expect(edited.match(/repeat/g)).toHaveLength(2);
+    expect(edited).toContain('\n\n\n');
   });
 });

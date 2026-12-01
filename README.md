@@ -27,9 +27,9 @@
 
 <br/>
 
-[![Windows 다운로드 (v0.4.0 .exe)](https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.0_.exe-0078D4?style=for-the-badge)](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.0/MemoDesk_0.4.0_x64-setup.exe)
+[![Windows 다운로드 (v0.4.1 .exe)](https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.1_.exe-0078D4?style=for-the-badge)](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk_0.4.1_x64-setup.exe)
 &nbsp;
-[![Android 다운로드 (v0.4.0 .apk)](https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.0_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.0/MemoDesk-v0.4.0-android.apk)
+[![Android 다운로드 (v0.4.1 .apk)](https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.1_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk-v0.4.1-android.apk)
 &nbsp;
 [![전체 릴리스 (MSI · SHA256)](https://img.shields.io/badge/%EC%A0%84%EC%B2%B4_%EB%A6%B4%EB%A6%AC%EC%8A%A4-MSI_%C2%B7_SHA256-374151?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Alexandros509/MemoDesk/releases/latest)
 
@@ -260,13 +260,13 @@ MemoDesk/
 <a id="download"></a>
 ## 🚀 다운로드 & 빠른 시작
 
-### 1. 일반 사용자 설치 ([GitHub Releases v0.4.0](https://github.com/Alexandros509/MemoDesk/releases/latest))
+### 1. 일반 사용자 설치 ([GitHub Releases v0.4.1](https://github.com/Alexandros509/MemoDesk/releases/latest))
 
 | 플랫폼 | 권장 파일 | 설치 및 자동 업데이트 안내 |
 | :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | [`MemoDesk_0.4.0_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.0/MemoDesk_0.4.0_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.0_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.0/MemoDesk_0.4.0_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
-| **Android (7.0 이상)** | [`MemoDesk-v0.4.0-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.0/MemoDesk-v0.4.0-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
-| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.0/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
+| **Windows 10/11 (x64)** | [`MemoDesk_0.4.1_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk_0.4.1_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.1_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk_0.4.1_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
+| **Android (7.0 이상)** | [`MemoDesk-v0.4.1-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk-v0.4.1-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
+| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
 
 ### 2. 플랫폼별 기능 지원 현황
 
@@ -301,7 +301,7 @@ winget install Rustlang.Rustup
 winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 
 npx tauri dev    # 데스크톱 개발 실행
-npx tauri build  # memodesk.exe · NSIS(3.60 MiB) · MSI(5.28 MiB) + .sig 생성
+npx tauri build  # memodesk.exe · NSIS(3.60 MiB) · MSI(5.29 MiB) + .sig 생성
 ```
 
 </details>
@@ -365,11 +365,13 @@ Set-Location android
 | :--- | :---: | :--- |
 | **TypeScript Strict** | **0 errors** | `noUncheckedIndexedAccess` 포함 전체 엄격 검사 |
 | **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
-| **Vitest 단위 · 통합** | **11개 파일 · 69/69 PASS** | 기존 검증 + 상단 고정·색상/태그 복합 필터·체크리스트 완료 분리, Obsidian YAML·데일리 링크·해시 수정 보호·ZIP, 비겹침 자동 정리 |
-| **Rust 단위 테스트 (`cargo test`)** | **4/4 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본 덮어쓰기 보호, 데일리 링크 1회 삽입 |
-| **Playwright E2E** | **20/20 PASS** | Microsoft Edge 기준 기존 편집·보관함·동기화 UI + 상단 고정·색상/태그 필터·체크리스트 접기·Obsidian/Markdown ZIP Export, PC 우클릭·모바일 활성 탭 공간 관리, 비겹침 드래그·생성·자동 정리 |
-| **Windows 릴리스 번들** | **NSIS 3.60 MiB · MSI 5.28 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
+| **Vitest 단위 · 통합** | **12개 파일 · 82/82 PASS** | 기존 검증 + 원문 순서 보존, 볼트별 장부·v3→v4 이전, 반복 충돌 보호, OFF 대기 취소, 부분 성공·실패 단계 재시도 |
+| **Rust 단위 테스트 (`cargo test`)** | **5/5 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본·미소유 동일 파일 보호, 사라진 파일 재생성 보류, 데일리 링크 1회 삽입 |
+| **Playwright E2E** | **23/23 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 모바일 완료·목록 복귀 원문 보존, 전부 접힌 메모·코드 원문 보존, 세 테마 선택 버튼 대비 |
+| **Windows 릴리스 번들** | **NSIS 3.60 MiB · MSI 5.29 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
 | **Android 릴리스 APK** | **서명 APK 5.56 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` 검증 완료) |
+
+- **v0.4.1 검증 한계**: 연결된 Android 기기가 없어 실제 Android IME·시스템 뒤로가기는 미검증입니다. v3 내보내기 이력은 볼트 출처가 없어 보호 상태로 이전하며, 수동 새 사본·강제 덮어쓰기 선택 후 갱신 대상으로 연결합니다.
 
 - **`client_secret` 없는 데스크톱 Google 로그인**: Tauri WebView의 Google OAuth 차단(`403 disallowed_useragent`)을 피하기 위해 Rust IPv4/IPv6 Dual-Stack Loopback 서버(`http://localhost:<port>`)로 기본 브라우저 인증 후 `signInWithCredential`을 연결해 별도 OAuth 시크릿 없이 동작하게 설계했습니다.
 - **기기별 독립 `SyncPolicy` 분리**: 외형 설정(테마·글꼴)은 클라우드로 공유하되, 동기화 타이밍(포커스 해제·앱 전환·실시간 수신·주기적 배치·완전 수동)은 PC와 모바일의 배터리/네트워크 차이를 고려해 각 기기 로컬에 독립 보관합니다.

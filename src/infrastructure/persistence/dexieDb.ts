@@ -21,7 +21,8 @@ export class MemoDeskDexieDb extends Dexie {
   settings!: Table<StoredSettingRow, string>;
   outbox!: Table<OutboxOperation, string>;
   syncMeta!: Table<SyncMetaRecord, string>;
-  exportLedger!: Table<ObsidianExportRecord, string>;
+  exportLedger!: Table<Omit<ObsidianExportRecord, 'vaultId' | 'ownership'>, string>;
+  vaultExportLedger!: Table<ObsidianExportRecord & { key: string }, string>;
 
   constructor(dbName: string = 'MemoDeskDB') {
     super(dbName);
@@ -49,6 +50,8 @@ export class MemoDeskDexieDb extends Dexie {
       syncMeta: 'key, entityType, entityId',
       exportLedger: 'memoId, exportedAt',
     });
+    // Keep legacy rows until they can be bound to the configured original vault.
+    this.version(4).stores({ vaultExportLedger: 'key, vaultId, memoId, exportedAt' });
   }
 }
 

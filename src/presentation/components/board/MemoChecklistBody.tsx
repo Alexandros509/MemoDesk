@@ -8,6 +8,7 @@ import {
 } from '@/domain/services/checklistUtils';
 import { MemoMarkdownEditor, type MemoMarkdownEditorProps } from '../editor/MemoMarkdownEditor';
 import { Icon } from '../icons/UntitledIcons';
+import { markdownToTipTapHtml, tipTapHtmlToMarkdown } from '../editor/markdownCodec';
 
 export interface MemoChecklistBodyProps extends MemoMarkdownEditorProps {
   /** Stable logical memo identifier used for test IDs */
@@ -44,14 +45,18 @@ export function MemoChecklistBody({
     }
     const recombined = recombinePartitionedMarkdown(
       nextActiveMd,
-      completedItems.map((item) => item.rawLine),
+      partitioned!,
     );
     onChangeMd(recombined);
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <MemoMarkdownEditor {...rest} contentMd={editorMd} onChangeMd={handleEditorChange} />
+      <MemoMarkdownEditor {...rest} contentMd={editorMd} onChangeMd={handleEditorChange}
+        restoreFullSource={(visibleMd) => {
+          if (visibleMd === tipTapHtmlToMarkdown(markdownToTipTapHtml(editorMd))) return contentMd;
+          return hasCollapsed ? recombinePartitionedMarkdown(visibleMd, partitioned!) : visibleMd;
+        }} />
       {hasCollapsed && (
         <div
           data-testid={`completed-checklist-${logicalMemoId}`}

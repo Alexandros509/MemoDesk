@@ -14,7 +14,7 @@ import { SidebarForge } from '../sidebar/SidebarForge';
 import { MemoActions } from '../board/MemoActions';
 import { MemoTagSuggestions } from '../board/MemoTagSuggestions';
 import { WorkspaceTab } from '../desktop/WorkspaceTab';
-import { tipTapHtmlToMarkdown } from '../editor/markdownCodec';
+import { CompositionPendingError, readEditorSource, settleEditorComposition } from '../editor/editorCommit';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
 
 const MOBILE_PLACEHOLDER = '여기를 탭해 바로 작성하세요... (- [ ] 체크박스)';
@@ -263,9 +263,9 @@ export function MobileM3Shell() {
     }
     if (blurGraceTimerRef.current !== null) { window.clearTimeout(blurGraceTimerRef.current); blurGraceTimerRef.current = null; }
     try {
-      await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+      await settleEditorComposition(editor);
       if (editor) {
-        const contentMd = tipTapHtmlToMarkdown(editor.getHTML());
+        const contentMd = readEditorSource(editor);
         if (retry || contentMd !== useMemoDeskStore.getState().memos[memoId]?.contentMd) await updateMemo(memoId, { contentMd });
       } else if (retry) {
         await updateMemo(memoId, { title: useMemoDeskStore.getState().memos[memoId]?.title ?? '' });
@@ -274,8 +274,8 @@ export function MobileM3Shell() {
       setEditingMemoId(null); setActiveEditor(null); setFocusedEditor(null); setFocusedMemoId(null);
       notifyEditorBlur();
       window.requestAnimationFrame(() => { if (mainScrollRef.current) mainScrollRef.current.scrollTop = scrollTop; });
-    } catch {
-      setSaveError('기기에 저장하지 못했습니다. 내용을 유지한 채 다시 시도해주세요.');
+    } catch (error) {
+      setSaveError(error instanceof CompositionPendingError ? error.message : '기기에 저장하지 못했습니다. 내용을 유지한 채 다시 시도해주세요.');
       editor?.commands.focus();
     } finally { setSaving(false); }
   };

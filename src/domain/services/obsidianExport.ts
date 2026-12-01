@@ -357,3 +357,12 @@ export function buildStoredZipArchive(
   out.set(eocd, cursor);
   return out;
 }
+/** Local identity only: never included in synced settings or backups. */
+export function normalizeVaultIdentity(path: string): string {
+  const normalized = path.trim().replace(/\\/g, '/').replace(/\/+$/g, '');
+  return /^[a-z]:/i.test(normalized) || normalized.startsWith('//') ? normalized.toLowerCase() : normalized;
+}
+
+export function exportLedgerKey(vaultPath: string, memoId: string): string {
+  return JSON.stringify([normalizeVaultIdentity(vaultPath), memoId]);
+}

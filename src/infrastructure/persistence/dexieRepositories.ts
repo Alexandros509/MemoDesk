@@ -17,6 +17,7 @@ import type {
   WorkspaceRepository,
 } from '@/domain/ports';
 import type { LayoutPresetId, MemoId, WorkspaceId } from '@/domain/value-objects/ids';
+import { exportLedgerKey } from '@/domain/services/obsidianExport';
 import { MemoDeskDexieDb } from './dexieDb';
 
 export class DexieMemoRepository implements MemoRepository {
@@ -205,24 +206,42 @@ export class DexieSyncMetaAdapter implements SyncMetaPort {
 export class DexieExportLedgerAdapter implements ExportLedgerPort {
   constructor(private readonly db: MemoDeskDexieDb) {}
 
-  async get(memoId: MemoId): Promise<ObsidianExportRecord | null> {
-    const row = await this.db.exportLedger.get(memoId);
+  async migrateLegacy(vaultId: string): Promise<void> {
+    if (!vaultId) return;
+    await this.db.transaction('rw', this.db.exportLedger, this.db.vaultExportLedger, async () => {
+      for (const row of await this.db.exportLedger.toArray()) {
+        const key = exportLedgerKey(vaultId, row.memoId);
+        if (!await this.db.vaultExportLedger.get(key)) {
+          await this.db.vaultExportLedger.put({ ...row, key, vaultId,
+            // v3 had no vault identity. Even a prior successful hash cannot prove
+            // ownership in the currently configured vault after a vault switch.
+            ownership: 'unverified', conflictState: row.conflictState ?? 'modified_in_obsidian',
+            contentHash: '' });
+        }
+        await this.db.exportLedger.delete(row.memoId);
+      }
+    });
+  }
+
+  async get(vaultId: string, memoId: MemoId): Promise<ObsidianExportRecord | null> {
+    const row = await this.db.vaultExportLedger.get(exportLedgerKey(vaultId, memoId));
     return row ?? null;
   }
 
   async getAll(): Promise<ObsidianExportRecord[]> {
-    return this.db.exportLedger.toArray();
+    return this.db.vaultExportLedger.toArray();
   }
 
   async upsert(record: ObsidianExportRecord): Promise<void> {
-    await this.db.exportLedger.put(record);
+    await this.db.vaultExportLedger.put({ ...record, key: exportLedgerKey(record.vaultId, record.memoId) });
   }
 
-  async remove(memoId: MemoId): Promise<void> {
-    await this.db.exportLedger.delete(memoId);
+  async remove(vaultId: string, memoId: MemoId): Promise<void> {
+    await this.db.vaultExportLedger.delete(exportLedgerKey(vaultId, memoId));
   }
 
   async clear(): Promise<void> {
     await this.db.exportLedger.clear();
+    await this.db.vaultExportLedger.clear();
   }
 }

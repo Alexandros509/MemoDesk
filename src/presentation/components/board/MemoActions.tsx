@@ -1,3 +1,4 @@
+import { exportLedgerKey } from '@/domain/services/obsidianExport';
 import { useState } from 'react';
 import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import { asWorkspaceId, type MemoId } from '@/domain/value-objects/ids';
@@ -12,7 +13,7 @@ export function MemoActions({ memoId }: { memoId: MemoId }) {
   const transfer = useMemoDeskStore(s => s.transferMemo);
   const togglePinMemo = useMemoDeskStore(s => s.togglePinMemo);
   const supportsDirectVault = useMemoDeskStore(s => s.supportsDirectVault);
-  const exportRecord = useMemoDeskStore(s => s.exportLedger[memoId]);
+  const exportRecord = useMemoDeskStore(s => s.exportLedger[exportLedgerKey(s.obsidianConfig.vaultPath, memoId)]);
   const exportMemoToObsidian = useMemoDeskStore(s => s.exportMemoToObsidian);
   const openMemoInObsidian = useMemoDeskStore(s => s.openMemoInObsidian);
   const exportMemoAsMarkdown = useMemoDeskStore(s => s.exportMemoAsMarkdown);

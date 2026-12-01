@@ -25,7 +25,7 @@ import {
   type SyncPolicy,
   type SyncStatus,
   type UpdateInstallProgress,
-  type VaultWriteOutcome,
+  type ObsidianExportOutcome,
   type Workspace,
   type WorkspaceIcon,
 } from '@/domain/models/types';
@@ -46,6 +46,8 @@ import type {
 } from '@/domain/ports';
 import { parseAndValidateBackup, serializeBackup } from '@/domain/services/backupCodec';
 import {
+  exportLedgerKey,
+  normalizeVaultIdentity,
   buildDailyRelativePath,
   buildObsidianFileName,
   buildObsidianRelativePath,
@@ -180,6 +182,7 @@ export interface MemoDeskState {
   mobilePrefs: MobileDevicePrefs;
   obsidianConfig: ObsidianExportConfig;
   exportLedger: Record<string, ObsidianExportRecord>;
+  exportLedgerLoadError: string | null;
   supportsDirectVault: boolean;
   collapseCompletedChecklists: boolean;
 
@@ -315,13 +318,15 @@ export interface MemoDeskState {
   pickObsidianVaultFolder: () => Promise<string | null>;
   exportMemoToObsidian: (
     memoId: MemoId,
-    opts?: { mode?: 'auto' | 'manual' | 'force' | 'copy' },
-  ) => Promise<VaultWriteOutcome | null>;
+    opts?: { mode?: 'auto' | 'manual' | 'force' | 'copy' | 'batch' | 'retry' },
+  ) => Promise<ObsidianExportOutcome | null>;
   exportTodayToObsidian: () => Promise<{
     created: number;
     updated: number;
     skippedModified: number;
     unchanged: number;
+    failed: number;
+    partial: number;
   }>;
   openMemoInObsidian: (memoId: MemoId) => Promise<void>;
   exportMemoAsMarkdown: (memoId: MemoId) => Promise<void>;
@@ -356,6 +361,8 @@ const SYNC_POLICY_STORAGE_KEY = 'memodesk_sync_policy_v1';
 const MOBILE_PREFS_STORAGE_KEY = 'memodesk_mobile_prefs_v1';
 const OBSIDIAN_CONFIG_STORAGE_KEY = 'memodesk_obsidian_config_v1';
 const CHECKLIST_COLLAPSE_STORAGE_KEY = 'memodesk_collapse_completed_v1';
+let obsidianGeneration = 0;
+let obsidianExportQueue: Promise<unknown> = Promise.resolve();
 const obsidianAutoTimers = new Map<MemoId, ReturnType<typeof setTimeout>>();
 
 function loadLocalObsidianConfig(): ObsidianExportConfig {
@@ -448,6 +455,7 @@ function saveLocalMobilePrefs(prefs: MobileDevicePrefs): void {
 }
 
 function cleanupRuntimeHandles(): void {
+  obsidianGeneration += 1;
   if (autoSyncTimer) {
     clearTimeout(autoSyncTimer);
     autoSyncTimer = null;
@@ -702,6 +710,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     mobilePrefs: loadLocalMobilePrefs(),
     obsidianConfig: loadLocalObsidianConfig(),
     exportLedger: {},
+    exportLedgerLoadError: null,
     supportsDirectVault: false,
     collapseCompletedChecklists: loadLocalCollapseCompleted(),
 
@@ -741,6 +750,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const ports = requirePorts();
       cleanupRuntimeHandles();
 
+      let ledgerLoadError: string | null = null;
+      const loadedObsidianConfig = loadLocalObsidianConfig();
       const [
         storedMemos,
         storedWorkspaces,
@@ -760,7 +771,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
               .getPcRuntimePrefs()
               .catch(() => ({ lowMemoryMode: false, activeLowMemoryMode: false }))
           : Promise.resolve({ lowMemoryMode: false, activeLowMemoryMode: false }),
-        ports.exportLedger ? ports.exportLedger.getAll().catch(() => []) : Promise.resolve([]),
+        ports.exportLedger ? ports.exportLedger.migrateLegacy(normalizeVaultIdentity(loadedObsidianConfig.vaultPath)).then(() => ports.exportLedger!.getAll()).catch((error: unknown) => { ledgerLoadError = String(error); return []; }) : Promise.resolve([]),
       ]);
 
       let memosList = storedMemos;
@@ -798,11 +809,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const initialPending = await ports.outbox.listPending();
       const loadedSyncPolicy = loadLocalSyncPolicy();
       const loadedMobilePrefs = loadLocalMobilePrefs();
-      const loadedObsidianConfig = loadLocalObsidianConfig();
       const loadedCollapseCompleted = loadLocalCollapseCompleted();
       const ledgerRecord: Record<string, ObsidianExportRecord> = {};
       for (const entry of storedLedger) {
-        ledgerRecord[entry.memoId] = entry;
+        ledgerRecord[exportLedgerKey(entry.vaultId, entry.memoId)] = entry;
       }
 
       set({
@@ -830,6 +840,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         mobilePrefs: loadedMobilePrefs,
         obsidianConfig: loadedObsidianConfig,
         exportLedger: ledgerRecord,
+        exportLedgerLoadError: ledgerLoadError,
         supportsDirectVault: Boolean(ports.vaultExport?.supportsDirectVault),
         collapseCompletedChecklists: loadedCollapseCompleted,
       });
@@ -2532,12 +2543,15 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     },
 
     updateObsidianConfig: (patch) => {
+      obsidianGeneration += 1;
+      for (const timer of obsidianAutoTimers.values()) clearTimeout(timer);
+      obsidianAutoTimers.clear();
       const next: ObsidianExportConfig = {
         ...get().obsidianConfig,
         ...patch,
       };
       saveLocalObsidianConfig(next);
-      set({ obsidianConfig: next });
+      set({ obsidianConfig: next, pendingObsidianConflict: normalizeVaultIdentity(next.vaultPath) !== normalizeVaultIdentity(get().obsidianConfig.vaultPath) ? null : get().pendingObsidianConflict });
     },
 
     pickObsidianVaultFolder: async () => {
@@ -2557,133 +2571,145 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }
     },
 
-    exportMemoToObsidian: async (memoId, opts = {}) => {
+    exportMemoToObsidian: (memoId, opts = {}) => {
       const mode = opts.mode ?? 'manual';
+      const config = { ...get().obsidianConfig };
+      const generation = obsidianGeneration;
       const ports = requirePorts();
-      const { memos, obsidianConfig, exportLedger } = get();
-      const memo = memos[memoId];
-      if (!memo || memo.status === 'trashed') return null;
-
-      if (!ports.vaultExport?.supportsDirectVault) {
-        if (mode !== 'auto') {
-          showToast('로컬 Obsidian 볼트 직접 내보내기는 Windows PC 앱에서 지원됩니다. Markdown(.md) 내보내기를 이용해 주세요.');
-        }
-        return null;
-      }
-
-      if (!obsidianConfig.vaultPath.trim()) {
-        if (mode !== 'auto') {
-          set({ obsidianModalOpen: true });
-          showToast('먼저 Obsidian 볼트 폴더를 설정해 주세요.');
-        }
-        return null;
-      }
-
-      const existingRecord = exportLedger[memoId] ?? null;
-      const content = renderObsidianSeedMarkdown(memo, obsidianConfig);
-      let targetRelPath = existingRecord?.relativePath ?? buildObsidianRelativePath(memo, obsidianConfig);
-      let expectedHash = existingRecord?.contentHash ?? null;
-      let forceOverwrite = mode === 'force';
-
-      try {
-        let result = await ports.vaultExport.writeVaultNote({
-          vaultPath: obsidianConfig.vaultPath,
-          relativePath: targetRelPath,
-          content,
-          expectedHash: mode === 'copy' ? null : expectedHash,
-          forceOverwrite,
-        });
-
-        if (mode === 'copy' && result.status === 'modified_in_obsidian') {
-          for (let n = 2; n <= 20; n += 1) {
-            targetRelPath = buildObsidianRelativePath(memo, obsidianConfig, n);
-            result = await ports.vaultExport.writeVaultNote({
-              vaultPath: obsidianConfig.vaultPath,
-              relativePath: targetRelPath,
-              content,
-              expectedHash: null,
-              forceOverwrite: false,
-            });
-            if (result.status !== 'modified_in_obsidian') break;
-          }
-          expectedHash = null;
-          forceOverwrite = false;
-        }
-
-        if (result.status === 'modified_in_obsidian') {
-          const conflictRecord: ObsidianExportRecord = {
-            memoId,
-            relativePath: result.relativePath,
-            contentHash: existingRecord?.contentHash ?? result.contentHash,
-            exportedAt: existingRecord?.exportedAt ?? Date.now(),
-            dailyLinkedDate: existingRecord?.dailyLinkedDate,
-            conflictState: 'modified_in_obsidian',
-          };
-          await ports.exportLedger?.upsert(conflictRecord);
-          set((s) => ({
-            exportLedger: { ...s.exportLedger, [memoId]: conflictRecord },
-            pendingObsidianConflict:
-              mode === 'manual' ? { memoId, relativePath: result.relativePath } : s.pendingObsidianConflict,
-          }));
-          if (mode === 'manual') {
-            showToast('Obsidian에서 이미 수정된 파일이 있어 보호했습니다.');
-          }
-          return result.status;
-        }
-
-        let dailyLinkedDate = existingRecord?.dailyLinkedDate;
-        const createdIso = formatLocalDateTokens(memo.createdAt).isoDate;
-        if (obsidianConfig.linkDailyNote && dailyLinkedDate !== createdIso) {
-          const dailyRel = buildDailyRelativePath(memo.createdAt, obsidianConfig);
-          const linkOutcome = await ports.vaultExport
-            .appendDailySeedLink({
-              vaultPath: obsidianConfig.vaultPath,
-              dailyRelativePath: dailyRel,
-              sectionHeading: obsidianConfig.dailySectionHeading,
-              wikilinkTarget: getWikilinkTarget(result.relativePath),
-            })
-            .catch(() => 'missing_daily' as const);
-          if (linkOutcome === 'linked' || linkOutcome === 'already_linked') {
-            dailyLinkedDate = createdIso;
-          }
-        }
-
-        const nextRecord: ObsidianExportRecord = {
-          memoId,
-          relativePath: result.relativePath,
-          contentHash: result.contentHash,
-          exportedAt: Date.now(),
-          dailyLinkedDate,
-          conflictState: null,
+      const quiet = mode === 'auto' || mode === 'batch';
+      const run = async (): Promise<ObsidianExportOutcome | null> => {
+        const vaultId = normalizeVaultIdentity(config.vaultPath);
+        const key = exportLedgerKey(vaultId, memoId);
+        const autoAllowed = () => {
+          const state = get();
+          const memo = state.memos[memoId];
+          return generation === obsidianGeneration && Boolean(memo && shouldAutoExportMemo(memo, state.workspaces, state.obsidianConfig));
         };
-        await ports.exportLedger?.upsert(nextRecord);
-        set((s) => ({
-          exportLedger: { ...s.exportLedger, [memoId]: nextRecord },
-          pendingObsidianConflict:
-            s.pendingObsidianConflict?.memoId === memoId ? null : s.pendingObsidianConflict,
+        if (mode === 'auto' && !autoAllowed()) return 'cancelled';
+        if (!ports.vaultExport?.supportsDirectVault || !vaultId || !ports.exportLedger) {
+          if (!quiet) showToast('먼저 PC 앱에서 Obsidian 볼트 폴더를 설정해주세요.');
+          return 'failed';
+        }
+        if (get().exportLedgerLoadError) {
+          if (!quiet) showToast('내보내기 이력을 읽지 못해 파일 쓰기를 보류했습니다. 앱을 다시 열고 재시도해주세요.');
+          return 'failed';
+        }
+        let memo = get().memos[memoId];
+        if (!memo || memo.status === 'trashed') return null;
+        let record = get().exportLedger[key] ?? null;
+        const publish = (next: ObsidianExportRecord) => set((state) => ({
+          exportLedger: { ...state.exportLedger, [key]: next },
         }));
-
-        if (mode !== 'auto') {
-          showToast(
-            result.status === 'created'
-              ? `Obsidian에 내보냈습니다 (${result.relativePath})`
-              : result.status === 'updated'
-                ? `Obsidian 노트를 갱신했습니다 (${result.relativePath})`
-                : `이미 Obsidian에 최신 상태입니다 (${result.relativePath})`,
-          );
+        const persist = async (next: ObsidianExportRecord) => {
+          // Preserve successful write evidence in memory even if IndexedDB fails.
+          publish(next);
+          await ports.exportLedger!.upsert(next);
+        };
+        const protect = (state: 'modified_in_obsidian' | 'missing_in_obsidian') => {
+          if (mode === 'manual') {
+            set({ pendingObsidianConflict: { memoId, relativePath: record!.relativePath } });
+            showToast(state === 'missing_in_obsidian' ? '외부에서 이동·삭제된 파일입니다. 자동 재생성을 보류했습니다.' : '기존 Obsidian 파일을 보호했습니다.');
+          }
+          return state;
+        };
+        if (record?.conflictState && mode !== 'force' && mode !== 'copy') return protect(record.conflictState);
+        let stage: 'write' | 'daily' | 'ledger' = 'write';
+        let wroteFile = false;
+        let writeOutcome: ObsidianExportOutcome = 'unchanged';
+        try {
+          await get().flushMemoSave(memoId);
+          memo = get().memos[memoId]!;
+          if (!memo || memo.status === 'trashed') return null;
+          if (mode === 'auto' && !autoAllowed()) return 'cancelled';
+          // A daily retry never rewrites a successfully exported note.
+          const retryLedger = mode === 'retry' && record?.failureStage === 'ledger' && record.ownership === 'managed';
+          if (retryLedger) {
+            stage = 'ledger';
+            record = { ...record!, status: 'unchanged', failureStage: undefined, error: undefined };
+            await persist(record);
+          }
+          const retryDaily = mode === 'retry' && record?.failureStage === 'daily' && record.dailyPending;
+          if (!retryDaily && !retryLedger) {
+            const content = renderObsidianSeedMarkdown(memo, config);
+            let relativePath = record?.relativePath ?? buildObsidianRelativePath(memo, config);
+            let result;
+            if (mode === 'copy') {
+              // A copy always gets a fresh path, including after external deletion.
+              for (let n = 2; n <= 100; n += 1) {
+                relativePath = buildObsidianRelativePath(memo, config, n);
+                if (relativePath === record?.relativePath) continue;
+                result = await ports.vaultExport.writeVaultNote({ vaultPath: config.vaultPath, relativePath, content, expectedHash: null, forceOverwrite: false });
+                if (result.status !== 'modified_in_obsidian') break;
+              }
+              if (!result || result.status === 'modified_in_obsidian') throw new Error('새 사본의 파일명을 확보하지 못했습니다.');
+            } else {
+              result = await ports.vaultExport.writeVaultNote({
+                vaultPath: config.vaultPath, relativePath, content,
+                expectedHash: record?.ownership === 'managed' ? record.contentHash : record?.conflictState ? '' : null,
+                forceOverwrite: mode === 'force',
+              });
+            }
+            if (result.status === 'modified_in_obsidian' || result.status === 'missing_in_obsidian') {
+              record = { ...record, memoId, vaultId, relativePath: result.relativePath,
+                ownership: record?.ownership ?? 'unverified', contentHash: record?.contentHash ?? '',
+                exportedAt: record?.exportedAt ?? 0, conflictState: result.status,
+                status: result.status, failureStage: undefined, error: undefined };
+              await persist(record);
+              return protect(result.status);
+            }
+            wroteFile = true;
+            writeOutcome = result.status;
+            const date = formatLocalDateTokens(memo.createdAt).isoDate;
+            const dailyLinkedDate = mode === 'copy' ? undefined : record?.dailyLinkedDate;
+            record = { memoId, vaultId, relativePath: result.relativePath, ownership: 'managed',
+              contentHash: result.contentHash, exportedAt: Date.now(), dailyLinkedDate,
+              conflictState: null, status: result.status,
+              dailyPending: config.linkDailyNote && dailyLinkedDate !== date ? {
+                relativePath: buildDailyRelativePath(memo.createdAt, config), sectionHeading: config.dailySectionHeading,
+                wikilinkTarget: getWikilinkTarget(result.relativePath), date,
+              } : undefined };
+            // Commit file ownership before attempting the independently retryable daily stage.
+            stage = 'ledger';
+            await persist(record);
+          }
+          if (record?.dailyPending) {
+            stage = 'daily';
+            if (mode === 'auto' && !autoAllowed()) throw new Error('자동 내보내기 설정이 바뀌어 데일리 링크를 보류했습니다.');
+            const daily = record.dailyPending;
+            const outcome = await ports.vaultExport.appendDailySeedLink({ vaultPath: config.vaultPath,
+              dailyRelativePath: daily.relativePath, sectionHeading: daily.sectionHeading, wikilinkTarget: daily.wikilinkTarget });
+            if (outcome === 'missing_daily') throw new Error('데일리 노트가 없습니다. 파일은 저장됐으며 링크만 재시도할 수 있습니다.');
+            record = { ...record, dailyLinkedDate: daily.date, dailyPending: undefined,
+              status: writeOutcome, failureStage: undefined, error: undefined };
+            stage = 'ledger';
+            await persist(record);
+          }
+          set((state) => ({ pendingObsidianConflict: state.pendingObsidianConflict?.memoId === memoId ? null : state.pendingObsidianConflict }));
+          if (!quiet) showToast(writeOutcome === 'created' ? 'Obsidian 파일 생성 완료' : writeOutcome === 'updated' ? 'Obsidian 파일 갱신 완료' : 'Obsidian 파일이 최신 상태입니다.');
+          return writeOutcome;
+        } catch (err) {
+          const error = err instanceof Error ? err.message : String(err);
+          const status = wroteFile || record?.ownership === 'managed' && stage !== 'write' ? 'partial' : 'failed';
+          const failed: ObsidianExportRecord = { ...record, memoId, vaultId,
+            relativePath: record?.relativePath ?? buildObsidianRelativePath(memo, config),
+            contentHash: record?.contentHash ?? '', ownership: record?.ownership ?? 'unverified',
+            exportedAt: record?.exportedAt ?? 0, status, failureStage: stage, error };
+          publish(failed);
+          try { await ports.exportLedger.upsert(failed); }
+          catch (ledgerError) {
+            publish({ ...failed, error: `${error} · 이력 저장 실패: ${String(ledgerError)}` });
+          }
+          if (!quiet) showToast(`${status === 'partial' ? '부분 성공' : '내보내기 실패'}: ${error}`);
+          return status;
         }
-        return result.status;
-      } catch (err) {
-        if (mode !== 'auto') {
-          const msg = err instanceof Error ? err.message : 'Obsidian 내보내기에 실패했습니다.';
-          showToast(msg);
-        }
-        return null;
-      }
+      };
+      const task = obsidianExportQueue.then(run, run);
+      obsidianExportQueue = task.then(() => undefined, () => undefined);
+      return task;
     },
 
     exportTodayToObsidian: async () => {
-      const summary = { created: 0, updated: 0, skippedModified: 0, unchanged: 0 };
+      const summary = { created: 0, updated: 0, skippedModified: 0, unchanged: 0, failed: 0, partial: 0 };
       const ports = requirePorts();
       const { memos, obsidianConfig } = get();
       if (!ports.vaultExport?.supportsDirectVault) {
@@ -2705,11 +2731,13 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }
 
       for (const memo of targets) {
-        const outcome = await get().exportMemoToObsidian(memo.id, { mode: 'auto' });
+        const outcome = await get().exportMemoToObsidian(memo.id, { mode: 'batch' });
         if (outcome === 'created') summary.created += 1;
         else if (outcome === 'updated') summary.updated += 1;
-        else if (outcome === 'modified_in_obsidian') summary.skippedModified += 1;
+        else if (outcome === 'modified_in_obsidian' || outcome === 'missing_in_obsidian') summary.skippedModified += 1;
         else if (outcome === 'unchanged') summary.unchanged += 1;
+        else if (outcome === 'partial') summary.partial += 1;
+        else summary.failed += 1;
       }
 
       const parts: string[] = [];
@@ -2717,14 +2745,16 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       if (summary.updated > 0) parts.push(`갱신 ${summary.updated}건`);
       if (summary.unchanged > 0) parts.push(`최신 ${summary.unchanged}건`);
       if (summary.skippedModified > 0) parts.push(`보호 건너뜀 ${summary.skippedModified}건`);
-      showToast(`오늘 작성분 Obsidian 내보내기 완료 (${parts.join(' · ') || '변경 없음'})`);
+      if (summary.partial) parts.push(`부분 성공 ${summary.partial}건`);
+      if (summary.failed) parts.push(`실패 ${summary.failed}건`);
+      showToast(`오늘 작성분 Obsidian 내보내기 ${summary.failed || summary.partial ? '결과' : '완료'} (${parts.join(' · ') || '변경 없음'})`);
       return summary;
     },
 
     openMemoInObsidian: async (memoId) => {
       const ports = requirePorts();
       const { obsidianConfig, exportLedger } = get();
-      const record = exportLedger[memoId];
+      const record = exportLedger[exportLedgerKey(obsidianConfig.vaultPath, memoId)];
       if (!ports.vaultExport?.supportsDirectVault || !obsidianConfig.vaultPath.trim() || !record) {
         showToast('먼저 이 메모를 Obsidian으로 내보낸 뒤 열 수 있습니다.');
         return;

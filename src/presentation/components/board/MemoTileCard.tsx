@@ -1,3 +1,4 @@
+import { exportLedgerKey } from '@/domain/services/obsidianExport';
 import type { Editor } from '@tiptap/react';
 import { useState, type DragEvent } from 'react';
 import {
@@ -36,7 +37,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const swapLeaves = useMemoDeskStore((s) => s.swapLeaves);
   const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
-  const exportRecord = useMemoDeskStore((s) => s.exportLedger[memo.id]);
+  const exportRecord = useMemoDeskStore((s) => s.exportLedger[exportLedgerKey(s.obsidianConfig.vaultPath, memo.id)]);
   const exportMemoToObsidian = useMemoDeskStore((s) => s.exportMemoToObsidian);
 
   const [dragOver, setDragOver] = useState(false);
@@ -102,7 +103,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
           )}
           <Icon name="dots" size={13} className="shrink-0" />
           <span className="memo-header-time truncate">{formatRelativeTime(memo.updatedAt)}</span>
-          {exportRecord?.conflictState === 'modified_in_obsidian' && (
+          {exportRecord?.conflictState && (
             <button
               type="button"
               onClick={(e) => {
@@ -110,9 +111,9 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
                 void exportMemoToObsidian(memo.id, { mode: 'manual' });
               }}
               className="cursor-pointer rounded-full bg-amber-500/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-              title="Obsidian에서 수정되어 덮어쓰기가 보류됨 · 클릭해 처리 선택"
+              title={exportRecord.conflictState === 'missing_in_obsidian' ? '외부 이동·삭제 확인 필요 · 클릭해 처리 선택' : 'Obsidian에서 수정되어 덮어쓰기가 보류됨 · 클릭해 처리 선택'}
             >
-              Obsidian 수정됨
+              {exportRecord.conflictState === 'missing_in_obsidian' ? '외부 이동·삭제 확인' : 'Obsidian 수정됨'}
             </button>
           )}
         </div>

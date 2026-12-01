@@ -1,5 +1,9 @@
 use serde::Serialize;
 use std::fs;
+use std::io::Write;
+use std::sync::Mutex;
+
+static VAULT_IO_LOCK: Mutex<()> = Mutex::new(());
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri_plugin_opener::OpenerExt;
@@ -148,8 +152,8 @@ fn validate_and_resolve_inside_vault(
                 .map_err(|err| format!("하위 폴더 생성에 실패했습니다: {err}"))?;
         }
         if parent.exists() {
-            let canonical_parent = fs::canonicalize(parent)
-                .map_err(|err| format!("대상 폴더 검증 실패: {err}"))?;
+            let canonical_parent =
+                fs::canonicalize(parent).map_err(|err| format!("대상 폴더 검증 실패: {err}"))?;
             if !canonical_parent.starts_with(&canonical_vault) {
                 return Err("심볼릭 링크 등으로 볼트 범위를 벗어난 경로는 차단됩니다.".to_string());
             }
@@ -157,8 +161,8 @@ fn validate_and_resolve_inside_vault(
     }
 
     if target.exists() {
-        let canonical_target = fs::canonicalize(&target)
-            .map_err(|err| format!("대상 파일 검증 실패: {err}"))?;
+        let canonical_target =
+            fs::canonicalize(&target).map_err(|err| format!("대상 파일 검증 실패: {err}"))?;
         if !canonical_target.starts_with(&canonical_vault) {
             return Err("볼트 바깥 파일을 가리키는 링크는 수정할 수 없습니다.".to_string());
         }
@@ -178,17 +182,19 @@ fn write_atomic_utf8(target: &Path, content: &str) -> Result<(), String> {
     let tmp_name = format!(".memodesk-tmp-{}-{nanos}", std::process::id());
     let tmp_path = parent.join(tmp_name);
 
-    fs::write(&tmp_path, content.as_bytes())
-        .map_err(|err| format!("임시 파일 쓰기에 실패했습니다: {err}"))?;
-
-    if target.exists() {
-        // On Windows, fs::rename cannot overwrite an existing destination directly.
-        if let Err(err) = fs::copy(&tmp_path, target) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!("파일 갱신에 실패했습니다: {err}"));
-        }
-        let _ = fs::remove_file(&tmp_path);
-    } else if let Err(err) = fs::rename(&tmp_path, target) {
+    let write_result = (|| -> std::io::Result<()> {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        // Rust rename replaces an existing file on Windows and Unix without a
+        // truncate/copy window that could leave an incomplete original.
+        fs::rename(&tmp_path, target)?;
+        Ok(())
+    })();
+    if let Err(err) = write_result {
         let _ = fs::remove_file(&tmp_path);
         return Err(format!("파일 저장에 실패했습니다: {err}"));
     }
@@ -203,6 +209,9 @@ pub fn write_vault_note_impl(
     expected_hash: Option<&str>,
     force_overwrite: bool,
 ) -> Result<VaultWriteResult, String> {
+    let _guard = VAULT_IO_LOCK
+        .lock()
+        .map_err(|_| "파일 작업 잠금을 얻지 못했습니다.".to_string())?;
     let (_vault, target, clean_rel) =
         validate_and_resolve_inside_vault(vault_path, relative_path, true)?;
     let normalized_content = content.replace("\r\n", "\n");
@@ -213,14 +222,6 @@ pub fn write_vault_note_impl(
             .map_err(|err| format!("기존 Obsidian 노트 읽기에 실패했습니다: {err}"))?;
         let existing_normalized = existing_raw.replace("\r\n", "\n");
         let existing_hash = sha256_hex(existing_normalized.as_bytes());
-
-        if existing_hash == new_hash {
-            return Ok(VaultWriteResult {
-                status: "unchanged".to_string(),
-                relative_path: clean_rel,
-                content_hash: new_hash,
-            });
-        }
 
         if !force_overwrite {
             let matches_expected = expected_hash
@@ -235,6 +236,14 @@ pub fn write_vault_note_impl(
             }
         }
 
+        if existing_hash == new_hash {
+            return Ok(VaultWriteResult {
+                status: "unchanged".to_string(),
+                relative_path: clean_rel,
+                content_hash: new_hash,
+            });
+        }
+
         write_atomic_utf8(&target, &normalized_content)?;
         return Ok(VaultWriteResult {
             status: "updated".to_string(),
@@ -243,6 +252,13 @@ pub fn write_vault_note_impl(
         });
     }
 
+    if expected_hash.is_some() {
+        return Ok(VaultWriteResult {
+            status: "missing_in_obsidian".to_string(),
+            relative_path: clean_rel,
+            content_hash: String::new(),
+        });
+    }
     write_atomic_utf8(&target, &normalized_content)?;
     Ok(VaultWriteResult {
         status: "created".to_string(),
@@ -268,9 +284,7 @@ fn is_empty_wikilink_placeholder(line: &str) -> bool {
         return false;
     }
     let rest = trimmed[2..].trim();
-    rest.starts_with("[[")
-        && rest.ends_with("]]")
-        && rest[2..rest.len() - 2].trim().is_empty()
+    rest.starts_with("[[") && rest.ends_with("]]") && rest[2..rest.len() - 2].trim().is_empty()
 }
 
 fn is_markdown_heading(line: &str) -> bool {
@@ -284,6 +298,9 @@ pub fn append_daily_seed_link_impl(
     section_heading: &str,
     wikilink_target: &str,
 ) -> Result<String, String> {
+    let _guard = VAULT_IO_LOCK
+        .lock()
+        .map_err(|_| "파일 작업 잠금을 얻지 못했습니다.".to_string())?;
     let (_vault, target, _clean_rel) =
         validate_and_resolve_inside_vault(vault_path, daily_relative_path, false)?;
     if !target.exists() {
@@ -391,7 +408,14 @@ pub fn pick_obsidian_vault_folder() -> Result<Option<String>, String> {
         );
 
         let output = Command::new("powershell.exe")
-            .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", ps_script])
+            .args([
+                "-NoProfile",
+                "-STA",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                ps_script,
+            ])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|err| format!("폴더 선택 창을 열지 못했습니다: {err}"))?;
@@ -502,10 +526,13 @@ mod tests {
 
         assert!(write_vault_note_impl(&vault_str, "../escape.md", "hi", None, false).is_err());
         assert!(write_vault_note_impl(&vault_str, "/etc/passwd", "hi", None, false).is_err());
-        assert!(
-            append_daily_seed_link_impl(&vault_str, "..\\outside.md", "## 오늘의 씨앗", "seed")
-                .is_err()
-        );
+        assert!(append_daily_seed_link_impl(
+            &vault_str,
+            "..\\outside.md",
+            "## 오늘의 씨앗",
+            "seed"
+        )
+        .is_err());
 
         let _ = fs::remove_dir_all(&vault);
     }
@@ -550,7 +577,11 @@ mod tests {
 
         // 4. Simulate user editing note inside Obsidian -> auto overwrite is blocked
         let target = vault.join("01.Fleeting").join("2026-12-01 아이디어.md");
-        fs::write(&target, "---\ntype: note\n---\n# 아이디어\n\n옵시디언에서 발전시킨 글\n").unwrap();
+        fs::write(
+            &target,
+            "---\ntype: note\n---\n# 아이디어\n\n옵시디언에서 발전시킨 글\n",
+        )
+        .unwrap();
 
         let blocked = write_vault_note_impl(
             &vault_str,
@@ -580,6 +611,35 @@ mod tests {
             .contains("메모데스크 강제 덮어쓰기"));
 
         let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn unknown_identical_files_do_not_grant_ownership_and_missing_exports_stay_missing() {
+        let vault = make_temp_vault("ownership");
+        let path = vault.to_string_lossy();
+        fs::write(vault.join("foreign.md"), "same text").unwrap();
+        for _ in 0..3 {
+            let result =
+                write_vault_note_impl(&path, "foreign.md", "same text", None, false).unwrap();
+            assert_eq!(result.status, "modified_in_obsidian");
+        }
+        assert_eq!(
+            fs::read_to_string(vault.join("foreign.md")).unwrap(),
+            "same text"
+        );
+        let owned = write_vault_note_impl(&path, "owned.md", "draft", None, false).unwrap();
+        fs::remove_file(vault.join("owned.md")).unwrap();
+        let missing = write_vault_note_impl(
+            &path,
+            "owned.md",
+            "new draft",
+            Some(&owned.content_hash),
+            false,
+        )
+        .unwrap();
+        assert_eq!(missing.status, "missing_in_obsidian");
+        assert!(!vault.join("owned.md").exists());
+        fs::remove_dir_all(vault).unwrap();
     }
 
     #[test]
