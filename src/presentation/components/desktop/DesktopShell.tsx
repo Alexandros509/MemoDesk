@@ -66,6 +66,8 @@ export function DesktopShell() {
   const toggleMaximize = useMemoDeskStore((s) => s.toggleMaximize);
   const setLowMemoryMode = useMemoDeskStore((s) => s.setLowMemoryMode);
   const relaunchDesktopApp = useMemoDeskStore((s) => s.relaunchDesktopApp);
+  const collapseCompletedChecklists = useMemoDeskStore((s) => s.collapseCompletedChecklists);
+  const setCollapseCompletedChecklists = useMemoDeskStore((s) => s.setCollapseCompletedChecklists);
 
   const [layoutNameDraft, setLayoutNameDraft] = useState('');
   const toolbarRef = useRef<HTMLElement | null>(null);
@@ -431,6 +433,31 @@ export function DesktopShell() {
                     if (val !== undefined) void updateSettings({ tileGap: val });
                   }}
                 />
+              </div>
+
+              <div className="border-t border-[var(--border)] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] font-semibold text-[var(--fg)]">
+                    완료된 체크리스트 하단 접기
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={collapseCompletedChecklists}
+                    data-testid="collapse-completed-toggle"
+                    onClick={() => setCollapseCompletedChecklists(!collapseCompletedChecklists)}
+                    className={`inline-flex h-5 cursor-pointer items-center rounded-full border px-2 text-[10.5px] font-semibold transition-colors ${
+                      collapseCompletedChecklists
+                        ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-muted)] text-[var(--fg-muted)]'
+                    }`}
+                  >
+                    {collapseCompletedChecklists ? '켜짐' : '꺼짐'}
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--fg-muted)]">
+                  체크 완료한 항목을 본문 아래 접이식 목록으로 모아 남은 할 일에 집중합니다.
+                </p>
               </div>
 
               {isDesktopNative && (

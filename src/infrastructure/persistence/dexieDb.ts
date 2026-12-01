@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type {
   AppearanceSettings,
   Memo,
+  ObsidianExportRecord,
   OutboxOperation,
   SavedLayoutPreset,
   SyncMetaRecord,
@@ -20,6 +21,7 @@ export class MemoDeskDexieDb extends Dexie {
   settings!: Table<StoredSettingRow, string>;
   outbox!: Table<OutboxOperation, string>;
   syncMeta!: Table<SyncMetaRecord, string>;
+  exportLedger!: Table<ObsidianExportRecord, string>;
 
   constructor(dbName: string = 'MemoDeskDB') {
     super(dbName);
@@ -37,6 +39,15 @@ export class MemoDeskDexieDb extends Dexie {
       settings: 'key',
       outbox: 'id, entityType, entityId, createdAt',
       syncMeta: 'key, entityType, entityId',
+    });
+    this.version(3).stores({
+      memos: 'id, status, updatedAt, deletedAt, originWorkspaceId',
+      workspaces: 'id, updatedAt',
+      presets: 'id, createdAt',
+      settings: 'key',
+      outbox: 'id, entityType, entityId, createdAt',
+      syncMeta: 'key, entityType, entityId',
+      exportLedger: 'memoId, exportedAt',
     });
   }
 }

@@ -190,3 +190,41 @@ test('the library move menu resets its source choice after a completed move', as
   await expect(menu.getByRole('button', { name: '업무', exact: true })).toBeEnabled();
   await expect(menu.getByRole('button', { name: '개인 · 출발 공간', exact: true })).toBeDisabled();
 });
+
+test('supports pin sections, color+tag filters, completed checklist folding, and Obsidian/Markdown export UI', async ({ page }) => {
+  await page.goto('/');
+  // 1. Seed memo 1 has a completed checkbox folded into the bottom drawer by default
+  const doneToggle = page.getByTestId('completed-checklist-toggle-memo-seed-1');
+  await expect(doneToggle).toBeVisible();
+  await expect(doneToggle).toContainText('완료됨 (1)');
+  await doneToggle.click();
+  await expect(page.getByTestId('completed-checklist-memo-seed-1')).toContainText('MemoDesk 기획·아키텍처 확정');
+  // Unchecking restores item back into the active editor and hides the empty drawer
+  await page.getByTestId('completed-checklist-memo-seed-1').locator('input[type="checkbox"]').click();
+  await expect(doneToggle).toHaveCount(0);
+  await expect(page.getByTestId('memo-editor-memo-seed-1')).toContainText('MemoDesk 기획·아키텍처 확정');
+
+  // 2. Pin memo-seed-2 and verify Pinned section + reload persistence + color/tag composite filter
+  await page.getByTestId('toggle-sidebar-btn').click();
+  await page.getByTestId('sidebar-pin-memo-seed-2').click();
+  await expect(page.getByTestId('sidebar-pinned-section')).toContainText('고정됨 (1)');
+  await page.reload();
+  await page.getByTestId('toggle-sidebar-btn').click();
+  await expect(page.getByTestId('sidebar-pinned-section')).toContainText('고정됨 (1)');
+
+  await page.getByTestId('sidebar-filter-toggle').click();
+  await page.getByTestId('filter-color-butter').click();
+  await expect(page.getByTestId('sidebar-item-memo-seed-1')).toBeVisible();
+  await expect(page.getByTestId('sidebar-item-memo-seed-2')).toHaveCount(0);
+  await page.getByTestId('sidebar-filter-clear').click();
+  await expect(page.getByTestId('sidebar-item-memo-seed-2')).toBeVisible();
+
+  // 3. Obsidian & Markdown Export modal updates filename pattern preview and triggers ZIP export cleanly
+  await page.getByTestId('open-obsidian-settings-btn').click();
+  await expect(page.getByTestId('obsidian-settings-dialog')).toBeVisible();
+  await page.getByTestId('obsidian-settings-dialog').getByRole('button', { name: '{YYMMDD} {title}', exact: true }).click();
+  await expect(page.getByTestId('obsidian-preview-path')).toContainText('01.Fleeting/');
+  await page.getByTestId('obsidian-zip-all-btn').click();
+  await expect(page.getByTestId('toast-banner')).toContainText('Markdown ZIP 내보내기 완료');
+  await page.getByTestId('obsidian-settings-dialog').getByRole('button', { name: '닫기', exact: true }).last().click();
+});

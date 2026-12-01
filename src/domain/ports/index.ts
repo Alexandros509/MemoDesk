@@ -5,6 +5,7 @@ import type {
   ConflictRecord,
   FirebaseConfigInput,
   Memo,
+  ObsidianExportRecord,
   OutboxOperation,
   RemoteChangeEvent,
   SavedLayoutPreset,
@@ -12,6 +13,7 @@ import type {
   SyncStatus,
   UpdateInstallProgress,
   UpdatePlatform,
+  VaultWriteResult,
   Workspace,
 } from '../models/types';
 import type { LayoutPresetId, MemoId, Revision, WorkspaceId } from '../value-objects/ids';
@@ -132,6 +134,37 @@ export interface PlatformWindowPort {
 
 export interface BackupPort {
   downloadJson(filename: string, content: string): Promise<void>;
+}
+
+export interface ExportLedgerPort {
+  get(memoId: MemoId): Promise<ObsidianExportRecord | null>;
+  getAll(): Promise<ObsidianExportRecord[]>;
+  upsert(record: ObsidianExportRecord): Promise<void>;
+  remove(memoId: MemoId): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export type DailyLinkOutcome = 'linked' | 'already_linked' | 'missing_daily';
+
+export interface VaultExportPort {
+  readonly supportsDirectVault: boolean;
+  pickVaultFolder(): Promise<string | null>;
+  writeVaultNote(params: {
+    vaultPath: string;
+    relativePath: string;
+    content: string;
+    expectedHash?: string | null;
+    forceOverwrite?: boolean;
+  }): Promise<VaultWriteResult>;
+  appendDailySeedLink(params: {
+    vaultPath: string;
+    dailyRelativePath: string;
+    sectionHeading: string;
+    wikilinkTarget: string;
+  }): Promise<DailyLinkOutcome>;
+  openInObsidian(params: { vaultPath: string; relativePath: string }): Promise<void>;
+  exportSingleMarkdown(filename: string, content: string): Promise<'shared' | 'downloaded'>;
+  exportZipArchive(filename: string, data: Uint8Array): Promise<void>;
 }
 
 export interface AppUpdaterPort {

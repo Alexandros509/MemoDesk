@@ -1,4 +1,5 @@
 mod auth_loopback;
+mod obsidian_bridge;
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -149,7 +150,11 @@ pub fn run() {
             auth_loopback::start_firebase_loopback_auth,
             get_pc_runtime_prefs,
             set_low_memory_mode,
-            relaunch_app
+            relaunch_app,
+            obsidian_bridge::pick_obsidian_vault_folder,
+            obsidian_bridge::write_obsidian_vault_note,
+            obsidian_bridge::append_obsidian_daily_link,
+            obsidian_bridge::open_obsidian_vault_note
         ])
         .setup(|app| {
             // Read device-local PC runtime preferences (never synced to cloud) before creating main window

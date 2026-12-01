@@ -1,12 +1,14 @@
 import type {
   AppearanceSettings,
   Memo,
+  ObsidianExportRecord,
   OutboxOperation,
   SavedLayoutPreset,
   SyncMetaRecord,
   Workspace,
 } from '@/domain/models/types';
 import type {
+  ExportLedgerPort,
   LayoutPresetRepository,
   MemoRepository,
   OutboxPort,
@@ -197,5 +199,30 @@ export class DexieSyncMetaAdapter implements SyncMetaPort {
 
   async clear(): Promise<void> {
     await this.db.syncMeta.clear();
+  }
+}
+
+export class DexieExportLedgerAdapter implements ExportLedgerPort {
+  constructor(private readonly db: MemoDeskDexieDb) {}
+
+  async get(memoId: MemoId): Promise<ObsidianExportRecord | null> {
+    const row = await this.db.exportLedger.get(memoId);
+    return row ?? null;
+  }
+
+  async getAll(): Promise<ObsidianExportRecord[]> {
+    return this.db.exportLedger.toArray();
+  }
+
+  async upsert(record: ObsidianExportRecord): Promise<void> {
+    await this.db.exportLedger.put(record);
+  }
+
+  async remove(memoId: MemoId): Promise<void> {
+    await this.db.exportLedger.delete(memoId);
+  }
+
+  async clear(): Promise<void> {
+    await this.db.exportLedger.clear();
   }
 }

@@ -6,7 +6,7 @@ import {
 } from '@/application/store/useMemoDeskStore';
 import type { Memo } from '@/domain/models/types';
 import { asLeafId, asMemoId, type LeafId } from '@/domain/value-objects/ids';
-import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
+import { MemoChecklistBody } from './MemoChecklistBody';
 import { MemoActions } from './MemoActions';
 import { MemoTagSuggestions } from './MemoTagSuggestions';
 import { Icon } from '../icons/UntitledIcons';
@@ -28,6 +28,7 @@ export interface MemoTileCardProps {
 
 export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
+  const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
   const splitPane = useMemoDeskStore((s) => s.splitPane);
   const closeMemoFromBoard = useMemoDeskStore((s) => s.closeMemoFromBoard);
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
@@ -35,6 +36,8 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const swapLeaves = useMemoDeskStore((s) => s.swapLeaves);
   const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
+  const exportRecord = useMemoDeskStore((s) => s.exportLedger[memo.id]);
+  const exportMemoToObsidian = useMemoDeskStore((s) => s.exportMemoToObsidian);
 
   const [dragOver, setDragOver] = useState(false);
   const [editorRef, setEditorRef] = useState<Editor | null>(null);
@@ -94,14 +97,40 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
             className="h-2 w-2 shrink-0 rounded-full border border-black/15"
             style={{ backgroundColor: colorObj?.dot ?? '#e2e8f0' }}
           />
+          {memo.pinned && (
+            <Icon name="pin" size={11} className="shrink-0 text-[var(--primary)]" />
+          )}
           <Icon name="dots" size={13} className="shrink-0" />
           <span className="memo-header-time truncate">{formatRelativeTime(memo.updatedAt)}</span>
+          {exportRecord?.conflictState === 'modified_in_obsidian' && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void exportMemoToObsidian(memo.id, { mode: 'manual' });
+              }}
+              className="cursor-pointer rounded-full bg-amber-500/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
+              title="Obsidian에서 수정되어 덮어쓰기가 보류됨 · 클릭해 처리 선택"
+            >
+              Obsidian 수정됨
+            </button>
+          )}
         </div>
 
         <div
           data-color={memo.color}
           className="memo-surface pointer-events-none absolute top-1/2 right-1.5 z-10 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 opacity-0 shadow-[-10px_0_12px_-4px_rgba(15,23,42,0.08)] transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
         >
+          <Button
+            size="xsIcon"
+            variant={memo.pinned ? 'active' : 'ghost'}
+            title={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+            aria-label={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+            data-testid={`pin-tile-${memo.id}`}
+            onClick={() => void togglePinMemo(memo.id)}
+          >
+            <Icon name="pin" size={13} />
+          </Button>
           <Button
             size="xsIcon"
             title="오른쪽으로 세로 분할"
@@ -189,8 +218,9 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
         style={{ fontSize: 'calc(var(--md-font-size) + 2px)' }}
       />
 
-      {/* Always-editable TipTap Markdown Body */}
-      <MemoMarkdownEditor
+      {/* Always-editable TipTap Markdown Body with optional collapsible completed checklist */}
+      <MemoChecklistBody
+        logicalMemoId={memo.id}
         memoId={memo.id}
         contentMd={memo.contentMd}
         onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}

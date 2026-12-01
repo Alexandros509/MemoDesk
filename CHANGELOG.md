@@ -6,6 +6,20 @@
 
 ## 2026-12-01
 
+### [v0.4.0] 상단 고정(Pin) · 체크리스트 완료 하단 접기 · 색상/태그 복합 필터 · Obsidian 볼트 연동 & Markdown/ZIP Export
+- **경량 생산성 3종 (PC · 웹 · Android 공통)**:
+  - **상단 고정 (Pin)** (`types.ts` · `memoLifecycle.ts` · `SidebarForge.tsx` · `MobileM3Shell.tsx` · `MemoTileCard.tsx` · `FreeformCanvasBoard.tsx`): `Memo.pinned` 선택 필드를 추가해 보관함과 모바일 목록 최상단 `고정됨` 섹션에 중요 메모를 분리 표시하고 클라우드 동기화에 포함.
+  - **체크리스트 완료 항목 하단 접기** (`checklistUtils.ts` · `MemoChecklistBody.tsx` · `DesktopShell.tsx`): 체크 완료된 최상위 항목(`- [x]`)을 본문 아래 `완료됨 (N)` 접이식 영역으로 자동 정리(코드 블록·하위 트리 포함 항목 보호, 1클릭 완료 해제/삭제, 스타일 팝오버 토글 지원).
+  - **보관함 색상 · 태그 복합 필터** (`memoLifecycle.ts` · `SidebarForge.tsx` · `MobileM3Shell.tsx`): 검색어 + 탭 + 색상 점 + 태그 칩 교집합 필터 및 1클릭 초기화 제공.
+- **Obsidian 볼트 단방향/증분 연동 & 범용 Markdown/ZIP Export** (`obsidianExport.ts` · `obsidian_bridge.rs` · `vaultExportAdapter.ts` · `ObsidianSettingsModal.tsx` · `MemoActions.tsx`):
+  - **PC 직접 볼트 쓰기 (기기 로컬 설정, 클라우드 미동기화)**: 사용자가 선택한 로컬 볼트 폴더(`targetSubfolder`, 기본 `01.Fleeting`)에 Obsidian 위키링크 호환 파일명(`{YYYY-MM-DD} {title}` · `{YYMMDD} {title}` · `{title}`)과 `type: seed` YAML 프론트매터 `.md` 파일을 단방향/증분 내보내기.
+  - **해시 기반 안전 덮어쓰기 보호 & 보안 경계**: Rust `obsidian_bridge.rs`가 볼트 외부 경로 탈출(Path Traversal·심볼릭 링크)을 원천 차단하고, SHA-256 비교로 Obsidian에서 수정·승격(`type: note`)된 파일은 자동 덮어쓰기를 중단(수동 시 `새 사본으로 내보내기` / `강제 덮어쓰기` 선택).
+  - **조건부 자동 + 수동 1클릭 + 기존 데일리 노트 링크**: 지정 작업공간·태그 매칭 메모(Android 작성 후 Firebase 수신분 포함)는 자동 내보내기하고, 생성일 데일리 노트가 이미 존재할 때만 `## 오늘의 씨앗` 아래에 `[[링크]]`를 1회 추가(`- [[]]` 치환, 타 섹션 무변경). `obsidian://open` 원클릭 열기 지원.
+  - **범용 Export (PC · 웹 · Android 공통)**: 개별 `Markdown (.md)` 다운로드/공유 시트 + 외부 의존성 0개 순수 TS UTF-8 PKZIP으로 `오늘분/전체 활성 메모 .md ZIP` 내보내기 지원.
+- **검증 & 버전 범프**:
+  - `v0.3.1` → `v0.4.0` (`android versionCode 10`, Dexie v3 로컬 전용 `exportLedger` 테이블 추가).
+  - `npm run verify`(TypeScript strict 0 errors · ESLint 0 warnings · Vitest 11개 파일 69/69 PASS · Vite Build), Rust `cargo test` 4/4 PASS (경고 0건), Playwright E2E 20/20 PASS, Windows 서명 설치 파일(NSIS `3.60 MiB` · MSI `5.28 MiB` + Ed25519 `.sig`), Android 서명 APK(`5.56 MiB`, `versionCode 10`, `apksigner` 검증 완료).
+
 ### [v0.3.1] 자유 보드 상시 겹침 방지 · 자동 정리 복원 · 공간 탭 정리 · 계층 문서 정합화
 - **자유 크기 보드 상시 겹침 방지 & `자동 정리` 복원 (`canvasLayout.ts` · `useMemoDeskStore.ts` · `FreeformCanvasBoard.tsx` · `DesktopShell.tsx`)**:
   - 새 메모 생성·열기·드롭·드래그 이동·크기 조절·내용 높이 맞춤 등 모든 조작에서 카드가 서로 겹치지 않도록 자동 비켜나기(`resolveCanvasOverlaps` 우선 앵커 및 2D 빈 자리 배치) 적용. 드래그/리사이즈 중에는 시작 스냅샷 기준으로 지나친 이웃 카드가 원래 자리로 복귀하며, 취소(`pointercancel`)나 공간 탭 드롭 이동 시 기존 공간 배치를 정확히 복원.

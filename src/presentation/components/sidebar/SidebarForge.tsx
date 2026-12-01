@@ -25,14 +25,22 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
   const workspaces = useMemoDeskStore((s) => s.workspaces);
   const sidebarTab = useMemoDeskStore((s) => s.sidebarTab);
   const searchQuery = useMemoDeskStore((s) => s.searchQuery);
+  const filterColors = useMemoDeskStore((s) => s.filterColors);
+  const filterTags = useMemoDeskStore((s) => s.filterTags);
   const sortBy = useMemoDeskStore((s) => s.sortBy);
   const settings = useMemoDeskStore((s) => s.settings);
+  const supportsDirectVault = useMemoDeskStore((s) => s.supportsDirectVault);
+  const obsidianEnabled = useMemoDeskStore((s) => Boolean(s.obsidianConfig.enabled && s.obsidianConfig.vaultPath));
 
   const setSidebarTab = useMemoDeskStore((s) => s.setSidebarTab);
   const setSearchQuery = useMemoDeskStore((s) => s.setSearchQuery);
+  const toggleFilterColor = useMemoDeskStore((s) => s.toggleFilterColor);
+  const toggleFilterTag = useMemoDeskStore((s) => s.toggleFilterTag);
+  const clearMemoFilters = useMemoDeskStore((s) => s.clearMemoFilters);
   const setSortBy = useMemoDeskStore((s) => s.setSortBy);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
+  const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
   const archiveMemo = useMemoDeskStore((s) => s.archiveMemo);
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
   const restoreMemo = useMemoDeskStore((s) => s.restoreMemo);
@@ -42,9 +50,12 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
   const bulkRestoreMemos = useMemoDeskStore((s) => s.bulkRestoreMemos);
   const exportBackupJson = useMemoDeskStore((s) => s.exportBackupJson);
   const importBackupJson = useMemoDeskStore((s) => s.importBackupJson);
+  const exportAllAsMarkdownZip = useMemoDeskStore((s) => s.exportAllAsMarkdownZip);
+  const setObsidianModalOpen = useMemoDeskStore((s) => s.setObsidianModalOpen);
   const updateSettings = useMemoDeskStore((s) => s.updateSettings);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [trashSelectMode, setTrashSelectMode] = useState(false);
   const [selectedTrashIds, setSelectedTrashIds] = useState<Set<MemoId>>(() => new Set());
 
@@ -53,11 +64,18 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
   const trashCount = trashedMemos.length;
   const blankTrashCount = trashedMemos.filter((m) => isTrashBlankMemo(m)).length;
   const openIds = getAllOpenMemoIds(workspaces);
+  const allAvailableTags = Array.from(
+    new Set(allMemos.filter((m) => m.status !== 'trashed').flatMap((m) => m.tags)),
+  ).sort((a, b) => a.localeCompare(b, 'ko'));
+  const activeFilterCount = filterColors.length + filterTags.length;
   const filtered = filterAndSortMemos(allMemos, {
     tab: sidebarTab,
     query: searchQuery,
     sortBy,
+    colors: filterColors,
+    tags: filterTags,
   });
+  const pinnedCount = sidebarTab !== 'trash' ? filtered.filter((m) => Boolean(m.pinned)).length : 0;
 
   useEffect(() => {
     if (sidebarTab !== 'trash' || trashCount === 0) {
@@ -137,22 +155,104 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
           </div>
         </div>
 
-        <div className="relative flex items-center">
-          <Icon
-            name="search"
-            size={13}
-            className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="제목 · 본문 · 태그 검색"
-            aria-label="보관함 검색"
-            data-testid="archive-search-input"
-            className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] pr-2.5 pl-7.5 text-xs text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus:border-[var(--fg)] focus:ring-2 focus:ring-[var(--ring)]"
-          />
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex flex-1 items-center">
+            <Icon
+              name="search"
+              size={13}
+              className="pointer-events-none absolute left-2.5 text-[var(--fg-muted)]"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="제목 · 본문 · 태그 검색"
+              aria-label="보관함 검색"
+              data-testid="archive-search-input"
+              className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] pr-2.5 pl-7.5 text-xs text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus:border-[var(--fg)] focus:ring-2 focus:ring-[var(--ring)]"
+            />
+          </div>
+          <Button
+            variant={filterPanelOpen || activeFilterCount > 0 ? 'active' : 'outline'}
+            size="sm"
+            data-testid="sidebar-filter-toggle"
+            title="색상·태그 필터 열기/접기"
+            aria-label="색상·태그 필터"
+            className="h-8 shrink-0 px-2 text-[11px]"
+            onClick={() => setFilterPanelOpen((prev) => !prev)}
+          >
+            <Icon name="filter" size={12} />
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-[var(--primary)] px-1 text-[9.5px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
         </div>
+
+        {(filterPanelOpen || activeFilterCount > 0) && (
+          <div
+            data-testid="sidebar-filter-bar"
+            className="flex flex-col gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-muted)]/55 p-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-semibold text-[var(--fg-muted)]">색상 · 태그 필터</span>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="sidebar-filter-clear"
+                  onClick={clearMemoFilters}
+                  className="cursor-pointer text-[10.5px] font-medium text-[var(--primary)] hover:underline"
+                >
+                  초기화
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {MEMO_COLOR_OPTIONS.map((c) => {
+                const active = filterColors.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={active}
+                    aria-label={`색상 필터 ${c.name}`}
+                    data-testid={`filter-color-${c.id}`}
+                    title={c.name}
+                    onClick={() => toggleFilterColor(c.id)}
+                    className={`h-4.5 w-4.5 cursor-pointer rounded-full border border-[var(--border-strong)] transition-transform hover:scale-110 ${
+                      active ? 'scale-110 ring-2 ring-[var(--primary)] ring-offset-1' : 'opacity-75'
+                    }`}
+                    style={{ backgroundColor: c.dot }}
+                  />
+                );
+              })}
+            </div>
+            {allAvailableTags.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {allAvailableTags.map((tag) => {
+                  const active = filterTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`filter-tag-${tag}`}
+                      onClick={() => toggleFilterTag(tag)}
+                      className={`cursor-pointer rounded-full border px-1.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+                        active
+                          ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                          : 'border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[var(--bg-muted)] p-0.5">
           {(['all', 'archived', 'trash'] as const).map((tab) => (
@@ -291,17 +391,34 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
             표시할 메모가 없습니다.
           </div>
         ) : (
-          filtered.map((memo) => {
+          filtered.map((memo, index) => {
             const colorObj =
               MEMO_COLOR_OPTIONS.find((c) => c.id === memo.color) ?? MEMO_COLOR_OPTIONS[0];
             const isOpen = openIds.has(memo.id);
             const displayTitle = getDisplayTitle(memo);
             const snippet = memo.plainText || '(내용 없음)';
             const isSelected = memo.status === 'trashed' && selectedTrashIds.has(memo.id);
+            const showPinnedHeader = sidebarTab !== 'trash' && pinnedCount > 0 && index === 0;
+            const showOthersHeader =
+              sidebarTab !== 'trash' && pinnedCount > 0 && index === pinnedCount;
 
             return (
-              <div
-                key={memo.id}
+              <div key={memo.id} className="contents">
+                {showPinnedHeader && (
+                  <div
+                    data-testid="sidebar-pinned-section"
+                    className="flex items-center gap-1 px-1.5 pt-1 pb-0.5 text-[10.5px] font-semibold tracking-wide text-[var(--fg-muted)]"
+                  >
+                    <Icon name="pin" size={11} className="text-[var(--primary)]" />
+                    <span>고정됨 ({pinnedCount})</span>
+                  </div>
+                )}
+                {showOthersHeader && (
+                  <div className="mt-1 border-t border-[var(--border)] px-1.5 pt-2 pb-0.5 text-[10.5px] font-semibold tracking-wide text-[var(--fg-muted)]">
+                    기타 ({filtered.length - pinnedCount})
+                  </div>
+                )}
+                <div
                 data-testid={`sidebar-item-${memo.id}`}
                 draggable={memo.status !== 'trashed'}
                 onDragStart={(e) => e.dataTransfer.setData('text/memo-id', memo.id)}
@@ -343,6 +460,9 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                     className="h-2 w-2 shrink-0 rounded-full border border-black/15"
                     style={{ backgroundColor: colorObj?.dot ?? '#e2e8f0' }}
                   />
+                  {memo.pinned && memo.status !== 'trashed' && (
+                    <Icon name="pin" size={11} className="shrink-0 text-[var(--primary)]" />
+                  )}
                   <span className="flex-1 truncate text-xs font-semibold">{displayTitle}</span>
                   {memo.status === 'trashed' && isTrashBlankMemo(memo) && (
                     <span className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-1.5 text-[9.5px] text-[var(--fg-muted)]">
@@ -404,6 +524,16 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                         </>
                       ) : (
                         <>
+                          <Button
+                            size="xsIcon"
+                            variant={memo.pinned ? 'active' : 'ghost'}
+                            title={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+                            aria-label={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+                            data-testid={`sidebar-pin-${memo.id}`}
+                            onClick={() => void togglePinMemo(memo.id)}
+                          >
+                            <Icon name="pin" size={12} />
+                          </Button>
                           {memo.status === 'active' ? (
                             <Button
                               size="xsIcon"
@@ -437,16 +567,17 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                     </div>
                   )}
                 </div>
+                </div>
               </div>
             );
           })
         )}
       </div>
 
-      {/* Footer: Backup / Import or Mobile Theme Switcher */}
-      <div className="flex items-center justify-between border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--fg-muted)]">
+      {/* Footer: Backup / Import / Markdown ZIP / Obsidian or Mobile Theme Switcher */}
+      <div className="flex flex-col gap-1.5 border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--fg-muted)]">
         {isMobile ? (
-          <>
+          <div className="flex items-center justify-between">
             <span>테마</span>
             <div className="inline-flex rounded-md bg-[var(--bg-muted)] p-0.5">
               {(['light', 'paper', 'dark'] as const).map((t) => (
@@ -464,7 +595,7 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                 </button>
               ))}
             </div>
-          </>
+          </div>
         ) : (
           <>
             <input
@@ -474,14 +605,39 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
               className="hidden"
               onChange={(e) => void handleImportFile(e)}
             />
-            <Button className="h-6 px-1.5 text-[11px]" onClick={() => void exportBackupJson()}>
-              <Icon name="download" size={12} /> JSON 백업
-            </Button>
+            <div className="flex items-center justify-between gap-1">
+              <Button className="h-6 px-1.5 text-[11px]" onClick={() => void exportBackupJson()}>
+                <Icon name="download" size={12} /> JSON 백업
+              </Button>
+              <Button
+                className="h-6 px-1.5 text-[11px]"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Icon name="upload" size={12} /> 복원
+              </Button>
+              <Button
+                className="h-6 px-1.5 text-[11px]"
+                data-testid="export-markdown-zip-btn"
+                title="활성 메모 전체를 Obsidian 호환 .md 묶음(.zip)으로 내보내기"
+                onClick={() => void exportAllAsMarkdownZip()}
+              >
+                <Icon name="fileText" size={12} /> MD ZIP
+              </Button>
+            </div>
             <Button
-              className="h-6 px-1.5 text-[11px]"
-              onClick={() => fileInputRef.current?.click()}
+              variant={obsidianEnabled ? 'active' : 'outline'}
+              className="h-6.5 w-full justify-center text-[11px]"
+              data-testid="open-obsidian-settings-btn"
+              onClick={() => setObsidianModalOpen(true)}
             >
-              <Icon name="upload" size={12} /> 복원 가져오기
+              <Icon name="folder" size={12} />
+              <span>
+                {supportsDirectVault
+                  ? obsidianEnabled
+                    ? 'Obsidian 볼트 연동됨 · 설정'
+                    : 'Obsidian 볼트 연결 · Export'
+                  : 'Obsidian 형식 · Markdown Export'}
+              </span>
             </Button>
           </>
         )}

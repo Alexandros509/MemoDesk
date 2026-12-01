@@ -33,6 +33,8 @@ export interface Memo {
   deletedAt: number | null;
   originWorkspaceId: WorkspaceId;
   updatedByDevice: DeviceId;
+  /** Keep-style pin flag: pinned memos surface in a dedicated top section */
+  pinned?: boolean;
   /** One-way flag: true once any real title/text/tag/checked item has ever been recorded */
   hasEverHadContent?: boolean;
 }
@@ -224,4 +226,59 @@ export const DEFAULT_SYNC_POLICY: SyncPolicy = {
 
 export const DEFAULT_MOBILE_PREFS: MobileDevicePrefs = {
   autoFocusOnTap: false,
+};
+
+export type ObsidianAutoMode = 'off' | 'filtered' | 'all';
+
+/**
+ * Per-device local Obsidian vault export configuration.
+ * Intentionally NEVER synced to Firestore or included in public JSON backups so local filesystem paths stay private.
+ */
+export interface ObsidianExportConfig {
+  enabled: boolean;
+  vaultPath: string;
+  targetSubfolder: string;
+  fileNameTemplate: string;
+  frontmatterType: string;
+  includeDescription: boolean;
+  autoMode: ObsidianAutoMode;
+  autoWorkspaceIds: WorkspaceId[];
+  autoTags: string[];
+  linkDailyNote: boolean;
+  dailyFolder: string;
+  dailyFilePattern: string;
+  dailySectionHeading: string;
+}
+
+export interface ObsidianExportRecord {
+  memoId: MemoId;
+  relativePath: string;
+  contentHash: string;
+  exportedAt: number;
+  dailyLinkedDate?: string;
+  conflictState?: 'modified_in_obsidian' | null;
+}
+
+export type VaultWriteOutcome = 'created' | 'updated' | 'unchanged' | 'modified_in_obsidian';
+
+export interface VaultWriteResult {
+  status: VaultWriteOutcome;
+  relativePath: string;
+  contentHash: string;
+}
+
+export const DEFAULT_OBSIDIAN_EXPORT_CONFIG: ObsidianExportConfig = {
+  enabled: false,
+  vaultPath: '',
+  targetSubfolder: '01.Fleeting',
+  fileNameTemplate: '{YYYY-MM-DD} {title}',
+  frontmatterType: 'seed',
+  includeDescription: true,
+  autoMode: 'filtered',
+  autoWorkspaceIds: [],
+  autoTags: ['씨앗'],
+  linkDailyNote: true,
+  dailyFolder: '02.Daily',
+  dailyFilePattern: '{YYYY-MM-DD}.md',
+  dailySectionHeading: '## 오늘의 씨앗',
 };

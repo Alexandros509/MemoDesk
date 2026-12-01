@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   DEFAULT_APPEARANCE,
   DEFAULT_MOBILE_PREFS,
+  DEFAULT_OBSIDIAN_EXPORT_CONFIG,
   DEFAULT_SYNC_POLICY,
   type AppearanceSettings,
   type AuthUser,
@@ -13,6 +14,8 @@ import {
   type Memo,
   type MemoColor,
   type MobileDevicePrefs,
+  type ObsidianExportConfig,
+  type ObsidianExportRecord,
   type RemoteChangeEvent,
   type SavedLayoutPreset,
   type SidebarTab,
@@ -22,6 +25,7 @@ import {
   type SyncPolicy,
   type SyncStatus,
   type UpdateInstallProgress,
+  type VaultWriteOutcome,
   type Workspace,
   type WorkspaceIcon,
 } from '@/domain/models/types';
@@ -29,6 +33,7 @@ import type {
   AppUpdaterPort,
   AuthPort,
   BackupPort,
+  ExportLedgerPort,
   LayoutPresetRepository,
   MemoRepository,
   OutboxPort,
@@ -36,9 +41,21 @@ import type {
   SettingsRepository,
   SyncMetaPort,
   SyncPort,
+  VaultExportPort,
   WorkspaceRepository,
 } from '@/domain/ports';
 import { parseAndValidateBackup, serializeBackup } from '@/domain/services/backupCodec';
+import {
+  buildDailyRelativePath,
+  buildObsidianFileName,
+  buildObsidianRelativePath,
+  buildStoredZipArchive,
+  formatLocalDateTokens,
+  getWikilinkTarget,
+  isMemoCreatedToday,
+  renderObsidianSeedMarkdown,
+  shouldAutoExportMemo,
+} from '@/domain/services/obsidianExport';
 import {
   bringCanvasItemToFront,
   ensureCanvasItemsForMemos,
@@ -111,10 +128,12 @@ export interface MemoDeskPorts {
   settingsRepo: SettingsRepository;
   outbox: OutboxPort;
   syncMeta: SyncMetaPort;
+  exportLedger?: ExportLedgerPort;
   auth: AuthPort;
   sync: SyncPort;
   platform: PlatformWindowPort;
   backup: BackupPort;
+  vaultExport?: VaultExportPort;
   updater: AppUpdaterPort;
 }
 
@@ -159,6 +178,10 @@ export interface MemoDeskState {
   // Per-device local preferences (NOT synced across devices)
   syncPolicy: SyncPolicy;
   mobilePrefs: MobileDevicePrefs;
+  obsidianConfig: ObsidianExportConfig;
+  exportLedger: Record<string, ObsidianExportRecord>;
+  supportsDirectVault: boolean;
+  collapseCompletedChecklists: boolean;
 
   // App updater state
   appVersion: string;
@@ -175,6 +198,8 @@ export interface MemoDeskState {
   sidebarOpen: boolean;
   sidebarTab: SidebarTab;
   searchQuery: string;
+  filterColors: MemoColor[];
+  filterTags: string[];
   sortBy: SortMode;
   focusedMemoId: MemoId | null;
   alwaysOnTop: boolean;
@@ -183,6 +208,8 @@ export interface MemoDeskState {
   minimizedToTray: boolean;
   commandOpen: boolean;
   helpOpen: boolean;
+  obsidianModalOpen: boolean;
+  pendingObsidianConflict: { memoId: MemoId; relativePath: string } | null;
   conflictQueue: ConflictRecord[];
   activeConflict: ConflictRecord | null;
   pendingPermanentDeleteId: MemoId | null;
@@ -195,7 +222,11 @@ export interface MemoDeskState {
   setSidebarOpen: (open: boolean) => void;
   setSidebarTab: (tab: SidebarTab) => void;
   setSearchQuery: (q: string) => void;
+  toggleFilterColor: (color: MemoColor) => void;
+  toggleFilterTag: (tag: string) => void;
+  clearMemoFilters: () => void;
   setSortBy: (sort: SortMode) => void;
+  setCollapseCompletedChecklists: (enabled: boolean) => void;
   setActiveWorkspace: (workspaceId: WorkspaceId) => void;
   addWorkspace: (name?: string, icon?: WorkspaceIcon) => Promise<void>;
   renameWorkspace: (id: WorkspaceId, name: string) => Promise<void>;
@@ -203,6 +234,8 @@ export interface MemoDeskState {
   transferMemo: (memoId: MemoId, targetId: WorkspaceId, shared?: boolean, sourceId?: WorkspaceId) => Promise<void>;
   flushMemoSave: (memoId: MemoId) => Promise<void>;
   setHelpOpen: (open: boolean) => void;
+  setObsidianModalOpen: (open: boolean) => void;
+  setPendingObsidianConflict: (conflict: { memoId: MemoId; relativePath: string } | null) => void;
   setFocusedMemoId: (memoId: MemoId | null) => void;
   setCommandOpen: (open: boolean) => void;
   setSyncModalOpen: (open: boolean) => void;
@@ -224,6 +257,7 @@ export interface MemoDeskState {
     boardWidth?: number;
   }) => Promise<MemoId>;
   updateMemo: (memoId: MemoId, patch: UpdateMemoPatch) => Promise<void>;
+  togglePinMemo: (memoId: MemoId) => Promise<void>;
   closeMemoFromBoard: (leafId: LeafId, collapseSlot?: boolean) => Promise<void>;
   closeMemoFromActiveWorkspace: (memoId: MemoId) => Promise<void>;
   openMemoInBoard: (
@@ -277,6 +311,21 @@ export interface MemoDeskState {
   dismissConflict: () => void;
   exportBackupJson: () => Promise<string>;
   importBackupJson: (rawJson: string) => Promise<void>;
+  updateObsidianConfig: (patch: Partial<ObsidianExportConfig>) => void;
+  pickObsidianVaultFolder: () => Promise<string | null>;
+  exportMemoToObsidian: (
+    memoId: MemoId,
+    opts?: { mode?: 'auto' | 'manual' | 'force' | 'copy' },
+  ) => Promise<VaultWriteOutcome | null>;
+  exportTodayToObsidian: () => Promise<{
+    created: number;
+    updated: number;
+    skippedModified: number;
+    unchanged: number;
+  }>;
+  openMemoInObsidian: (memoId: MemoId) => Promise<void>;
+  exportMemoAsMarkdown: (memoId: MemoId) => Promise<void>;
+  exportAllAsMarkdownZip: (opts?: { todayOnly?: boolean }) => Promise<void>;
   toggleAlwaysOnTop: () => Promise<void>;
   hideToTray: () => Promise<void>;
   restoreFromTray: () => void;
@@ -305,6 +354,58 @@ function isCheckboxToggleOnly(prevMd: string, nextMd: string): boolean {
 
 const SYNC_POLICY_STORAGE_KEY = 'memodesk_sync_policy_v1';
 const MOBILE_PREFS_STORAGE_KEY = 'memodesk_mobile_prefs_v1';
+const OBSIDIAN_CONFIG_STORAGE_KEY = 'memodesk_obsidian_config_v1';
+const CHECKLIST_COLLAPSE_STORAGE_KEY = 'memodesk_collapse_completed_v1';
+const obsidianAutoTimers = new Map<MemoId, ReturnType<typeof setTimeout>>();
+
+function loadLocalObsidianConfig(): ObsidianExportConfig {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { ...DEFAULT_OBSIDIAN_EXPORT_CONFIG };
+  }
+  try {
+    const raw = window.localStorage.getItem(OBSIDIAN_CONFIG_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_OBSIDIAN_EXPORT_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<ObsidianExportConfig>;
+    return {
+      ...DEFAULT_OBSIDIAN_EXPORT_CONFIG,
+      ...parsed,
+      autoWorkspaceIds: Array.isArray(parsed.autoWorkspaceIds) ? parsed.autoWorkspaceIds : [],
+      autoTags: Array.isArray(parsed.autoTags)
+        ? parsed.autoTags.filter((t): t is string => typeof t === 'string')
+        : [...DEFAULT_OBSIDIAN_EXPORT_CONFIG.autoTags],
+    };
+  } catch {
+    return { ...DEFAULT_OBSIDIAN_EXPORT_CONFIG };
+  }
+}
+
+function saveLocalObsidianConfig(config: ObsidianExportConfig): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(OBSIDIAN_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadLocalCollapseCompleted(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return true;
+  try {
+    const raw = window.localStorage.getItem(CHECKLIST_COLLAPSE_STORAGE_KEY);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+function saveLocalCollapseCompleted(enabled: boolean): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(CHECKLIST_COLLAPSE_STORAGE_KEY, String(enabled));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadLocalSyncPolicy(): SyncPolicy {
   if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_SYNC_POLICY };
@@ -355,6 +456,10 @@ function cleanupRuntimeHandles(): void {
     clearInterval(syncIntervalTimer);
     syncIntervalTimer = null;
   }
+  for (const timer of obsidianAutoTimers.values()) {
+    clearTimeout(timer);
+  }
+  obsidianAutoTimers.clear();
   for (const unsub of portSubscriptions) {
     unsub();
   }
@@ -557,6 +662,21 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     });
   };
 
+  const scheduleObsidianAutoExport = (memoId: MemoId, delayMs = 2000) => {
+    const ports = portsRef;
+    if (!ports?.vaultExport?.supportsDirectVault) return;
+    const { memos, workspaces, obsidianConfig } = get();
+    const memo = memos[memoId];
+    if (!memo || !shouldAutoExportMemo(memo, workspaces, obsidianConfig)) return;
+    const prev = obsidianAutoTimers.get(memoId);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      obsidianAutoTimers.delete(memoId);
+      void get().exportMemoToObsidian(memoId, { mode: 'auto' });
+    }, delayMs);
+    obsidianAutoTimers.set(memoId, timer);
+  };
+
   return {
     initialized: false,
     deviceId: getOrCreateDeviceId(),
@@ -580,6 +700,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
     syncPolicy: loadLocalSyncPolicy(),
     mobilePrefs: loadLocalMobilePrefs(),
+    obsidianConfig: loadLocalObsidianConfig(),
+    exportLedger: {},
+    supportsDirectVault: false,
+    collapseCompletedChecklists: loadLocalCollapseCompleted(),
 
     appVersion: APP_VERSION,
     availableUpdate: null,
@@ -594,6 +718,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     sidebarOpen: false,
     sidebarTab: 'all',
     searchQuery: '',
+    filterColors: [],
+    filterTags: [],
     sortBy: 'updated',
     focusedMemoId: null,
     alwaysOnTop: false,
@@ -602,6 +728,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     minimizedToTray: false,
     commandOpen: false,
     helpOpen: false,
+    obsidianModalOpen: false,
+    pendingObsidianConflict: null,
     conflictQueue: [],
     activeConflict: null,
     pendingPermanentDeleteId: null,
@@ -620,6 +748,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         storedSettings,
         initialMaximized,
         pcRuntimePrefs,
+        storedLedger,
       ] = await Promise.all([
         ports.memoRepo.getAll(),
         ports.workspaceRepo.getAll(),
@@ -631,6 +760,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
               .getPcRuntimePrefs()
               .catch(() => ({ lowMemoryMode: false, activeLowMemoryMode: false }))
           : Promise.resolve({ lowMemoryMode: false, activeLowMemoryMode: false }),
+        ports.exportLedger ? ports.exportLedger.getAll().catch(() => []) : Promise.resolve([]),
       ]);
 
       let memosList = storedMemos;
@@ -668,6 +798,12 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const initialPending = await ports.outbox.listPending();
       const loadedSyncPolicy = loadLocalSyncPolicy();
       const loadedMobilePrefs = loadLocalMobilePrefs();
+      const loadedObsidianConfig = loadLocalObsidianConfig();
+      const loadedCollapseCompleted = loadLocalCollapseCompleted();
+      const ledgerRecord: Record<string, ObsidianExportRecord> = {};
+      for (const entry of storedLedger) {
+        ledgerRecord[entry.memoId] = entry;
+      }
 
       set({
         initialized: true,
@@ -692,6 +828,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         pendingSyncCount: initialPending.length,
         syncPolicy: loadedSyncPolicy,
         mobilePrefs: loadedMobilePrefs,
+        obsidianConfig: loadedObsidianConfig,
+        exportLedger: ledgerRecord,
+        supportsDirectVault: Boolean(ports.vaultExport?.supportsDirectVault),
+        collapseCompletedChecklists: loadedCollapseCompleted,
       });
 
       // Wire live Sync, Auth & Native Window state subscriptions
@@ -726,6 +866,14 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       portSubscriptions.push(
         ports.platform.onHardwareBackButton(() => {
           const st = get();
+          if (st.pendingObsidianConflict) {
+            set({ pendingObsidianConflict: null });
+            return true;
+          }
+          if (st.obsidianModalOpen) {
+            set({ obsidianModalOpen: false });
+            return true;
+          }
           if (st.helpOpen) {
             set({ helpOpen: false });
             return true;
@@ -779,6 +927,13 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         }),
         ports.sync.onRemoteChange((event) => {
           applyRemoteEvent(event);
+          if (event.entityType === 'memo' && event.op === 'upsert') {
+            scheduleObsidianAutoExport(event.memo.id, 1200);
+          } else if (event.entityType === 'snapshot') {
+            for (const memo of event.memos) {
+              scheduleObsidianAutoExport(memo.id, 1800);
+            }
+          }
         }),
         ports.sync.onConflictDetected((conflict) => {
           enqueueConflict(conflict);
@@ -818,7 +973,24 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
     setSidebarTab: (tab) => set({ sidebarTab: tab }),
     setSearchQuery: (q) => set({ searchQuery: q }),
+    toggleFilterColor: (color) =>
+      set((s) => ({
+        filterColors: s.filterColors.includes(color)
+          ? s.filterColors.filter((c) => c !== color)
+          : [...s.filterColors, color],
+      })),
+    toggleFilterTag: (tag) =>
+      set((s) => ({
+        filterTags: s.filterTags.includes(tag)
+          ? s.filterTags.filter((t) => t !== tag)
+          : [...s.filterTags, tag],
+      })),
+    clearMemoFilters: () => set({ searchQuery: '', filterColors: [], filterTags: [] }),
     setSortBy: (sort) => set({ sortBy: sort }),
+    setCollapseCompletedChecklists: (enabled) => {
+      saveLocalCollapseCompleted(enabled);
+      set({ collapseCompletedChecklists: enabled });
+    },
     setActiveWorkspace: (workspaceId) => {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem('memodesk_active_ws_id', workspaceId);
@@ -828,6 +1000,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     setFocusedMemoId: (memoId) => set({ focusedMemoId: memoId }),
     setCommandOpen: (open) => set({ commandOpen: open }),
     setHelpOpen: (open) => set({ helpOpen: open }),
+    setObsidianModalOpen: (open) => set({ obsidianModalOpen: open }),
+    setPendingObsidianConflict: (conflict) => set({ pendingObsidianConflict: conflict }),
     setSyncModalOpen: (open) => set({ syncModalOpen: open, authError: open ? get().authError : null }),
     setPendingPermanentDeleteId: (memoId) => set({ pendingPermanentDeleteId: memoId }),
     setPendingBulkDelete: (target) => set({ pendingBulkDelete: target }),
@@ -978,6 +1152,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       set(s => ({ memos: { ...s.memos, [memoId]: memo }, workspaces: s.workspaces.map(ws => changed.find(c => c.id === ws.id) ?? ws), focusedMemoId: null, syncStatus: 'local' }));
       if (!shared) get().setActiveWorkspace(targetId);
       scheduleAutoSync('action');
+      scheduleObsidianAutoExport(memoId, 500);
       showToast(shared ? `${target.name}에도 같은 메모를 표시합니다.` : `${target.name} 공간으로 이동했습니다.`);
     },
 
@@ -1110,15 +1285,26 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const isDiscreteAction =
         patch.color !== undefined ||
         patch.tags !== undefined ||
+        patch.pinned !== undefined ||
         (patch.title === undefined &&
           patch.contentMd !== undefined &&
           isCheckboxToggleOnly(existing.contentMd, patch.contentMd));
       if (isDiscreteAction) {
         scheduleAutoSync('action');
+        scheduleObsidianAutoExport(memoId, 500);
       } else {
         lastTypedAt = Date.now();
         scheduleAutoSync('typing');
+        scheduleObsidianAutoExport(memoId, 2200);
       }
+    },
+
+    togglePinMemo: async (memoId) => {
+      const existing = get().memos[memoId];
+      if (!existing) return;
+      const nextPinned = !existing.pinned;
+      await get().updateMemo(memoId, { pinned: nextPinned });
+      showToast(nextPinned ? '메모를 상단에 고정했습니다.' : '메모 고정을 해제했습니다.');
     },
 
     closeMemoFromBoard: async (leafId, collapseSlot = true) => {
@@ -2343,6 +2529,275 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       });
       scheduleAutoSync(400);
       showToast(`백업 복원 완료 (메모 ${parsed.memos.length}개)`);
+    },
+
+    updateObsidianConfig: (patch) => {
+      const next: ObsidianExportConfig = {
+        ...get().obsidianConfig,
+        ...patch,
+      };
+      saveLocalObsidianConfig(next);
+      set({ obsidianConfig: next });
+    },
+
+    pickObsidianVaultFolder: async () => {
+      const ports = requirePorts();
+      if (!ports.vaultExport?.supportsDirectVault) return null;
+      try {
+        const picked = await ports.vaultExport.pickVaultFolder();
+        if (picked) {
+          get().updateObsidianConfig({ vaultPath: picked, enabled: true });
+          showToast('Obsidian 볼트 폴더를 연결했습니다.');
+        }
+        return picked;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '볼트 폴더를 선택하지 못했습니다.';
+        showToast(msg);
+        return null;
+      }
+    },
+
+    exportMemoToObsidian: async (memoId, opts = {}) => {
+      const mode = opts.mode ?? 'manual';
+      const ports = requirePorts();
+      const { memos, obsidianConfig, exportLedger } = get();
+      const memo = memos[memoId];
+      if (!memo || memo.status === 'trashed') return null;
+
+      if (!ports.vaultExport?.supportsDirectVault) {
+        if (mode !== 'auto') {
+          showToast('로컬 Obsidian 볼트 직접 내보내기는 Windows PC 앱에서 지원됩니다. Markdown(.md) 내보내기를 이용해 주세요.');
+        }
+        return null;
+      }
+
+      if (!obsidianConfig.vaultPath.trim()) {
+        if (mode !== 'auto') {
+          set({ obsidianModalOpen: true });
+          showToast('먼저 Obsidian 볼트 폴더를 설정해 주세요.');
+        }
+        return null;
+      }
+
+      const existingRecord = exportLedger[memoId] ?? null;
+      const content = renderObsidianSeedMarkdown(memo, obsidianConfig);
+      let targetRelPath = existingRecord?.relativePath ?? buildObsidianRelativePath(memo, obsidianConfig);
+      let expectedHash = existingRecord?.contentHash ?? null;
+      let forceOverwrite = mode === 'force';
+
+      try {
+        let result = await ports.vaultExport.writeVaultNote({
+          vaultPath: obsidianConfig.vaultPath,
+          relativePath: targetRelPath,
+          content,
+          expectedHash: mode === 'copy' ? null : expectedHash,
+          forceOverwrite,
+        });
+
+        if (mode === 'copy' && result.status === 'modified_in_obsidian') {
+          for (let n = 2; n <= 20; n += 1) {
+            targetRelPath = buildObsidianRelativePath(memo, obsidianConfig, n);
+            result = await ports.vaultExport.writeVaultNote({
+              vaultPath: obsidianConfig.vaultPath,
+              relativePath: targetRelPath,
+              content,
+              expectedHash: null,
+              forceOverwrite: false,
+            });
+            if (result.status !== 'modified_in_obsidian') break;
+          }
+          expectedHash = null;
+          forceOverwrite = false;
+        }
+
+        if (result.status === 'modified_in_obsidian') {
+          const conflictRecord: ObsidianExportRecord = {
+            memoId,
+            relativePath: result.relativePath,
+            contentHash: existingRecord?.contentHash ?? result.contentHash,
+            exportedAt: existingRecord?.exportedAt ?? Date.now(),
+            dailyLinkedDate: existingRecord?.dailyLinkedDate,
+            conflictState: 'modified_in_obsidian',
+          };
+          await ports.exportLedger?.upsert(conflictRecord);
+          set((s) => ({
+            exportLedger: { ...s.exportLedger, [memoId]: conflictRecord },
+            pendingObsidianConflict:
+              mode === 'manual' ? { memoId, relativePath: result.relativePath } : s.pendingObsidianConflict,
+          }));
+          if (mode === 'manual') {
+            showToast('Obsidian에서 이미 수정된 파일이 있어 보호했습니다.');
+          }
+          return result.status;
+        }
+
+        let dailyLinkedDate = existingRecord?.dailyLinkedDate;
+        const createdIso = formatLocalDateTokens(memo.createdAt).isoDate;
+        if (obsidianConfig.linkDailyNote && dailyLinkedDate !== createdIso) {
+          const dailyRel = buildDailyRelativePath(memo.createdAt, obsidianConfig);
+          const linkOutcome = await ports.vaultExport
+            .appendDailySeedLink({
+              vaultPath: obsidianConfig.vaultPath,
+              dailyRelativePath: dailyRel,
+              sectionHeading: obsidianConfig.dailySectionHeading,
+              wikilinkTarget: getWikilinkTarget(result.relativePath),
+            })
+            .catch(() => 'missing_daily' as const);
+          if (linkOutcome === 'linked' || linkOutcome === 'already_linked') {
+            dailyLinkedDate = createdIso;
+          }
+        }
+
+        const nextRecord: ObsidianExportRecord = {
+          memoId,
+          relativePath: result.relativePath,
+          contentHash: result.contentHash,
+          exportedAt: Date.now(),
+          dailyLinkedDate,
+          conflictState: null,
+        };
+        await ports.exportLedger?.upsert(nextRecord);
+        set((s) => ({
+          exportLedger: { ...s.exportLedger, [memoId]: nextRecord },
+          pendingObsidianConflict:
+            s.pendingObsidianConflict?.memoId === memoId ? null : s.pendingObsidianConflict,
+        }));
+
+        if (mode !== 'auto') {
+          showToast(
+            result.status === 'created'
+              ? `Obsidian에 내보냈습니다 (${result.relativePath})`
+              : result.status === 'updated'
+                ? `Obsidian 노트를 갱신했습니다 (${result.relativePath})`
+                : `이미 Obsidian에 최신 상태입니다 (${result.relativePath})`,
+          );
+        }
+        return result.status;
+      } catch (err) {
+        if (mode !== 'auto') {
+          const msg = err instanceof Error ? err.message : 'Obsidian 내보내기에 실패했습니다.';
+          showToast(msg);
+        }
+        return null;
+      }
+    },
+
+    exportTodayToObsidian: async () => {
+      const summary = { created: 0, updated: 0, skippedModified: 0, unchanged: 0 };
+      const ports = requirePorts();
+      const { memos, obsidianConfig } = get();
+      if (!ports.vaultExport?.supportsDirectVault) {
+        showToast('로컬 Obsidian 볼트 일괄 내보내기는 Windows PC 앱에서 지원됩니다.');
+        return summary;
+      }
+      if (!obsidianConfig.vaultPath.trim()) {
+        set({ obsidianModalOpen: true });
+        showToast('먼저 Obsidian 볼트 폴더를 설정해 주세요.');
+        return summary;
+      }
+
+      const targets = Object.values(memos).filter(
+        (m) => m.status === 'active' && !isPristineEmptyMemo(m) && isMemoCreatedToday(m),
+      );
+      if (targets.length === 0) {
+        showToast('오늘 작성한 활성 메모가 없습니다.');
+        return summary;
+      }
+
+      for (const memo of targets) {
+        const outcome = await get().exportMemoToObsidian(memo.id, { mode: 'auto' });
+        if (outcome === 'created') summary.created += 1;
+        else if (outcome === 'updated') summary.updated += 1;
+        else if (outcome === 'modified_in_obsidian') summary.skippedModified += 1;
+        else if (outcome === 'unchanged') summary.unchanged += 1;
+      }
+
+      const parts: string[] = [];
+      if (summary.created > 0) parts.push(`생성 ${summary.created}건`);
+      if (summary.updated > 0) parts.push(`갱신 ${summary.updated}건`);
+      if (summary.unchanged > 0) parts.push(`최신 ${summary.unchanged}건`);
+      if (summary.skippedModified > 0) parts.push(`보호 건너뜀 ${summary.skippedModified}건`);
+      showToast(`오늘 작성분 Obsidian 내보내기 완료 (${parts.join(' · ') || '변경 없음'})`);
+      return summary;
+    },
+
+    openMemoInObsidian: async (memoId) => {
+      const ports = requirePorts();
+      const { obsidianConfig, exportLedger } = get();
+      const record = exportLedger[memoId];
+      if (!ports.vaultExport?.supportsDirectVault || !obsidianConfig.vaultPath.trim() || !record) {
+        showToast('먼저 이 메모를 Obsidian으로 내보낸 뒤 열 수 있습니다.');
+        return;
+      }
+      try {
+        await ports.vaultExport.openInObsidian({
+          vaultPath: obsidianConfig.vaultPath,
+          relativePath: record.relativePath,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Obsidian에서 열지 못했습니다.';
+        showToast(msg);
+      }
+    },
+
+    exportMemoAsMarkdown: async (memoId) => {
+      const ports = requirePorts();
+      const { memos, obsidianConfig } = get();
+      const memo = memos[memoId];
+      if (!memo) return;
+      const filename = buildObsidianFileName(memo, obsidianConfig.fileNameTemplate);
+      const content = renderObsidianSeedMarkdown(memo, obsidianConfig);
+      if (ports.vaultExport) {
+        const method = await ports.vaultExport.exportSingleMarkdown(filename, content);
+        showToast(
+          method === 'shared'
+            ? `Markdown 공유 시트를 열었습니다 (${filename})`
+            : `Markdown 파일을 저장했습니다 (${filename})`,
+        );
+      } else {
+        await ports.backup.downloadJson(filename, content);
+        showToast(`Markdown 파일을 저장했습니다 (${filename})`);
+      }
+    },
+
+    exportAllAsMarkdownZip: async (opts = {}) => {
+      const ports = requirePorts();
+      const { memos, obsidianConfig } = get();
+      const activeList = Object.values(memos).filter((m) => {
+        if (m.status !== 'active' || isPristineEmptyMemo(m)) return false;
+        if (opts.todayOnly && !isMemoCreatedToday(m)) return false;
+        return true;
+      });
+      if (activeList.length === 0) {
+        showToast(opts.todayOnly ? '오늘 작성한 내보낼 메모가 없습니다.' : '내보낼 활성 메모가 없습니다.');
+        return;
+      }
+
+      const usedNames = new Set<string>();
+      const entries = activeList.map((memo) => {
+        let candidate = buildObsidianRelativePath(memo, obsidianConfig);
+        let suffix = 2;
+        while (usedNames.has(candidate.toLowerCase())) {
+          candidate = buildObsidianRelativePath(memo, obsidianConfig, suffix);
+          suffix += 1;
+        }
+        usedNames.add(candidate.toLowerCase());
+        return {
+          name: candidate,
+          content: renderObsidianSeedMarkdown(memo, obsidianConfig),
+          modifiedAt: memo.updatedAt,
+        };
+      });
+
+      const zipBytes = buildStoredZipArchive(entries);
+      const todayStr = formatLocalDateTokens(Date.now()).isoDate;
+      const zipName = opts.todayOnly
+        ? `memodesk-markdown-${todayStr}.zip`
+        : `memodesk-markdown-all-${todayStr}.zip`;
+      if (ports.vaultExport) {
+        await ports.vaultExport.exportZipArchive(zipName, zipBytes);
+      }
+      showToast(`Markdown ZIP 내보내기 완료 (${entries.length}개 파일)`);
     },
 
     toggleAlwaysOnTop: async () => {

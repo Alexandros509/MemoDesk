@@ -1,6 +1,6 @@
 [package]
 name = "memodesk"
-version = "0.3.1"
+version = "0.4.0"
 description = "MemoDesk — Single-window multi-memo desktop workspace"
 authors = ["MemoDesk"]
 edition = "2021"

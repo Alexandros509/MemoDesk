@@ -12,7 +12,7 @@ import type {
   RemoteChangeEvent,
   SyncStatus,
 } from '@/domain/models/types';
-import type { AppUpdaterPort, AuthPort, BackupPort, PlatformWindowPort, SyncPort } from '@/domain/ports';
+import type { AppUpdaterPort, AuthPort, BackupPort, PlatformWindowPort, SyncPort, VaultExportPort } from '@/domain/ports';
 import {
   asDeviceId,
   asMemoId,
@@ -23,6 +23,7 @@ import {
 } from '@/domain/value-objects/ids';
 import { MemoDeskDexieDb } from '@/infrastructure/persistence/dexieDb';
 import {
+  DexieExportLedgerAdapter,
   DexieLayoutPresetRepository,
   DexieMemoRepository,
   DexieOutboxAdapter,
@@ -639,5 +640,149 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
 
     await useMemoDeskStore.getState().relaunchDesktopApp();
     expect(relaunchCalls).toBe(1);
+  });
+
+  it('keeps Obsidian vault config device-local, protects externally edited files, and supports copy/force export + pin sync', async () => {
+    const db = new MemoDeskDexieDb(`test-obsidian-${Date.now()}-${Math.random()}`);
+    const outbox = new DexieOutboxAdapter(db);
+    const settingsRepo = new DexieSettingsRepository(db);
+    const exportLedger = new DexieExportLedgerAdapter(db);
+    const vaultFiles = new Map<string, { content: string; hash: string }>();
+    const dailyLinks: string[] = [];
+
+    const hashOf = (text: string) => `h-${text.length}-${text.slice(-12)}`;
+    const mockVault: VaultExportPort = {
+      supportsDirectVault: true,
+      pickVaultFolder: async () => 'D:/MockVault',
+      writeVaultNote: async ({ relativePath, content, expectedHash, forceOverwrite }) => {
+        const existing = vaultFiles.get(relativePath);
+        const newHash = hashOf(content);
+        if (existing) {
+          if (existing.hash === newHash) {
+            return { status: 'unchanged', relativePath, contentHash: newHash };
+          }
+          if (!forceOverwrite && expectedHash !== existing.hash) {
+            return { status: 'modified_in_obsidian', relativePath, contentHash: existing.hash };
+          }
+          vaultFiles.set(relativePath, { content, hash: newHash });
+          return { status: 'updated', relativePath, contentHash: newHash };
+        }
+        vaultFiles.set(relativePath, { content, hash: newHash });
+        return { status: 'created', relativePath, contentHash: newHash };
+      },
+      appendDailySeedLink: async ({ wikilinkTarget }) => {
+        if (dailyLinks.includes(wikilinkTarget)) return 'already_linked';
+        dailyLinks.push(wikilinkTarget);
+        return 'linked';
+      },
+      openInObsidian: async () => {},
+      exportSingleMarkdown: async () => 'downloaded',
+      exportZipArchive: async () => {},
+    };
+
+    const fakeAuth: AuthPort = {
+      isConfigured: () => false,
+      getConfig: () => null,
+      saveConfig: async () => {},
+      clearConfig: async () => {},
+      getCurrentUser: () => null,
+      onAuthStateChanged: () => () => {},
+      signInWithGoogle: async () => { throw new Error('unused'); },
+      signOut: async () => {},
+    };
+    const fakeSync: SyncPort = {
+      mode: 'local-only',
+      getStatus: () => 'local',
+      getLastSyncedAt: () => null,
+      getLastError: () => null,
+      onStatusChange: () => () => {},
+      onRemoteChange: () => () => {},
+      onConflictDetected: () => () => {},
+      startRealtime: async () => {},
+      stopRealtime: () => {},
+      triggerSync: async () => 'local',
+      acknowledgeRemoteRevision: async () => {},
+    };
+
+    configureMemoDeskPorts({
+      memoRepo: new DexieMemoRepository(db),
+      workspaceRepo: new DexieWorkspaceRepository(db),
+      presetRepo: new DexieLayoutPresetRepository(db),
+      settingsRepo,
+      outbox,
+      syncMeta: new DexieSyncMetaAdapter(db),
+      exportLedger,
+      auth: fakeAuth,
+      sync: fakeSync,
+      platform: {
+        isDesktopNative: true,
+        isMobileNative: false,
+        startDrag: async () => {},
+        minimize: async () => {},
+        toggleMaximize: async () => false,
+        isMaximized: async () => false,
+        toggleFullscreen: async () => false,
+        onWindowStateChange: () => () => {},
+        onHardwareBackButton: () => () => {},
+        hideToTray: async () => {},
+        setAlwaysOnTop: async () => {},
+      },
+      backup: noopBackup,
+      vaultExport: mockVault,
+      updater: noopUpdater,
+    });
+
+    await useMemoDeskStore.getState().bootstrap();
+    await outbox.clear();
+
+    // 1. Updating Obsidian config MUST NOT leak into cloud Outbox or AppearanceSettings
+    const settingsBefore = { ...useMemoDeskStore.getState().settings };
+    useMemoDeskStore.getState().updateObsidianConfig({
+      enabled: true,
+      vaultPath: 'D:/MockVault',
+      targetSubfolder: '01.Fleeting',
+      fileNameTemplate: '{YYYY-MM-DD} {title}',
+      linkDailyNote: true,
+    });
+    expect(useMemoDeskStore.getState().settings).toEqual(settingsBefore);
+    expect(await outbox.listPending()).toHaveLength(0);
+
+    // 2. Pinning a memo persists locally and enqueues sync
+    const memoId = asMemoId('memo-seed-1');
+    await useMemoDeskStore.getState().togglePinMemo(memoId);
+    expect(useMemoDeskStore.getState().memos[memoId]?.pinned).toBe(true);
+    expect((await db.memos.get(memoId))?.pinned).toBe(true);
+    expect((await outbox.listPending()).some((op) => op.entityId === memoId)).toBe(true);
+
+    // 3. Initial export creates note and links daily note once
+    const first = await useMemoDeskStore.getState().exportMemoToObsidian(memoId, { mode: 'manual' });
+    expect(first).toBe('created');
+    expect(dailyLinks).toHaveLength(1);
+    const ledger1 = useMemoDeskStore.getState().exportLedger[memoId]!;
+    expect(ledger1.conflictState).toBeNull();
+
+    // 4. Subsequent MemoDesk edit updates in-place without duplicating daily link
+    await useMemoDeskStore.getState().updateMemo(memoId, { contentMd: '수정된 본문 내용' });
+    const second = await useMemoDeskStore.getState().exportMemoToObsidian(memoId, { mode: 'manual' });
+    expect(second).toBe('updated');
+    expect(dailyLinks).toHaveLength(1);
+
+    // 5. Simulate external edit inside Obsidian -> auto/manual export refuses overwrite and opens conflict prompt
+    vaultFiles.set(ledger1.relativePath, {
+      content: '---\ntype: note\n---\n# 승격된 노트\n',
+      hash: 'external-obsidian-edit',
+    });
+    await useMemoDeskStore.getState().updateMemo(memoId, { contentMd: '새 편집본' });
+    const blocked = await useMemoDeskStore.getState().exportMemoToObsidian(memoId, { mode: 'manual' });
+    expect(blocked).toBe('modified_in_obsidian');
+    expect(useMemoDeskStore.getState().pendingObsidianConflict?.memoId).toBe(memoId);
+    expect(vaultFiles.get(ledger1.relativePath)?.hash).toBe('external-obsidian-edit');
+
+    // 6. Choosing copy export preserves Obsidian file and writes sibling (2) copy
+    const copied = await useMemoDeskStore.getState().exportMemoToObsidian(memoId, { mode: 'copy' });
+    expect(copied).toBe('created');
+    expect(vaultFiles.size).toBe(2);
+    expect(vaultFiles.get(ledger1.relativePath)?.hash).toBe('external-obsidian-edit');
+    expect(useMemoDeskStore.getState().pendingObsidianConflict).toBeNull();
   });
 });

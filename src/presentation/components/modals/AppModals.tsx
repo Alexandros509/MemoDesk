@@ -20,6 +20,7 @@ import {
 } from '../ui/primitives';
 import { SyncAccountModal } from './SyncAccountModal';
 import { HelpSettingsModal } from './HelpSettingsModal';
+import { ObsidianSettingsModal } from './ObsidianSettingsModal';
 
 export function AppModals() {
   const commandOpen = useMemoDeskStore((s) => s.commandOpen);
@@ -42,6 +43,10 @@ export function AppModals() {
   );
   const updateSettings = useMemoDeskStore((s) => s.updateSettings);
   const exportBackupJson = useMemoDeskStore((s) => s.exportBackupJson);
+  const setObsidianModalOpen = useMemoDeskStore((s) => s.setObsidianModalOpen);
+  const exportTodayToObsidian = useMemoDeskStore((s) => s.exportTodayToObsidian);
+  const exportAllAsMarkdownZip = useMemoDeskStore((s) => s.exportAllAsMarkdownZip);
+  const supportsDirectVault = useMemoDeskStore((s) => s.supportsDirectVault);
 
   const pendingDeleteId = useMemoDeskStore((s) => s.pendingPermanentDeleteId);
   const setPendingDeleteId = useMemoDeskStore((s) => s.setPendingPermanentDeleteId);
@@ -206,6 +211,41 @@ export function AppModals() {
                 >
                   <span className="inline-flex items-center gap-2">
                     <Icon name="moon" size={14} /> 어두운 테마로 전환
+                  </span>
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => {
+                    setCommandOpen(false);
+                    setObsidianModalOpen(true);
+                  }}
+                  className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Icon name="folder" size={14} /> Obsidian 볼트 연동 · Markdown Export 설정
+                  </span>
+                </Command.Item>
+                {supportsDirectVault && (
+                  <Command.Item
+                    onSelect={() => {
+                      setCommandOpen(false);
+                      void exportTodayToObsidian();
+                    }}
+                    className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Icon name="upload" size={14} /> 오늘 작성분 Obsidian 볼트로 일괄 내보내기
+                    </span>
+                  </Command.Item>
+                )}
+                <Command.Item
+                  onSelect={() => {
+                    setCommandOpen(false);
+                    void exportAllAsMarkdownZip();
+                  }}
+                  className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Icon name="fileText" size={14} /> 전체 활성 메모 Markdown (.md ZIP) 내보내기
                   </span>
                 </Command.Item>
                 <Command.Item
@@ -525,9 +565,10 @@ export function AppModals() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* 4. Google Account & Cloud Sync Settings Modal */}
+      {/* 4. Google Account, Help & Obsidian Vault Settings Modals */}
       <SyncAccountModal />
       <HelpSettingsModal />
+      <ObsidianSettingsModal />
 
       {/* 5. Toast Notification with Undo */}
       {toast && (

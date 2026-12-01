@@ -2,8 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { configureMemoDeskPorts } from './application/store/useMemoDeskStore';
 import { BrowserBackupAdapter } from './infrastructure/backup/browserBackupAdapter';
+import { CrossPlatformVaultExportAdapter } from './infrastructure/export/vaultExportAdapter';
 import { defaultDexieDb } from './infrastructure/persistence/dexieDb';
 import {
+  DexieExportLedgerAdapter,
   DexieLayoutPresetRepository,
   DexieMemoRepository,
   DexieOutboxAdapter,
@@ -25,6 +27,7 @@ const presetRepo = new DexieLayoutPresetRepository(defaultDexieDb);
 const settingsRepo = new DexieSettingsRepository(defaultDexieDb);
 const outbox = new DexieOutboxAdapter(defaultDexieDb);
 const syncMeta = new DexieSyncMetaAdapter(defaultDexieDb);
+const exportLedger = new DexieExportLedgerAdapter(defaultDexieDb);
 
 configureMemoDeskPorts({
   memoRepo,
@@ -33,6 +36,7 @@ configureMemoDeskPorts({
   settingsRepo,
   outbox,
   syncMeta,
+  exportLedger,
   auth: new FirebaseAuthAdapter(),
   sync: new FirebaseSyncAdapter({
     memoRepo,
@@ -44,6 +48,7 @@ configureMemoDeskPorts({
   }),
   platform: new TauriOrWebWindowAdapter(),
   backup: new BrowserBackupAdapter(),
+  vaultExport: new CrossPlatformVaultExportAdapter(),
   updater: new CrossPlatformUpdaterAdapter(),
 });
 

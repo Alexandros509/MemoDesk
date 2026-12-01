@@ -9,7 +9,7 @@ import { asMemoId, asWorkspaceId } from '@/domain/value-objects/ids';
 import { projectCanvasToViewport } from '@/domain/services/canvasLayout';
 import { MemoActions } from './MemoActions';
 import { MemoTagSuggestions } from './MemoTagSuggestions';
-import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
+import { MemoChecklistBody } from './MemoChecklistBody';
 import { Icon } from '../icons/UntitledIcons';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
 import { formatRelativeTime } from './MemoTileCard';
@@ -28,6 +28,7 @@ interface CanvasMemoCardProps {
 
 function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
+  const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
   const closeMemoFromActiveWorkspace = useMemoDeskStore((s) => s.closeMemoFromActiveWorkspace);
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
@@ -232,6 +233,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         }`}
       >
         <div className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg-muted)] opacity-60 group-hover:opacity-95 group-focus-within:opacity-95">
+          {memo.pinned && <Icon name="pin" size={11} className="shrink-0 text-[var(--primary)]" />}
           <Icon name="dots" size={12} className="shrink-0" />
           <span className="memo-header-time truncate">{formatRelativeTime(memo.updatedAt)}</span>
         </div>
@@ -240,6 +242,15 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
           data-color={memo.color}
           className="memo-surface pointer-events-none absolute top-1/2 right-1.5 z-10 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 opacity-0 shadow-[-10px_0_12px_-4px_rgba(15,23,42,0.08)] transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
         >
+          <Button
+            size="xsIcon"
+            variant={memo.pinned ? 'active' : 'ghost'}
+            title={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+            aria-label={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+            onClick={() => void togglePinMemo(memo.id)}
+          >
+            <Icon name="pin" size={12} />
+          </Button>
           <Button
             size="xsIcon"
             title="내용 길이에 맞춰 세로 크기 자동 맞춤"
@@ -318,7 +329,8 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       />
 
       {/* 1-click direct TipTap Markdown body */}
-      <MemoMarkdownEditor
+      <MemoChecklistBody
+        logicalMemoId={`canvas-${memo.id}`}
         memoId={`canvas-${memo.id}`}
         contentMd={memo.contentMd}
         onChangeMd={(nextMd) => void updateMemo(memo.id, { contentMd: nextMd })}
@@ -600,7 +612,8 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
               onChange={(e) => void updateMemo(focusedMemo.id, { title: e.target.value })}
               className="w-full shrink-0 border-none bg-transparent px-6 pt-4 pb-1 text-xl font-semibold text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
             />
-            <MemoMarkdownEditor
+            <MemoChecklistBody
+              logicalMemoId={`focus-${focusedMemo.id}`}
               memoId={`${focusedMemo.id}-focus`}
               contentMd={focusedMemo.contentMd}
               onChangeMd={(nextMd) => void updateMemo(focusedMemo.id, { contentMd: nextMd })}

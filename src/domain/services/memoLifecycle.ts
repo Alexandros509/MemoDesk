@@ -30,6 +30,7 @@ export interface CreateMemoInput {
   contentMd?: string;
   color?: MemoColor;
   tags?: string[];
+  pinned?: boolean;
   originWorkspaceId: WorkspaceId;
   deviceId: DeviceId;
   now?: number;
@@ -76,6 +77,7 @@ export function createNewMemo(input: CreateMemoInput): Memo {
     deletedAt: null,
     originWorkspaceId: input.originWorkspaceId,
     updatedByDevice: input.deviceId,
+    pinned: input.pinned ? true : undefined,
     hasEverHadContent: memoHasMeaningfulContent({ title, contentMd, plainText, tags }),
   };
 }
@@ -85,6 +87,7 @@ export interface UpdateMemoPatch {
   contentMd?: string;
   color?: MemoColor;
   tags?: string[];
+  pinned?: boolean;
 }
 
 export function updateMemoEntity(
@@ -97,6 +100,7 @@ export function updateMemoEntity(
   const title = patch.title !== undefined ? patch.title : memo.title;
   const plainText = patch.contentMd !== undefined ? extractPlainText(contentMd) : memo.plainText;
   const tags = patch.tags !== undefined ? [...patch.tags] : memo.tags;
+  const pinned = patch.pinned !== undefined ? patch.pinned : memo.pinned;
   const prevHadContent =
     memo.hasEverHadContent ?? ((memo.revision as number) > 1 || memoHasMeaningfulContent(memo));
   return {
@@ -106,6 +110,7 @@ export function updateMemoEntity(
     plainText,
     color: patch.color !== undefined ? patch.color : memo.color,
     tags,
+    pinned: pinned ? true : undefined,
     revision: nextRevision(memo.revision),
     updatedAt: now,
     updatedByDevice: deviceId,
@@ -206,13 +211,30 @@ export function isPristineEmptyMemo(memo: Memo): boolean {
 
 export function filterAndSortMemos(
   memos: Memo[],
-  opts: { tab: SidebarTab; query: string; sortBy: SortMode },
+  opts: {
+    tab: SidebarTab;
+    query: string;
+    sortBy: SortMode;
+    colors?: MemoColor[];
+    tags?: string[];
+  },
 ): Memo[] {
   const q = opts.query.trim().toLowerCase();
+  const colorSet = opts.colors && opts.colors.length > 0 ? new Set(opts.colors) : null;
+  const requiredTags =
+    opts.tags && opts.tags.length > 0
+      ? opts.tags.map((t) => t.trim().toLowerCase()).filter((t) => t.length > 0)
+      : [];
+
   const filtered = memos.filter((m) => {
     if (opts.tab === 'all' && m.status !== 'active') return false;
     if (opts.tab === 'archived' && m.status !== 'archived') return false;
     if (opts.tab === 'trash' && m.status !== 'trashed') return false;
+    if (colorSet && !colorSet.has(m.color)) return false;
+    if (requiredTags.length > 0) {
+      const memoTagsLower = m.tags.map((t) => t.toLowerCase());
+      if (!requiredTags.every((rt) => memoTagsLower.includes(rt))) return false;
+    }
     if (!q) return true;
     return (
       m.title.toLowerCase().includes(q) ||
@@ -222,6 +244,10 @@ export function filterAndSortMemos(
   });
 
   return [...filtered].sort((a, b) => {
+    if (opts.tab !== 'trash') {
+      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+      if (pinDiff !== 0) return pinDiff;
+    }
     if (opts.sortBy === 'title') {
       return getDisplayTitle(a).localeCompare(getDisplayTitle(b), 'ko');
     }

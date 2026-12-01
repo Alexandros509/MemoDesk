@@ -86,6 +86,7 @@ export function isSameMemoContent(a: Memo, b: Memo): boolean {
   if (a.title !== b.title) return false;
   if (a.contentMd !== b.contentMd) return false;
   if (a.color !== b.color) return false;
+  if (Boolean(a.pinned) !== Boolean(b.pinned)) return false;
   if (a.status !== b.status) return false;
   if (a.deletedAt !== b.deletedAt) return false;
   if (a.originWorkspaceId !== b.originWorkspaceId) return false;

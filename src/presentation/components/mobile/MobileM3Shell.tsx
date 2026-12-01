@@ -8,7 +8,7 @@ import {
 import type { MemoId } from '@/domain/value-objects/ids';
 import { collectLeafMemoIds } from '@/domain/services/splitTree';
 import { formatRelativeTime } from '../board/MemoTileCard';
-import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
+import { MemoChecklistBody } from '../board/MemoChecklistBody';
 import { Icon } from '../icons/UntitledIcons';
 import { SidebarForge } from '../sidebar/SidebarForge';
 import { MemoActions } from '../board/MemoActions';
@@ -134,6 +134,12 @@ export function MobileM3Shell() {
   const setSidebarOpen = useMemoDeskStore((s) => s.setSidebarOpen);
   const createMemo = useMemoDeskStore((s) => s.createMemo);
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
+  const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
+  const filterColors = useMemoDeskStore((s) => s.filterColors);
+  const filterTags = useMemoDeskStore((s) => s.filterTags);
+  const toggleFilterColor = useMemoDeskStore((s) => s.toggleFilterColor);
+  const toggleFilterTag = useMemoDeskStore((s) => s.toggleFilterTag);
+  const clearMemoFilters = useMemoDeskStore((s) => s.clearMemoFilters);
   const closeMemoFromActiveWorkspace = useMemoDeskStore((s) => s.closeMemoFromActiveWorkspace);
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
   const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
@@ -141,6 +147,7 @@ export function MobileM3Shell() {
   const notifyEditorBlur = useMemoDeskStore((s) => s.notifyEditorBlur);
 
   const [mobileSearch, setMobileSearch] = useState('');
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [editingMemoId, setEditingMemoId] = useState<MemoId | null>(null);
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
@@ -170,16 +177,29 @@ export function MobileM3Shell() {
 
   const activeWs = getActiveWorkspace({ workspaces, activeWorkspaceId });
   const q = mobileSearch.trim().toLowerCase();
-  const openMemos = (activeWs ? collectLeafMemoIds(activeWs.layout) : [])
+  const wsActiveMemos = (activeWs ? collectLeafMemoIds(activeWs.layout) : [])
     .map((id) => memos[id])
-    .filter((m): m is NonNullable<typeof m> => Boolean(m && m.status === 'active'))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m && m.status === 'active'));
+  const mobileAvailableTags = Array.from(new Set(wsActiveMemos.flatMap((m) => m.tags))).sort((a, b) =>
+    a.localeCompare(b, 'ko'),
+  );
+  const mobileFilterCount = filterColors.length + filterTags.length;
+  const openMemos = wsActiveMemos
+    .filter((m) => (filterColors.length === 0 ? true : filterColors.includes(m.color)))
+    .filter((m) =>
+      filterTags.length === 0
+        ? true
+        : filterTags.every((t) => m.tags.some((mt) => mt.toLowerCase() === t.toLowerCase())),
+    )
     .filter(
       (m) =>
         !q ||
         m.title.toLowerCase().includes(q) ||
         m.plainText.toLowerCase().includes(q) ||
         m.tags.some((t) => t.toLowerCase().includes(q)),
-    );
+    )
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  const pinnedMobileCount = openMemos.filter((m) => Boolean(m.pinned)).length;
 
   const focusedMemo = focusedMemoId ? memos[focusedMemoId] : undefined;
   const isTypingInline = Boolean(editingMemoId && !focusedMemo);
@@ -387,11 +407,75 @@ export function MobileM3Shell() {
           )}
 
           {/* Material 3 Workspace Filter Chips */}
-          <div className="relative z-10 flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2">
+          <div className="relative z-10 flex shrink-0 items-center gap-1.5 overflow-x-auto px-3 pb-2">
             {workspaces.map(ws => <WorkspaceTab key={ws.id} workspace={ws} mobile/>)}
             <Button size="xsIcon" aria-label="새 작업공간 추가" onClick={() => void useMemoDeskStore.getState().addWorkspace()}><Icon name="plus" size={13}/></Button>
+            <Button
+              size="xsIcon"
+              variant={mobileFilterOpen || mobileFilterCount > 0 ? 'active' : 'ghost'}
+              aria-label="색상·태그 필터"
+              onClick={() => setMobileFilterOpen((v) => !v)}
+            >
+              <Icon name="filter" size={13} />
+            </Button>
             <Button size="xsIcon" aria-label="도움말·단축키·태그 설정" onClick={() => useMemoDeskStore.getState().setHelpOpen(true)}><Icon name="help" size={14}/></Button>
           </div>
+          {(mobileFilterOpen || mobileFilterCount > 0) && (
+            <div className="relative z-10 mx-3 mb-2 flex flex-col gap-1.5 rounded-xl border border-[var(--m3-outline)] bg-[var(--bg-surface)] p-2">
+              <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
+                <span className="font-medium">색상 · 태그 필터</span>
+                {mobileFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearMemoFilters}
+                    className="cursor-pointer font-semibold text-[var(--m3-primary)]"
+                  >
+                    초기화
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {MEMO_COLOR_OPTIONS.map((c) => {
+                  const active = filterColors.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={active}
+                      aria-label={`색상 필터 ${c.name}`}
+                      onClick={() => toggleFilterColor(c.id)}
+                      className={`h-5 w-5 cursor-pointer rounded-full border border-[var(--border-strong)] ${
+                        active ? 'ring-2 ring-[var(--m3-primary)] ring-offset-1' : 'opacity-75'
+                      }`}
+                      style={{ backgroundColor: c.dot }}
+                    />
+                  );
+                })}
+              </div>
+              {mobileAvailableTags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {mobileAvailableTags.map((tag) => {
+                    const active = filterTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleFilterTag(tag)}
+                        className={`cursor-pointer rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                          active
+                            ? 'border-[var(--m3-primary)] bg-[var(--m3-primary)] text-white'
+                            : 'border-[var(--m3-outline)] bg-[var(--bg-muted)] text-[var(--fg-muted)]'
+                        }`}
+                      >
+                        #{tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -430,12 +514,25 @@ export function MobileM3Shell() {
             </Button>
           </div>
         ) : (
-          openMemos.map((memo) => {
+          openMemos.map((memo, index) => {
             const colorObj =
               MEMO_COLOR_OPTIONS.find((c) => c.id === memo.color) ?? MEMO_COLOR_OPTIONS[0];
+            const showPinnedDivider = pinnedMobileCount > 0 && index === 0;
+            const showOthersDivider = pinnedMobileCount > 0 && index === pinnedMobileCount;
             return (
+              <div key={memo.id} className="contents">
+                {showPinnedDivider && (
+                  <div className="flex items-center gap-1 px-1 text-[11px] font-semibold text-[var(--fg-muted)]">
+                    <Icon name="pin" size={11} className="text-[var(--m3-primary)]" />
+                    <span>고정됨 ({pinnedMobileCount})</span>
+                  </div>
+                )}
+                {showOthersDivider && (
+                  <div className="mt-1 px-1 text-[11px] font-semibold text-[var(--fg-muted)]">
+                    기타 ({openMemos.length - pinnedMobileCount})
+                  </div>
+                )}
               <article
-                key={memo.id}
                 data-color={memo.color}
                 data-mobile-card="true"
                 data-testid={`mobile-card-${memo.id}`}
@@ -497,6 +594,14 @@ export function MobileM3Shell() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-0.5">
+                    <Button
+                      size="xsIcon"
+                      variant={memo.pinned ? 'active' : 'ghost'}
+                      aria-label={memo.pinned ? '상단 고정 해제' : '상단에 고정'}
+                      onClick={() => void togglePinMemo(memo.id)}
+                    >
+                      <Icon name="pin" size={13} />
+                    </Button>
                     <MemoActions memoId={memo.id}/>
                     <Button
                       size="xsIcon"
@@ -536,7 +641,8 @@ export function MobileM3Shell() {
                   onChange={(e) => void updateMemo(memo.id, { title: e.target.value })}
                   className="w-full shrink-0 border-none bg-transparent px-3 pt-1 pb-0.5 text-[15px] font-semibold text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
                 />
-                <MemoMarkdownEditor
+                <MemoChecklistBody
+                  logicalMemoId={`mobile-${memo.id}`}
                   memoId={`mobile-${memo.id}`}
                   onEditorReady={editor => { if (editor) inlineEditorsRef.current.set(memo.id, editor); else inlineEditorsRef.current.delete(memo.id); }}
                   contentMd={memo.contentMd}
@@ -549,6 +655,7 @@ export function MobileM3Shell() {
                 />
                 <MemoTagSuggestions memo={memo}/>
               </article>
+              </div>
             );
           })
         )}
@@ -717,7 +824,8 @@ export function MobileM3Shell() {
                 onChange={(e) => void updateMemo(focusedMemo.id, { title: e.target.value })}
                 className="w-full shrink-0 border-none bg-transparent px-4 pt-3 pb-1 text-lg font-semibold text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
               />
-              <MemoMarkdownEditor
+              <MemoChecklistBody
+                logicalMemoId={`mobile-focus-${focusedMemo.id}`}
                 memoId={`mobile-focus-${focusedMemo.id}`}
                 contentMd={focusedMemo.contentMd}
                 onChangeMd={(nextMd) => void updateMemo(focusedMemo.id, { contentMd: nextMd })}
