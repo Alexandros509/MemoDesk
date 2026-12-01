@@ -28,10 +28,12 @@ test('moves, shares and renames spaces without losing original notes', async ({ 
   await page.getByTestId('ws-tab-ws-work').click();
   await page.getByTestId('memo-title-memo-seed-1').fill('공유된 하나의 원본');
   await page.getByTestId('ws-tab-ws-idea').click();await expect(page.getByTestId('memo-title-memo-seed-1')).toHaveValue('공유된 하나의 원본');
-  await page.getByRole('button',{name:'아이디어 공간 관리',exact:true}).click();
+  // Desktop tabs omit per-tab meatball icons and open space management via right-click
+  await expect(page.locator('.workspace-manage')).toHaveCount(0);
+  await page.getByTestId('ws-tab-ws-idea').click({ button: 'right' });
   await page.getByRole('textbox',{name:'공간 이름',exact:true}).fill('새 아이디어');await page.getByRole('button',{name:'이름 저장',exact:true}).click();
   await expect(page.getByTestId('ws-tab-ws-idea')).toContainText('새 아이디어');
-  await page.getByRole('button',{name:'새 아이디어 공간 관리',exact:true}).click();await page.getByRole('button',{name:'공간 삭제',exact:true}).click();
+  await page.getByTestId('ws-tab-ws-idea').click({ button: 'right' });await page.getByRole('button',{name:'공간 삭제',exact:true}).click();
   await page.getByRole('button',{name:'공간만 삭제',exact:true}).click();
   await expect(page.getByTestId('ws-tab-ws-idea')).toHaveCount(0);
   await page.getByTestId('ws-tab-ws-work').click();await expect(tile).toBeVisible();
@@ -44,8 +46,31 @@ test('preserves canvas sizes, fits a narrow board, and restores arrangement afte
   const geometry=()=>card.evaluate(el=>({x:el.style.left,y:el.style.top,w:el.style.width,h:el.style.height}));
   const handle=await page.getByTestId('canvas-resize-memo-seed-1').boundingBox();expect(handle).not.toBeNull();
   await page.mouse.move(handle!.x+3,handle!.y+3);await page.mouse.down();await page.mouse.move(handle!.x+83,handle!.y+43,{steps:5});await page.mouse.up();
-  const before=await geometry();await page.getByTestId('canvas-auto-arrange-btn').click();await expect.poll(async()=>(await geometry()).w).toBe(before.w);
-  await expect(page.getByText('메모 크기와 정상 배치를 유지하고 겹침을 해소했습니다.',{exact:true})).toBeVisible();
+  const before=await geometry();
+  // Dragging card 1 onto card 2 and creating a new memo must never leave overlapping cards
+  const drag1 = await page.getByTestId('canvas-drag-memo-seed-1').boundingBox();
+  const card2Box = await page.getByTestId('canvas-card-memo-seed-2').boundingBox();
+  expect(drag1 && card2Box).toBeTruthy();
+  await page.mouse.move(drag1!.x + drag1!.width / 2, drag1!.y + drag1!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(card2Box!.x + 40, card2Box!.y + 20, { steps: 6 });
+  await page.mouse.up();
+  await page.getByTestId('canvas-add-memo-btn').click();
+  const hasOverlap = await page.getByTestId('freeform-canvas-board').evaluate((el) => {
+    const rects = [...el.querySelectorAll<HTMLElement>('[data-testid^="canvas-card-"]')].map((n) => n.getBoundingClientRect());
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i]!, b = rects[j]!;
+        if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) return true;
+      }
+    }
+    return false;
+  });
+  expect(hasOverlap).toBe(false);
+  const beforeArrange = await geometry();
+  await page.getByTestId('canvas-auto-arrange-btn').click();
+  await expect.poll(async()=>(await geometry()).w).toBe(before.w);
+  await expect(page.getByText('메모 크기를 유지하고 자동 정리했습니다.',{exact:true})).toBeVisible();
   await page.reload();
   const undoBtn = page.getByRole('button',{name:'되돌리기',exact:true});
   // Hovering a bottom-toolbar button flips its tooltip above so it never clips off the bottom edge
@@ -54,10 +79,10 @@ test('preserves canvas sizes, fits a narrow board, and restores arrangement afte
   expect(tipBox).not.toBeNull();
   expect(tipBox!.y + tipBox!.height).toBeLessThanOrEqual(800);
   await undoBtn.click();
-  await expect.poll(geometry).toEqual(before);
+  await expect.poll(geometry).toEqual(beforeArrange);
   await page.setViewportSize({width:800,height:800});await page.getByTestId('toggle-sidebar-btn').click();
   await expect.poll(async()=>page.getByTestId('freeform-canvas-board').evaluate(el=>{const bounds=el.getBoundingClientRect();return [...el.querySelectorAll<HTMLElement>('[data-testid^="canvas-card-"]')].every(n=>{const r=n.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1;});})).toBe(true);
-  await page.getByTestId('toggle-sidebar-btn').click();await page.setViewportSize({width:1280,height:800});await expect.poll(geometry).toEqual(before);
+  await page.getByTestId('toggle-sidebar-btn').click();await page.setViewportSize({width:1280,height:800});await expect.poll(geometry).toEqual(beforeArrange);
 });
 
 test('keeps toolbar pills on one line, exposes help, and only applies accepted tag suggestions', async ({ page }) => {
@@ -100,6 +125,13 @@ test('keeps toolbar pills on one line, exposes help, and only applies accepted t
 test('mobile Done keeps failed edits open, retries saving, and returns from focus to the list', async ({ page }) => {
   await page.addInitScript(()=>{const original=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args: Parameters<IDBObjectStore['put']>){if(this.name==='memos'&&(window as unknown as {failMemoWrites?:boolean}).failMemoWrites)throw new DOMException('disk full','QuotaExceededError');return original.apply(this,args);};});
   await page.setViewportSize({width:390,height:844});await page.goto('/');
+  // Mobile renders the meatball button only on the currently active workspace tab
+  await expect(page.locator('.workspace-manage')).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'업무 공간 관리',exact:true})).toBeVisible();
+  await page.getByTestId('ws-tab-ws-idea').click();
+  await expect(page.locator('.workspace-manage')).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'아이디어 공간 관리',exact:true})).toBeVisible();
+  await page.getByTestId('ws-tab-ws-work').click();
   await page.getByTestId('mobile-card-header-memo-seed-1').dblclick();await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
   await page.evaluate(()=>{(window as unknown as {failMemoWrites:boolean}).failMemoWrites=true;});
   const body=page.getByTestId('memo-editor-mobile-focus-memo-seed-1');await body.fill('마지막 한글 저장 확인');

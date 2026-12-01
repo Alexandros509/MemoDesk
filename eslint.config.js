@@ -79,7 +79,7 @@ export default tseslint.config(
       ],
     },
   },
-  // Boundary Rule 4: presentation/ calls application/ & domain types only — never infrastructure/ directly
+  // Boundary Rule 4: presentation/ uses application/ store & pure domain/ types/helpers only — never infrastructure/ directly
   {
     files: ['src/presentation/**/*.{ts,tsx}'],
     rules: {

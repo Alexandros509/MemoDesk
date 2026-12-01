@@ -6,6 +6,19 @@
 
 ## 2026-12-01
 
+### [v0.3.1] 자유 보드 상시 겹침 방지 · 자동 정리 복원 · 공간 탭 정리 · 계층 문서 정합화
+- **자유 크기 보드 상시 겹침 방지 & `자동 정리` 복원 (`canvasLayout.ts` · `useMemoDeskStore.ts` · `FreeformCanvasBoard.tsx` · `DesktopShell.tsx`)**:
+  - 새 메모 생성·열기·드롭·드래그 이동·크기 조절·내용 높이 맞춤 등 모든 조작에서 카드가 서로 겹치지 않도록 자동 비켜나기(`resolveCanvasOverlaps` 우선 앵커 및 2D 빈 자리 배치) 적용. 드래그/리사이즈 중에는 시작 스냅샷 기준으로 지나친 이웃 카드가 원래 자리로 복귀하며, 취소(`pointercancel`)나 공간 탭 드롭 이동 시 기존 공간 배치를 정확히 복원.
+  - 기본 정리 버튼을 `겹침 해소`에서 **`자동 정리`**(`packCanvasPreservingSizes`)로 복원해 각 메모의 커스텀 가로·세로 크기를 유지하면서 빈틈없이 2D 정렬하고 직전 배치를 1회 되돌릴 수 있게 개선.
+- **작업공간 탭 미트볼(`⋯`) 정리 (`WorkspaceTab.tsx` · `primitives.tsx` · `HelpSettingsModal.tsx`)**:
+  - PC 상단 바에서 탭마다 공간을 차지하던 `⋯` 버튼을 제거하고 **탭 우클릭**(`PopoverAnchor`) 및 키보드 `ContextMenu`/`Shift+F10`으로 이름 변경·삭제 팝오버를 열도록 간소화.
+  - 모바일(Android)에서는 터치 접근성을 위해 **현재 선택된 활성 탭 1개에만** `⋯` 버튼을 표시해 상단 칩 공간 절약.
+- **아키텍처 문서·린트 주석 정합화 (`SPEC.md` · `eslint.config.js`)**:
+  - `SPEC.md` 3.2절과 `eslint.config.js` 규칙 주석의 `presentation/` 허용 범위를 `README.md` 및 실제 ESLint 규칙(`application/` 스토어 + `domain/` 타입·순수 헬퍼 허용)과 일치시킴.
+- **검증 & 버전 범프**:
+  - `v0.3.0` → `v0.3.1` (`android versionCode 9`).
+  - `npm run verify`(TypeScript strict 0 errors · ESLint 0 warnings · Vitest 10개 파일 62/62 PASS · Vite Build), Playwright E2E 19/19 PASS, Windows 서명 설치 파일(NSIS `3.57 MiB` · MSI `5.27 MiB` + Ed25519 `.sig`, Rust 경고 0건), Android 서명 APK(`5.55 MiB`, `versionCode 9`, `apksigner` 검증 완료).
+
 ### [v0.3.0] 사용자 피드백 11항목 · 메모 이동·공간 관리·배치 보존
 - **입력·모바일 완료**: 본문 첫 화면 줄에서 `↑`로 같은 메모 제목, 제목에서 `↓`로 본문 이동. IME 조합·선택 영역·보조키 입력은 가로채지 않는다. 모바일 `완료`는 마지막 편집을 로컬에 저장한 뒤 목록으로 복귀하며, 실패하면 편집 화면과 내용을 유지하고 재시도한다.
 - **이동·공간 관리**: 메모 메뉴의 `공간으로 이동`, 보관함/보드에서 공간 탭으로 드래그, 보조 메뉴 `다른 공간에도 표시`를 제공한다. 여러 공간의 표시는 같은 원본을 사용한다. 현재 공간에서 닫기는 해당 표시만 제거하고 휴지통은 모든 공간에 적용한다. 모든 공간의 이름 변경·삭제를 허용하되 마지막 하나는 유지하고, 공간 삭제 시 메모는 보관함이나 다른 공간에 보존한다. 이동·공간 삭제·변경 대기열은 하나의 로컬 트랜잭션으로 반영한다.

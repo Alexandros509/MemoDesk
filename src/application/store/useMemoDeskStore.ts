@@ -43,6 +43,7 @@ import {
   bringCanvasItemToFront,
   ensureCanvasItemsForMemos,
   estimateNaturalMemoHeight,
+  packCanvasPreservingSizes,
   packMasonryCanvasItems,
   removeCanvasItem,
   resolveCanvasOverlaps,
@@ -243,8 +244,9 @@ export interface MemoDeskState {
 
   // Split tree & freeform variable-size canvas layouts
   setWorkspaceViewMode: (mode: BoardViewMode, boardWidth?: number) => Promise<void>;
-  moveCanvasMemo: (memoId: MemoId, x: number, y: number) => void;
-  resizeCanvasMemo: (memoId: MemoId, width: number, height: number) => void;
+  moveCanvasMemo: (memoId: MemoId, x: number, y: number, baseItems?: CanvasMemoItem[]) => void;
+  resizeCanvasMemo: (memoId: MemoId, width: number, height: number, baseItems?: CanvasMemoItem[]) => void;
+  restoreCanvasItems: (items: CanvasMemoItem[]) => void;
   bringCanvasMemoToFront: (memoId: MemoId) => void;
   fitCanvasMemoHeight: (memoId: MemoId) => Promise<void>;
   autoArrangeCanvas: (boardWidth: number, fitContentHeight?: boolean) => Promise<void>;
@@ -1300,10 +1302,15 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           position ? { memoId: memo.id, x: position.x, y: position.y } : undefined,
         );
         if (position) {
-          nextCanvasItems = updateCanvasItemGeometry(nextCanvasItems, memo.id, {
-            x: position.x,
-            y: position.y,
-          });
+          nextCanvasItems = resolveCanvasOverlaps(
+            updateCanvasItemGeometry(nextCanvasItems, memo.id, {
+              x: position.x,
+              y: position.y,
+            }),
+            undefined,
+            settings.tileGap + 4,
+            memo.id,
+          );
         }
         nextCanvasItems = bringCanvasItemToFront(nextCanvasItems, memo.id);
       }
@@ -1734,23 +1741,37 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       );
     },
 
-    moveCanvasMemo: (memoId, x, y) => {
-      const { activeWorkspaceId, workspaces } = get();
+    moveCanvasMemo: (memoId, x, y, baseItems) => {
+      const { activeWorkspaceId, workspaces, settings } = get();
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
-      if (!activeWs || !activeWs.canvasItems) return;
-      const nextItems = updateCanvasItemGeometry(activeWs.canvasItems, memoId, { x, y });
+      const source = baseItems ?? activeWs?.canvasItems;
+      if (!activeWs || !source) return;
+      const moved = updateCanvasItemGeometry(source, memoId, { x, y });
+      const nextItems = resolveCanvasOverlaps(moved, undefined, settings.tileGap + 4, memoId);
       const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
       set((s) => ({
         workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
       }));
     },
 
-    resizeCanvasMemo: (memoId, width, height) => {
+    resizeCanvasMemo: (memoId, width, height, baseItems) => {
+      const { activeWorkspaceId, workspaces, settings } = get();
+      const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+      const source = baseItems ?? activeWs?.canvasItems;
+      if (!activeWs || !source) return;
+      const resized = updateCanvasItemGeometry(source, memoId, { width, height });
+      const nextItems = resolveCanvasOverlaps(resized, undefined, settings.tileGap + 4, memoId);
+      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
+      }));
+    },
+
+    restoreCanvasItems: (items) => {
       const { activeWorkspaceId, workspaces } = get();
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
-      if (!activeWs || !activeWs.canvasItems) return;
-      const nextItems = updateCanvasItemGeometry(activeWs.canvasItems, memoId, { width, height });
-      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
+      if (!activeWs) return;
+      const updatedWs: Workspace = { ...activeWs, canvasItems: items.map((i) => ({ ...i })), updatedAt: Date.now() };
       set((s) => ({
         workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
       }));
@@ -1770,7 +1791,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
     fitCanvasMemoHeight: async (memoId) => {
       const ports = requirePorts();
-      const { activeWorkspaceId, workspaces, memos } = get();
+      const { activeWorkspaceId, workspaces, memos, settings } = get();
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
       const memo = memos[memoId];
       if (!activeWs || !activeWs.canvasItems || !memo) return;
@@ -1778,9 +1799,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       if (!current) return;
 
       const naturalHeight = estimateNaturalMemoHeight(memo, current.width);
-      const nextItems = updateCanvasItemGeometry(activeWs.canvasItems, memoId, {
+      const fitted = updateCanvasItemGeometry(activeWs.canvasItems, memoId, {
         height: naturalHeight,
       });
+      const nextItems = resolveCanvasOverlaps(fitted, undefined, settings.tileGap + 4, memoId);
       const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
       set((s) => ({
         workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
@@ -1801,10 +1823,15 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         .map((id) => memos[id])
         .filter((m): m is Memo => Boolean(m && m.status === 'active'));
 
-      const current = ensureCanvasItemsForMemos(activeWs.canvasItems, activeMemos.map(m => m.id), memos, boardWidth, settings.tileGap + 4);
+      const gap = settings.tileGap + 4;
+      const current = ensureCanvasItemsForMemos(activeWs.canvasItems, activeMemos.map(m => m.id), memos, boardWidth, gap);
       const packed = fitContentHeight
-        ? current.map(item => ({ ...item, height: estimateNaturalMemoHeight(memos[item.memoId]!, item.width) }))
-        : resolveCanvasOverlaps(current, undefined, settings.tileGap + 4);
+        ? resolveCanvasOverlaps(
+            current.map(item => ({ ...item, height: estimateNaturalMemoHeight(memos[item.memoId]!, item.width) })),
+            undefined,
+            gap,
+          )
+        : packCanvasPreservingSizes(current, boardWidth, gap);
       const updatedWs: Workspace = {
         ...activeWs,
         viewMode: 'canvas',
@@ -1825,8 +1852,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       scheduleAutoSync(300);
       showToast(
         fitContentHeight
-          ? '위치를 유지하고 내용 높이만 맞췄습니다.'
-          : '메모 크기와 정상 배치를 유지하고 겹침을 해소했습니다.',
+          ? '내용 길이에 맞춰 세로 높이를 조절하고 겹침 없이 정리했습니다.'
+          : '메모 크기를 유지하고 자동 정리했습니다.',
       );
     },
 

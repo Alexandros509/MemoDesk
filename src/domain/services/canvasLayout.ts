@@ -122,7 +122,8 @@ export function ensureCanvasItemsForMemos(
 
   const keptIds = new Set(kept.map((item) => item.memoId));
   let maxZ = kept.reduce((max, item) => Math.max(max, item.zIndex), 0);
-  const result = [...kept];
+  let result = [...kept];
+  const safeGap = Math.max(8, gap);
 
   for (const memo of activeOrderedMemos) {
     if (keptIds.has(memo.id)) continue;
@@ -131,16 +132,20 @@ export function ensureCanvasItemsForMemos(
     const height = estimateNaturalMemoHeight(memo, width);
 
     if (preferredPosition && preferredPosition.memoId === memo.id) {
-      result.push({
+      const placed: CanvasMemoItem = {
         memoId: memo.id,
         ...clampCardGeometry({ x: preferredPosition.x, y: preferredPosition.y, width, height }),
         zIndex: maxZ,
-      });
+      };
+      result.push(placed);
+      if (result.length > 1 && result.some((item) => item.memoId !== memo.id && rectsOverlap(placed, item, safeGap))) {
+        result = resolveCanvasOverlaps(result, undefined, safeGap, memo.id);
+      }
       continue;
     }
 
-    // Place new card neatly in the next open spot without hiding behind existing cards
-    const pos = findNextOpenCanvasSpot(result, width, boardWidth, Math.max(8, gap));
+    // Place new card in the first genuinely non-overlapping open spot without moving existing cards
+    const pos = findNonOverlappingSpot(result, width, height, boardWidth, safeGap);
     result.push({
       memoId: memo.id,
       ...clampCardGeometry({ x: pos.x, y: pos.y, width, height }),
@@ -151,38 +156,50 @@ export function ensureCanvasItemsForMemos(
   return result;
 }
 
-function findNextOpenCanvasSpot(
+function rectsOverlap(
+  a: Pick<CanvasMemoItem, 'x' | 'y' | 'width' | 'height'>,
+  b: Pick<CanvasMemoItem, 'x' | 'y' | 'width' | 'height'>,
+  gap: number,
+): boolean {
+  return (
+    a.x < b.x + b.width + gap &&
+    a.x + a.width + gap > b.x &&
+    a.y < b.y + b.height + gap &&
+    a.y + a.height + gap > b.y
+  );
+}
+
+function findNonOverlappingSpot(
   items: CanvasMemoItem[],
-  cardWidth: number,
+  width: number,
+  height: number,
   boardWidth: number,
   gap: number,
 ): { x: number; y: number } {
   if (items.length === 0) {
     return { x: CANVAS_PADDING, y: CANVAS_PADDING };
   }
-  const usableWidth = Math.max(cardWidth, boardWidth - CANVAS_PADDING * 2);
-  const cols = Math.max(1, Math.min(6, Math.floor((usableWidth + gap) / (cardWidth + gap))));
-  const slotWidth = Math.max(cardWidth, Math.floor((usableWidth - gap * (cols - 1)) / cols));
-  const colBottoms = new Array<number>(cols).fill(CANVAS_PADDING);
+  const right = boardWidth > 0 ? Math.max(CANVAS_PADDING + width, boardWidth - CANVAS_PADDING) : Infinity;
+  const xs = Array.from(new Set([CANVAS_PADDING, ...items.map((item) => item.x + item.width + gap)])).sort(
+    (a, b) => a - b,
+  );
+  const ys = Array.from(new Set([CANVAS_PADDING, ...items.map((item) => item.y + item.height + gap)])).sort(
+    (a, b) => a - b,
+  );
 
-  for (const item of items) {
-    const colIdx = Math.max(
-      0,
-      Math.min(cols - 1, Math.floor((item.x + item.width / 2 - CANVAS_PADDING) / (slotWidth + gap))),
-    );
-    colBottoms[colIdx] = Math.max(colBottoms[colIdx] ?? CANVAS_PADDING, item.y + item.height + gap);
-  }
-
-  let bestCol = 0;
-  for (let c = 1; c < cols; c += 1) {
-    if ((colBottoms[c] ?? 0) < (colBottoms[bestCol] ?? 0)) {
-      bestCol = c;
+  for (const y of ys) {
+    for (const x of xs) {
+      if (x > CANVAS_PADDING && x + width > right) continue;
+      const candidate = { x, y, width, height };
+      if (!items.some((item) => rectsOverlap(candidate, item, gap))) {
+        return { x, y };
+      }
     }
   }
 
   return {
-    x: CANVAS_PADDING + bestCol * (slotWidth + gap),
-    y: colBottoms[bestCol] ?? CANVAS_PADDING,
+    x: CANVAS_PADDING,
+    y: Math.max(CANVAS_PADDING, ...items.map((item) => item.y + item.height + gap)),
   };
 }
 
@@ -229,28 +246,34 @@ export function removeCanvasItem(items: CanvasMemoItem[] | undefined, memoId: Me
   return items.filter((item) => item.memoId !== memoId);
 }
 
-/** Keep unaffected geometry. Reposition only overflowing/overlapping cards, with stable ordering. */
-export function resolveCanvasOverlaps(items: CanvasMemoItem[], boardWidth?: number, gap = 12): CanvasMemoItem[] {
+/** Keep unaffected geometry. Reposition only overflowing/overlapping cards, with optional priority anchor. */
+export function resolveCanvasOverlaps(
+  items: CanvasMemoItem[],
+  boardWidth?: number,
+  gap = 12,
+  priorityMemoId?: MemoId,
+): CanvasMemoItem[] {
   const bounded = boardWidth !== undefined;
   const right = Math.max(1, (boardWidth ?? Infinity) - CANVAS_PADDING);
-  const overlaps = (a: CanvasMemoItem, b: CanvasMemoItem) =>
-    a.x < b.x + b.width + gap && a.x + a.width + gap > b.x &&
-    a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
   const fits = (a: CanvasMemoItem) => a.x >= 0 && a.x + a.width <= right;
   const settled: CanvasMemoItem[] = [];
-  // In-bounds cards anchor the projection; overflowing cards move around them.
+  // Priority card (actively moved/resized/dropped) settles first; in-bounds cards anchor viewport projection.
   const ordered = [...items].sort((a, b) =>
-    (bounded ? Number(!fits(a)) - Number(!fits(b)) : 0) || a.y - b.y || a.x - b.x || a.memoId.localeCompare(b.memoId));
+    (priorityMemoId ? Number(a.memoId !== priorityMemoId) - Number(b.memoId !== priorityMemoId) : 0) ||
+    (bounded ? Number(!fits(a)) - Number(!fits(b)) : 0) ||
+    a.y - b.y ||
+    a.x - b.x ||
+    a.memoId.localeCompare(b.memoId));
   for (const original of ordered) {
     const width = bounded ? Math.min(original.width, Math.max(1, right - CANVAS_PADDING)) : original.width;
     let next = { ...original, width, x: bounded ? Math.max(0, Math.min(original.x, right - width)) : original.x };
-    if (settled.some(item => overlaps(next, item))) {
+    if (settled.some(item => rectsOverlap(next, item, gap))) {
       const xs = [next.x, CANVAS_PADDING, ...settled.flatMap(item => [item.x + item.width + gap, item.x - width - gap])];
-      const ys = [next.y, CANVAS_PADDING, ...settled.map(item => item.y + item.height + gap)];
+      const ys = [next.y, CANVAS_PADDING, ...settled.flatMap(item => [item.y + item.height + gap, item.y - next.height - gap])];
       const candidates: CanvasMemoItem[] = [];
       for (const x of xs) for (const y of ys) {
         const candidate = { ...next, x, y };
-        if (x < 0 || y < 0 || (bounded && !fits(candidate)) || settled.some(item => overlaps(candidate, item))) continue;
+        if (x < 0 || y < 0 || (bounded && !fits(candidate)) || settled.some(item => rectsOverlap(candidate, item, gap))) continue;
         candidates.push(candidate);
       }
       candidates.sort((a, b) =>
@@ -263,7 +286,27 @@ export function resolveCanvasOverlaps(items: CanvasMemoItem[], boardWidth?: numb
   return items.map(item => byId.get(item.memoId)!);
 }
 
-/** Viewport-only projection: leaves valid manual overlaps/coordinates untouched until fitting is needed. */
+/** Auto-arrange cards cleanly without gaps or overlaps while preserving every card's custom width and height. */
+export function packCanvasPreservingSizes(
+  items: CanvasMemoItem[],
+  boardWidth: number,
+  gap = 12,
+): CanvasMemoItem[] {
+  if (items.length === 0) return [];
+  const safeGap = Math.max(8, gap);
+  const settled: CanvasMemoItem[] = [];
+  const ordered = [...items].sort(
+    (a, b) => Math.round(a.y / 32) - Math.round(b.y / 32) || a.x - b.x || a.memoId.localeCompare(b.memoId),
+  );
+  for (const item of ordered) {
+    const pos = findNonOverlappingSpot(settled, item.width, item.height, boardWidth, safeGap);
+    settled.push({ ...item, x: pos.x, y: pos.y });
+  }
+  const byId = new Map(settled.map((item) => [item.memoId, item]));
+  return items.map((item) => byId.get(item.memoId)!);
+}
+
+/** Viewport-only projection: fits overflowing cards on narrow screens without mutating canonical coordinates. */
 export function projectCanvasToViewport(items: CanvasMemoItem[], boardWidth: number, gap = 12): CanvasMemoItem[] {
   if (boardWidth <= 0 || items.every(item => item.x + item.width <= boardWidth - CANVAS_PADDING)) return items;
   return resolveCanvasOverlaps(items, boardWidth, gap);

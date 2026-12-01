@@ -265,7 +265,7 @@ export function DesktopShell() {
                     )
                   }
                 >
-                  <Icon name="stickyBoard" size={13} /> 겹침 해소 (크기 유지)
+                  <Icon name="stickyBoard" size={13} /> 자동 정리 (크기 유지)
                 </Button>
                 <Button
                   variant="outline"
@@ -278,7 +278,7 @@ export function DesktopShell() {
                     )
                   }
                 >
-                  <Icon name="fitHeight" size={13} /> 내용 높이만 맞춤
+                  <Icon name="fitHeight" size={13} /> 내용 높이 맞춤
                 </Button>
                 <Button variant="outline" onClick={() => void repackCanvas(document.querySelector('[data-testid="freeform-canvas-board"]')?.clientWidth ?? 1200)}><Icon name="layout" size={13}/>전체 재정렬</Button>
                 <Button variant="outline" disabled={!activeWs?.previousCanvasItems} onClick={() => void undoArrange()}><Icon name="undo" size={13}/>직전 정리 되돌리기</Button>

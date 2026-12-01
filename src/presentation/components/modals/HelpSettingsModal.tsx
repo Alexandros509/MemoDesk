@@ -27,7 +27,7 @@ export function HelpSettingsModal() {
   };
   return <AlertDialog open={open} onOpenChange={value => useMemoDeskStore.getState().setHelpOpen(value)}><AlertDialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="help-settings-dialog">
     <AlertDialogTitle>도움말·단축키·태그 설정</AlertDialogTitle>
-    <AlertDialogDescription>메모·공간의 반복 작업은 각 ⋯ 메뉴에서 바로 실행할 수 있습니다.</AlertDialogDescription>
+    <AlertDialogDescription>메모 이동·공유는 각 카드의 ⋯ 메뉴에서, 공간 이름 변경·삭제는 PC 탭 우클릭(모바일은 선택된 탭 ⋯)에서 실행할 수 있습니다.</AlertDialogDescription>
     <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-xs">
       <dt>Ctrl / ⌘ K</dt><dd>명령 검색</dd><dt>Ctrl / ⌘ Shift S</dt><dd>지금 동기화</dd><dt>Ctrl / ⌘ B</dt><dd>편집 중 굵게</dd><dt>F11</dt><dd>전체화면</dd><dt>Esc</dt><dd>집중 확대 닫기</dd><dt>Ctrl Alt M</dt><dd>PC 앱 열기·숨기기 (웹에서는 앱 내부에서만)</dd><dt>↑ / ↓</dt><dd>본문 첫 줄 ↑는 제목으로, 제목 ↓는 본문으로</dd>
     </dl>

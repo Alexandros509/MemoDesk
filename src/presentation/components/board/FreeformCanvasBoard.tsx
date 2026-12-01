@@ -33,6 +33,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
   const moveCanvasMemo = useMemoDeskStore((s) => s.moveCanvasMemo);
   const resizeCanvasMemo = useMemoDeskStore((s) => s.resizeCanvasMemo);
+  const restoreCanvasItems = useMemoDeskStore((s) => s.restoreCanvasItems);
   const bringCanvasMemoToFront = useMemoDeskStore((s) => s.bringCanvasMemoToFront);
   const fitCanvasMemoHeight = useMemoDeskStore((s) => s.fitCanvasMemoHeight);
   const commitLayout = useMemoDeskStore((s) => s.commitActiveWorkspaceLayout);
@@ -61,11 +62,9 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
     const originX = item.x;
     const originY = item.y;
     const stateBefore = useMemoDeskStore.getState();
-    const canonicalBefore = stateBefore.workspaces
-      .find((ws) => ws.id === stateBefore.activeWorkspaceId)
-      ?.canvasItems?.find((i) => i.memoId === memo.id);
-    const rollbackX = canonicalBefore?.x ?? originX;
-    const rollbackY = canonicalBefore?.y ?? originY;
+    const snapshot = (
+      stateBefore.workspaces.find((ws) => ws.id === stateBefore.activeWorkspaceId)?.canvasItems ?? []
+    ).map((i) => ({ ...i }));
     let highlightedDrop: HTMLElement | null = null;
 
     const clearDropHighlight = () => {
@@ -82,6 +81,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         memo.id,
         snapValue(originX + dx, ev.altKey),
         snapValue(originY + dy, ev.altKey),
+        snapshot,
       );
       const hoveredDrop = document
         .elementFromPoint(ev.clientX, ev.clientY)
@@ -107,7 +107,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
 
     const onCancel = () => {
       cleanup();
-      moveCanvasMemo(memo.id, rollbackX, rollbackY);
+      restoreCanvasItems(snapshot);
     };
 
     const onUp = (event: globalThis.PointerEvent) => {
@@ -116,11 +116,12 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         .elementFromPoint(event.clientX, event.clientY)
         ?.closest<HTMLElement>('[data-workspace-drop]')?.dataset.workspaceDrop;
       if (targetId && targetId !== useMemoDeskStore.getState().activeWorkspaceId) {
+        restoreCanvasItems(snapshot);
         void useMemoDeskStore
           .getState()
           .transferMemo(memo.id, asWorkspaceId(targetId))
           .catch(() => {
-            moveCanvasMemo(memo.id, rollbackX, rollbackY);
+            restoreCanvasItems(snapshot);
             useMemoDeskStore.setState({
               toast: { id: Date.now(), message: '메모를 이동하지 못했습니다. 다시 시도해주세요.' },
             });
@@ -148,7 +149,10 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const current = useMemoDeskStore.getState();
-    const canonical = current.workspaces.find(ws => ws.id === current.activeWorkspaceId)?.canvasItems?.find(i => i.memoId === memo.id);
+    const snapshot = (
+      current.workspaces.find((ws) => ws.id === current.activeWorkspaceId)?.canvasItems ?? []
+    ).map((i) => ({ ...i }));
+    const canonical = snapshot.find((i) => i.memoId === memo.id);
     const originW = axes === 'y' ? canonical?.width ?? item.width : item.width;
     const originH = axes === 'x' ? canonical?.height ?? item.height : item.height;
 
@@ -161,7 +165,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         axes === 'y' || axes === 'both'
           ? snapValue(originH + (ev.clientY - startClientY), ev.altKey)
           : originH;
-      resizeCanvasMemo(memo.id, nextW, nextH);
+      resizeCanvasMemo(memo.id, nextW, nextH, snapshot);
     };
 
     const onCancel = () => {
@@ -169,7 +173,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
-      resizeCanvasMemo(memo.id, canonical?.width ?? item.width, canonical?.height ?? item.height);
+      restoreCanvasItems(snapshot);
     };
 
     const onUp = () => {
@@ -551,17 +555,17 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
             size="sm"
             data-testid="canvas-auto-arrange-btn"
             className="rounded-full px-2.5"
-            title="현재 카드 높이를 유지하며 겹치지 않게 정리"
+            title="각 메모 크기를 유지한 채 빈틈없이 자동 정리"
             onClick={() => void autoArrangeCanvas(getBoardWidth(), false)}
           >
-            <Icon name="stickyBoard" size={13} /> 겹침 해소
+            <Icon name="stickyBoard" size={13} /> 자동 정리
           </Button>
           <Button
             variant="ghost"
             size="sm"
             data-testid="canvas-fit-arrange-btn"
             className="rounded-full px-2.5"
-            title="위치를 유지한 채 각 메모 내용 길이에 맞춰 세로 높이만 조절"
+            title="각 메모 내용 길이에 맞춰 세로 높이를 조절하고 겹치지 않게 정리"
             onClick={() => void autoArrangeCanvas(getBoardWidth(), true)}
           >
             <Icon name="fitHeight" size={13} /> 내용 높이 맞춤
