@@ -46,7 +46,14 @@ test('preserves canvas sizes, fits a narrow board, and restores arrangement afte
   await page.mouse.move(handle!.x+3,handle!.y+3);await page.mouse.down();await page.mouse.move(handle!.x+83,handle!.y+43,{steps:5});await page.mouse.up();
   const before=await geometry();await page.getByTestId('canvas-auto-arrange-btn').click();await expect.poll(async()=>(await geometry()).w).toBe(before.w);
   await expect(page.getByText('메모 크기와 정상 배치를 유지하고 겹침을 해소했습니다.',{exact:true})).toBeVisible();
-  await page.reload();await page.getByRole('button',{name:'직전 정리 전 위치·크기로 복원',exact:true}).click();
+  await page.reload();
+  const undoBtn = page.getByRole('button',{name:'되돌리기',exact:true});
+  // Hovering a bottom-toolbar button flips its tooltip above so it never clips off the bottom edge
+  await undoBtn.hover();
+  const tipBox = await page.getByRole('tooltip').boundingBox();
+  expect(tipBox).not.toBeNull();
+  expect(tipBox!.y + tipBox!.height).toBeLessThanOrEqual(800);
+  await undoBtn.click();
   await expect.poll(geometry).toEqual(before);
   await page.setViewportSize({width:800,height:800});await page.getByTestId('toggle-sidebar-btn').click();
   await expect.poll(async()=>page.getByTestId('freeform-canvas-board').evaluate(el=>{const bounds=el.getBoundingClientRect();return [...el.querySelectorAll<HTMLElement>('[data-testid^="canvas-card-"]')].every(n=>{const r=n.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1;});})).toBe(true);
@@ -60,6 +67,8 @@ test('keeps toolbar pills on one line, exposes help, and only applies accepted t
   await expect.poll(async()=>page.getByTestId('desktop-toolbar').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   const nowrap=await page.locator('.workspace-tab').evaluateAll(els=>els.every(el=>getComputedStyle(el).whiteSpace==='nowrap'));
   expect(nowrap).toBe(true);
+  // Compact toolbar still preserves archive count badge (.toolbar-badge)
+  await expect(page.locator('[data-testid="toggle-sidebar-btn"] .toolbar-badge')).toBeVisible();
   const toolbar=page.getByTestId('desktop-toolbar');
   await toolbar.evaluate(el=>el.style.width='400px');
   await expect(toolbar).toHaveAttribute('data-rows','two');
@@ -72,7 +81,18 @@ test('keeps toolbar pills on one line, exposes help, and only applies accepted t
   await page.getByRole('button',{name:'닫기',exact:true}).click();
   await page.getByTestId('memo-title-memo-seed-1').fill('오후 미팅');const tile=page.getByTestId('memo-tile-memo-seed-1');
   await expect(tile.getByRole('button',{name:'+ #회의',exact:true})).toBeVisible();await expect(tile.getByRole('button',{name:'회의 태그 삭제',exact:true})).toHaveCount(0);
-  await tile.getByRole('button',{name:'+ #회의',exact:true}).click();await expect(tile.getByRole('button',{name:'회의 태그 삭제',exact:true})).toBeVisible();
+  // Dismissing a suggestion persists across further typing on the same memo
+  await tile.getByRole('button',{name:'이번 추천 숨기기',exact:true}).click();
+  await expect(tile.getByRole('button',{name:'+ #회의',exact:true})).toHaveCount(0);
+  await page.getByTestId('memo-title-memo-seed-1').fill('오후 미팅 정리');
+  await page.waitForTimeout(850);
+  await expect(tile.getByRole('button',{name:'+ #회의',exact:true})).toHaveCount(0);
+  // Switch to another memo (seed-2) and accept suggestion there
+  await page.getByTestId('memo-title-memo-seed-2').fill('오후 미팅');
+  const tile2=page.getByTestId('memo-tile-memo-seed-2');
+  await expect(tile2.getByRole('button',{name:'+ #회의',exact:true})).toBeVisible();
+  await tile2.getByRole('button',{name:'+ #회의',exact:true}).click();
+  await expect(tile2.getByRole('button',{name:'회의 태그 삭제',exact:true})).toBeVisible();
   await tile.hover();await tile.getByRole('button',{name:'메모 배경색 변경',exact:true}).click();await page.getByRole('button',{name:'메모 색상 로즈',exact:true}).click();
   await expect(tile).toHaveAttribute('data-color','rose');await page.reload();await expect(tile).toHaveAttribute('data-color','rose');
 });
@@ -83,7 +103,11 @@ test('mobile Done keeps failed edits open, retries saving, and returns from focu
   await page.getByTestId('mobile-card-header-memo-seed-1').dblclick();await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
   await page.evaluate(()=>{(window as unknown as {failMemoWrites:boolean}).failMemoWrites=true;});
   const body=page.getByTestId('memo-editor-mobile-focus-memo-seed-1');await body.fill('마지막 한글 저장 확인');
-  await page.getByTestId('mobile-edit-done-btn').click();await expect(page.getByTestId('mobile-focused-view')).toBeVisible();await expect(page.getByRole('alert').filter({hasText:'기기에 저장하지 못했습니다.'})).toBeVisible();
+  // Top-left "카드 목록" button also flushes and keeps edits open on disk failure
+  await page.getByRole('button',{name:'카드 목록',exact:true}).click();
+  await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'기기에 저장하지 못했습니다.'})).toBeVisible();
+  await page.getByTestId('mobile-edit-done-btn').click();await expect(page.getByTestId('mobile-focused-view')).toBeVisible();
   await page.evaluate(()=>{(window as unknown as {failMemoWrites:boolean}).failMemoWrites=false;});await page.getByTestId('mobile-edit-done-btn').click();
   await expect(page.getByTestId('mobile-focused-view')).toHaveCount(0);await page.reload();await expect(page.getByTestId('memo-editor-mobile-memo-seed-1')).toContainText('마지막 한글 저장 확인');
 });

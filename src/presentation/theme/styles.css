@@ -29,10 +29,12 @@ input[data-memo-title] { padding-right: 2.5rem; }
 .desktop-toolbar > div:last-child { flex-shrink: 0; }
 .desktop-toolbar[data-compact="true"] .desktop-tools span:not(.presence-ring):not(.toolbar-badge),
 .desktop-toolbar[data-compact="true"] .desktop-tools kbd,
-.desktop-toolbar[data-compact="true"] > button > span { display: none; }
-.desktop-toolbar[data-compact="true"] .desktop-tools > button { padding-left: 7px; padding-right: 7px; }
+.desktop-toolbar[data-compact="true"] > button > span:not(.toolbar-badge) { display: none; }
+.desktop-toolbar[data-compact="true"] .desktop-tools > button,
+.desktop-toolbar[data-compact="true"] > button { padding-left: 7px; padding-right: 7px; gap: 4px; }
 .desktop-toolbar[data-rows="two"] { flex-wrap: wrap; }
-.desktop-toolbar[data-rows="two"] > nav { flex-basis: 150px; }
+.desktop-toolbar[data-rows="two"] > nav { flex-basis: 110px; min-width: 110px; }
+.desktop-toolbar[data-rows="two"] > [data-tauri-drag-region] { min-width: 8px; }
 .desktop-toolbar[data-rows="two"] > div:last-child { order: 1; }
 .desktop-toolbar[data-rows="two"] .desktop-tools { order: 2; flex-basis: 100%; justify-content: flex-end; padding-top: 5px; border-top: 1px solid var(--border); }
 .app-tooltip { position: fixed; z-index: 100; pointer-events: none; max-width: min(240px, calc(100% - 16px)); padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); color: var(--fg); font-size: 12px; line-height: 1.5; }

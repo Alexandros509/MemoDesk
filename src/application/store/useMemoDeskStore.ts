@@ -724,6 +724,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       portSubscriptions.push(
         ports.platform.onHardwareBackButton(() => {
           const st = get();
+          if (st.helpOpen) {
+            set({ helpOpen: false });
+            return true;
+          }
           if (st.syncModalOpen) {
             set({ syncModalOpen: false });
             return true;
@@ -741,7 +745,17 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
             return true;
           }
           if (st.focusedMemoId) {
-            set({ focusedMemoId: null });
+            const focusedId = st.focusedMemoId;
+            void st
+              .flushMemoSave(focusedId)
+              .then(() => {
+                if (get().focusedMemoId === focusedId) {
+                  set({ focusedMemoId: null });
+                }
+              })
+              .catch(() => {
+                showToast('기기에 저장하지 못했습니다. 내용을 유지한 채 다시 시도해주세요.');
+              });
             return true;
           }
           if (st.sidebarOpen) {
@@ -905,7 +919,13 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     },
 
     deleteWorkspace: async (id) => {
-      await Promise.all(Object.values(get().memos).map(m => get().flushMemoSave(m.id)));
+      const targetWs = get().workspaces.find(ws => ws.id === id);
+      if (!targetWs) return;
+      const affectedIds = new Set<MemoId>(getOpenMemoIdsForWorkspace(targetWs));
+      for (const memo of Object.values(get().memos)) {
+        if (memo.originWorkspaceId === id) affectedIds.add(memo.id);
+      }
+      await Promise.all([...affectedIds].map(memoId => get().flushMemoSave(memoId)));
       const { workspaces, memos, deviceId, activeWorkspaceId } = get();
       if (workspaces.length <= 1) { showToast('마지막 공간은 삭제할 수 없습니다.'); return; }
       const remaining = workspaces.filter(ws => ws.id !== id);
@@ -947,7 +967,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const nextMemos = { ...memos, [memoId]: memo };
       const changed = workspaces.flatMap(ws => {
         if (ws.id === targetId) return [{ ...ws, layout: appendMemoToTree(ws.layout, memoId), canvasItems: ws.viewMode === 'canvas' || ws.canvasItems ? ensureCanvasItemsForMemos(ws.canvasItems, [...getOpenMemoIdsForWorkspace(ws), memoId], nextMemos, 1200, settings.tileGap + 4) : undefined, updatedAt: Date.now() }];
-        if (!shared && ws.id === source) return [{ ...ws, layout: clearMemoFromTree(ws.layout, memoId), canvasItems: removeCanvasItem(ws.canvasItems, memoId), updatedAt: Date.now() }];
+        if (!shared && ws.id === source) return [{ ...ws, layout: clearMemoFromTree(ws.layout, memoId), canvasItems: ws.canvasItems ? removeCanvasItem(ws.canvasItems, memoId) : undefined, updatedAt: Date.now() }];
         return [];
       });
       await requirePorts().workspaceRepo.commitChanges({ workspaces: changed, memos: [memo], operations: [
@@ -1071,17 +1091,20 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         syncStatus: 'local',
       }));
       const previous = localMemoWrites.get(memoId) ?? Promise.resolve();
+      let writeFailed = false;
       const writing = previous.then(async () => {
         await ports.memoRepo.upsert(updated);
         await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
         localMemoErrors.delete(memoId);
       }).catch(error => {
+        writeFailed = true;
         localMemoErrors.set(memoId, error);
         showToast('기기에 저장하지 못했습니다. 내용을 유지한 채 다시 시도해주세요.');
       });
       localMemoWrites.set(memoId, writing);
       await writing;
       if (localMemoWrites.get(memoId) === writing) localMemoWrites.delete(memoId);
+      if (writeFailed) return;
       const isDiscreteAction =
         patch.color !== undefined ||
         patch.tags !== undefined ||
@@ -1529,6 +1552,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const existing = get().memos[memoId];
       if (!existing || existing.status !== 'trashed') return;
 
+      localMemoErrors.delete(memoId);
       const nextMemos = { ...get().memos };
       delete nextMemos[memoId];
 
@@ -1635,6 +1659,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
       const nextMemos = { ...currentMemos };
       for (const id of targets) {
+        localMemoErrors.delete(id);
         delete nextMemos[id];
       }
 
@@ -1808,8 +1833,24 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     repackCanvas: async (boardWidth) => {
       const ws = getActiveWorkspace(get());
       if (!ws) return;
-      const memos = getOpenMemoIdsForWorkspace(ws).map(id => get().memos[id]).filter((m): m is Memo => !!m && m.status === 'active');
-      const updated = { ...ws, previousCanvasItems: ws.canvasItems?.map(i => ({ ...i })) ?? [], canvasItems: packMasonryCanvasItems(memos, boardWidth, get().settings.tileGap + 4, ws.canvasItems, false), updatedAt: Date.now() };
+      const { memos: memoMap, settings } = get();
+      const activeMemos = getOpenMemoIdsForWorkspace(ws)
+        .map(id => memoMap[id])
+        .filter((m): m is Memo => !!m && m.status === 'active');
+      const current = ensureCanvasItemsForMemos(
+        ws.canvasItems,
+        activeMemos.map(m => m.id),
+        memoMap,
+        boardWidth,
+        settings.tileGap + 4,
+      );
+      const updated: Workspace = {
+        ...ws,
+        viewMode: 'canvas',
+        previousCanvasItems: current.map(i => ({ ...i })),
+        canvasItems: packMasonryCanvasItems(activeMemos, boardWidth, settings.tileGap + 4, current, false),
+        updatedAt: Date.now(),
+      };
       try {
         await requirePorts().workspaceRepo.commitChanges({ workspaces: [updated], operations: [{ entityType: 'workspace', entityId: ws.id, op: 'upsert' }] });
       } catch {
@@ -2029,9 +2070,9 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     updateSettings: async (patch) => {
       const ports = requirePorts();
       const next: AppearanceSettings = { ...get().settings, ...patch };
-      set({ settings: next, syncStatus: 'local' });
       await ports.settingsRepo.save(next);
       await ports.outbox.enqueue({ entityType: 'settings', entityId: 'appearance', op: 'upsert' });
+      set({ settings: next, syncStatus: 'local' });
       scheduleAutoSync(800);
     },
 

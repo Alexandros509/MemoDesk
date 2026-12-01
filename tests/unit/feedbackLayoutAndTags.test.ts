@@ -42,4 +42,8 @@ describe('local tag recommendations', () => {
     expect(suggestMemoTags({title:'회의 미팅',contentMd:'',tags:[]},['회의','회의'],[{tag:'회의',keywords:['미팅']}])).toEqual(['회의']);
     expect(suggestMemoTags({title:'미팅',contentMd:'',tags:[]},[],[])).toEqual([]);
   });
+  it('enforces ASCII word boundaries and ignores 1-char known tags to prevent false positives', () => {
+    expect(suggestMemoTags({title:'email 확인',contentMd:'google docs 일정 시간',tags:[]},['AI','go','일','시'],[])).toEqual([]);
+    expect(suggestMemoTags({title:'오후 meeting',contentMd:'AI 도구 정리',tags:[]},['AI'])).toEqual(['AI','회의']);
+  });
 });

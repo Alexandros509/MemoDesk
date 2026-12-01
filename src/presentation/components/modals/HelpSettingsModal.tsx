@@ -17,7 +17,11 @@ export function HelpSettingsModal() {
     });
     if (parsed.some(r => !r.tag || !r.keywords.length) || parsed.length > 50) { setError('각 줄을 태그: 키워드, 키워드 형식으로 입력해주세요. 최대 50개 규칙입니다.'); return; }
     setSaving(true); setError('');
-    try { await useMemoDeskStore.getState().updateSettings({ tagRules: parsed }); }
+    try {
+      await useMemoDeskStore.getState().updateSettings({ tagRules: parsed });
+      useMemoDeskStore.setState({ toast: { id: Date.now(), message: '로컬 태그 추천 규칙을 저장했습니다.' } });
+      useMemoDeskStore.getState().setHelpOpen(false);
+    }
     catch { setError('규칙을 저장하지 못했습니다. 다시 시도해주세요.'); }
     finally { setSaving(false); }
   };

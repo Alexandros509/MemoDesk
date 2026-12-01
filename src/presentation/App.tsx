@@ -99,6 +99,7 @@ export function App() {
         void toggleFullscreen();
       } else if (e.key === 'Escape') {
         const st = useMemoDeskStore.getState();
+        if (st.helpOpen || st.syncModalOpen) return;
         if (st.commandOpen) setCommandOpen(false);
         else if (st.focusedMemoId) setFocusedMemoId(null);
       }

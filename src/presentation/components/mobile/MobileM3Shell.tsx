@@ -155,7 +155,10 @@ export function MobileM3Shell() {
   const blurGraceTimerRef = useRef<number | null>(null);
   const focusScrollRef = useRef(0);
   const inlineEditorsRef = useRef(new Map<MemoId, Editor>());
-  useEffect(() => { if (focusedMemoId) focusScrollRef.current = mainScrollRef.current?.scrollTop ?? 0; }, [focusedMemoId]);
+  useEffect(() => {
+    setSaveError('');
+    if (focusedMemoId) focusScrollRef.current = mainScrollRef.current?.scrollTop ?? 0;
+  }, [focusedMemoId]);
 
   useEffect(() => {
     return () => {
@@ -202,6 +205,7 @@ export function MobileM3Shell() {
       return;
     }
     setFabOpen(false);
+    if (editingMemoId !== memoId) setSaveError('');
     setEditingMemoId(memoId);
     setActiveEditor(editorInstance ?? inlineEditorsRef.current.get(memoId) ?? null);
   };
@@ -472,8 +476,8 @@ export function MobileM3Shell() {
                           />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto rounded-full px-2.5 py-1.5" align="start">
-                        <div className="flex items-center gap-2">
+                      <PopoverContent className="w-auto rounded-xl p-2" align="start">
+                        <div className="grid grid-cols-5 gap-2">
                           {MEMO_COLOR_OPTIONS.map((c) => (
                             <button
                               key={c.id}
@@ -635,24 +639,22 @@ export function MobileM3Shell() {
               handleHeaderTap(
                 `focus-${focusedMemo.id}`,
                 () => {
-                  notifyEditorBlur();
-                  setFocusedMemoId(null);
+                  void finishMobileEditing();
                 },
                 e.target,
               )
             }
             onDoubleClick={(e) => {
               if ((e.target as HTMLElement).closest('button')) return;
-              notifyEditorBlur();
-              setFocusedMemoId(null);
+              void finishMobileEditing();
             }}
             className="flex shrink-0 items-center justify-between px-3 py-2 select-none"
           >
             <Button
               variant="outline"
+              disabled={saving}
               onClick={() => {
-                notifyEditorBlur();
-                setFocusedMemoId(null);
+                void finishMobileEditing();
               }}
             >
               <Icon name="minimize" size={13} /> 카드 목록
@@ -678,8 +680,8 @@ export function MobileM3Shell() {
                     />
                   </button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto rounded-full px-2.5 py-1.5" align="end">
-                  <div className="flex items-center gap-2">
+                <PopoverContent className="w-auto rounded-xl p-2" align="end">
+                  <div className="grid grid-cols-5 gap-2">
                     {MEMO_COLOR_OPTIONS.map((c) => (
                       <button
                         key={c.id}

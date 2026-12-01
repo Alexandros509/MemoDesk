@@ -60,6 +60,20 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
     const startClientY = e.clientY;
     const originX = item.x;
     const originY = item.y;
+    const stateBefore = useMemoDeskStore.getState();
+    const canonicalBefore = stateBefore.workspaces
+      .find((ws) => ws.id === stateBefore.activeWorkspaceId)
+      ?.canvasItems?.find((i) => i.memoId === memo.id);
+    const rollbackX = canonicalBefore?.x ?? originX;
+    const rollbackY = canonicalBefore?.y ?? originY;
+    let highlightedDrop: HTMLElement | null = null;
+
+    const clearDropHighlight = () => {
+      if (highlightedDrop) {
+        highlightedDrop.classList.remove('workspace-drop-active');
+        highlightedDrop = null;
+      }
+    };
 
     const onMove = (ev: globalThis.PointerEvent) => {
       const dx = ev.clientX - startClientX;
@@ -69,17 +83,48 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         snapValue(originX + dx, ev.altKey),
         snapValue(originY + dy, ev.altKey),
       );
+      const hoveredDrop = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest<HTMLElement>('[data-workspace-drop]');
+      const activeId = useMemoDeskStore.getState().activeWorkspaceId;
+      const validDrop = hoveredDrop && hoveredDrop.dataset.workspaceDrop !== activeId ? hoveredDrop : null;
+      if (validDrop !== highlightedDrop) {
+        clearDropHighlight();
+        if (validDrop) {
+          validDrop.classList.add('workspace-drop-active');
+          highlightedDrop = validDrop;
+        }
+      }
+    };
+
+    const cleanup = () => {
+      setDragging(false);
+      clearDropHighlight();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+
+    const onCancel = () => {
+      cleanup();
+      moveCanvasMemo(memo.id, rollbackX, rollbackY);
     };
 
     const onUp = (event: globalThis.PointerEvent) => {
-      setDragging(false);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      const targetId = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-workspace-drop]')?.dataset.workspaceDrop;
+      cleanup();
+      const targetId = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>('[data-workspace-drop]')?.dataset.workspaceDrop;
       if (targetId && targetId !== useMemoDeskStore.getState().activeWorkspaceId) {
-        void useMemoDeskStore.getState().transferMemo(memo.id, asWorkspaceId(targetId)).catch(() => {
-          useMemoDeskStore.setState({ toast: { id: Date.now(), message: '메모를 이동하지 못했습니다. 다시 시도해주세요.' } });
-        });
+        void useMemoDeskStore
+          .getState()
+          .transferMemo(memo.id, asWorkspaceId(targetId))
+          .catch(() => {
+            moveCanvasMemo(memo.id, rollbackX, rollbackY);
+            useMemoDeskStore.setState({
+              toast: { id: Date.now(), message: '메모를 이동하지 못했습니다. 다시 시도해주세요.' },
+            });
+          });
         return;
       }
       void commitLayout();
@@ -87,6 +132,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   };
 
   const startResize = (
@@ -118,15 +164,25 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
       resizeCanvasMemo(memo.id, nextW, nextH);
     };
 
+    const onCancel = () => {
+      setResizing(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      resizeCanvasMemo(memo.id, canonical?.width ?? item.width, canonical?.height ?? item.height);
+    };
+
     const onUp = () => {
       setResizing(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       void commitLayout();
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   };
 
   const commitTag = () => {
@@ -195,8 +251,8 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
                 <Icon name="palette" size={12} />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto rounded-full px-2.5 py-1.5" align="end">
-              <div className="flex items-center gap-1.5">
+            <PopoverContent className="w-auto rounded-xl p-2" align="end">
+              <div className="grid grid-cols-5 gap-1.5">
                 {MEMO_COLOR_OPTIONS.map((c) => (
                   <button
                     key={c.id}
@@ -505,7 +561,7 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
             size="sm"
             data-testid="canvas-fit-arrange-btn"
             className="rounded-full px-2.5"
-            title="각 메모 내용 길이에 맞춰 세로 크기를 조절하고 겹치지 않게 정리"
+            title="위치를 유지한 채 각 메모 내용 길이에 맞춰 세로 높이만 조절"
             onClick={() => void autoArrangeCanvas(getBoardWidth(), true)}
           >
             <Icon name="fitHeight" size={13} /> 내용 높이 맞춤

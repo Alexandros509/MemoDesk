@@ -74,9 +74,22 @@ export function DesktopShell() {
     if (!el) return;
     let frame = 0;
     const fit = () => {
-      el.dataset.rows = 'one'; el.dataset.compact = 'false';
+      el.dataset.rows = 'one';
+      el.dataset.compact = 'false';
       if (el.scrollWidth > el.clientWidth + 1) el.dataset.compact = 'true';
-      if (el.scrollWidth > el.clientWidth + 1) el.dataset.rows = 'two';
+      if (el.scrollWidth > el.clientWidth + 1) {
+        el.dataset.rows = 'two';
+        // Restore readable button labels on the second row whenever they fit cleanly within 2 rows
+        el.dataset.compact = 'false';
+        const tools = el.querySelector<HTMLElement>('.desktop-tools');
+        if (
+          el.scrollWidth > el.clientWidth + 1 ||
+          el.getBoundingClientRect().height > 90 ||
+          (tools !== null && tools.scrollWidth > tools.clientWidth + 1)
+        ) {
+          el.dataset.compact = 'true';
+        }
+      }
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     const resize = new ResizeObserver(schedule); resize.observe(el);
@@ -112,10 +125,11 @@ export function DesktopShell() {
           data-testid="toggle-sidebar-btn"
           onClick={() => setSidebarOpen(!sidebarOpen)}
           title="메모 보관함 열기/접기"
+          aria-label="보관함 열기/접기"
         >
           <Icon name="sidebar" size={14} />
           <span>보관함</span>
-          <span className="rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 text-[10.5px] text-[var(--fg-muted)]">
+          <span className="toolbar-badge rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 text-[10.5px] text-[var(--fg-muted)]">
             {activeMemoCount}
           </span>
         </Button>
@@ -210,6 +224,7 @@ export function DesktopShell() {
         <Button
           variant="ghost"
           title="커맨드 팔레트 (Ctrl+K)"
+          aria-label="커맨드 팔레트 (Ctrl+K)"
           data-testid="open-command-btn"
           onClick={() => setCommandOpen(true)}
         >
@@ -469,7 +484,7 @@ export function DesktopShell() {
             className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-blue-500/40 bg-blue-500/12 px-2.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-500/20 dark:text-blue-300"
           >
             <Icon name="download" size={12} />
-            <span>v{availableUpdate.latestVersion}</span>
+            <span className="toolbar-badge">v{availableUpdate.latestVersion}</span>
           </button>
         )}
 
@@ -495,7 +510,7 @@ export function DesktopShell() {
             />
             <span>동기화</span>
             {pendingSyncCount > 0 && (
-              <span className="rounded-full bg-amber-600 px-1.5 text-[10px] font-bold text-white">
+              <span className="toolbar-badge rounded-full bg-amber-600 px-1.5 text-[10px] font-bold text-white">
                 {pendingSyncCount}
               </span>
             )}
@@ -522,7 +537,7 @@ export function DesktopShell() {
             </span>
           )}
           {conflictCount > 0 && (
-            <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
+            <span className="toolbar-badge rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
               {conflictCount}
             </span>
           )}

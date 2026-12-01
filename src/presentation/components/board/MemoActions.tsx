@@ -31,7 +31,9 @@ export function MemoActions({ memoId }: { memoId: MemoId }) {
       {workspaces.map(ws => <Button key={ws.id} disabled={busy || ws.id === source || (!source && holders.length > 1)} className="w-full justify-start" onClick={() => void run(ws.id, false)}>{ws.name}{ws.id === source ? ' · 출발 공간' : ''}</Button>)}
       <details className="mt-2 border-t border-[var(--border)] pt-2"><summary className="cursor-pointer text-[var(--fg-muted)]">다른 공간에도 표시</summary>
         <p className="my-2 text-[var(--fg-muted)]">같은 원본입니다. 한쪽의 수정이 다른 공간에도 반영됩니다.</p>
-        {workspaces.filter(ws => !holders.some(holder => holder.id === ws.id)).map(ws => <Button key={ws.id} disabled={busy} className="w-full justify-start" onClick={() => void run(ws.id, true)}>{ws.name}에도 표시</Button>)}
+        {workspaces.filter(ws => !holders.some(holder => holder.id === ws.id)).length === 0
+          ? <p className="text-[var(--fg-muted)]">모든 공간에 이미 표시 중입니다.</p>
+          : workspaces.filter(ws => !holders.some(holder => holder.id === ws.id)).map(ws => <Button key={ws.id} disabled={busy} className="w-full justify-start" onClick={() => void run(ws.id, true)}>{ws.name}에도 표시</Button>)}
       </details>
       {busy && <p role="status">저장 중…</p>}{error && <p role="alert" className="mt-2 text-[var(--danger)]">{error}</p>}
     </PopoverContent>

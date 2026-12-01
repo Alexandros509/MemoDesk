@@ -318,6 +318,41 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect((await db.memos.get(id))!.title).toBe('다시 저장');
   });
 
+  it('isolates failed memo writes from unrelated workspace deletion, preserves split canvasItems, and avoids mutating settings on failed save', async () => {
+    // 1. Failed save on ws-work memo must NOT block deleting unrelated ws-personal
+    const workMemoId = asMemoId('memo-seed-1');
+    const failMemo = () => { throw new Error('quota exceeded'); };
+    db.memos.hook('updating', failMemo);
+    await useMemoDeskStore.getState().updateMemo(workMemoId, { title: '실패 메모' });
+    db.memos.hook('updating').unsubscribe(failMemo);
+    await expect(useMemoDeskStore.getState().deleteWorkspace(asWorkspaceId('ws-personal'))).resolves.toBeUndefined();
+    expect(useMemoDeskStore.getState().workspaces.some(w => w.id === 'ws-personal')).toBe(false);
+    // Clear error on workMemoId via successful retry
+    await useMemoDeskStore.getState().updateMemo(workMemoId, { title: '복구 메모' });
+
+    // 2. Moving a memo out of a split-only workspace keeps canvasItems undefined (not [])
+    const splitSourceBefore = useMemoDeskStore.getState().workspaces.find(w => w.id === 'ws-work')!;
+    expect(splitSourceBefore.canvasItems).toBeUndefined();
+    await useMemoDeskStore.getState().transferMemo(workMemoId, asWorkspaceId('ws-idea'));
+    const splitSourceAfter = useMemoDeskStore.getState().workspaces.find(w => w.id === 'ws-work')!;
+    expect(splitSourceAfter.canvasItems).toBeUndefined();
+
+    // 3. Failed updateSettings must NOT mutate in-memory settings
+    const rulesBefore = useMemoDeskStore.getState().settings.tagRules;
+    const failSettings = () => { throw new Error('settings write failed'); };
+    db.settings.hook('updating', failSettings);
+    await expect(useMemoDeskStore.getState().updateSettings({ tagRules: [{ tag: '실패', keywords: ['x'] }] })).rejects.toThrow('settings write failed');
+    db.settings.hook('updating').unsubscribe(failSettings);
+    expect(useMemoDeskStore.getState().settings.tagRules).toEqual(rulesBefore);
+
+    // 4. repackCanvas initializes viewMode=canvas and previousCanvasItems even from split mode
+    useMemoDeskStore.getState().setActiveWorkspace(asWorkspaceId('ws-idea'));
+    await useMemoDeskStore.getState().repackCanvas(1000);
+    const repacked = useMemoDeskStore.getState().workspaces.find(w => w.id === 'ws-idea')!;
+    expect(repacked.viewMode).toBe('canvas');
+    expect(repacked.previousCanvasItems?.length).toBeGreaterThan(0);
+  });
+
   it('saves Firebase config, signs into Google, starts realtime sync, and applies remote memos', async () => {
     const store = useMemoDeskStore.getState();
     const ok = await store.saveFirebaseConfig(`

@@ -125,8 +125,8 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
                 <Icon name="palette" size={13} />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto rounded-full px-2.5 py-1.5" align="end">
-              <div className="flex items-center gap-1.5">
+            <PopoverContent className="w-auto rounded-xl p-2" align="end">
+              <div className="grid grid-cols-5 gap-1.5">
                 {MEMO_COLOR_OPTIONS.map((c) => (
                   <button
                     key={c.id}

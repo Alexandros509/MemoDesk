@@ -47,22 +47,117 @@ export interface ButtonProps
     VariantProps<typeof buttonVariants> {}
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, type = 'button', title, onMouseEnter, onMouseLeave, onFocus, onBlur, ...props }, ref) => {
-    const [tip, setTip] = React.useState<{ x: number; y: number } | null>(null);
+  (
+    {
+      className,
+      variant,
+      size,
+      type = 'button',
+      title,
+      onMouseEnter,
+      onMouseLeave,
+      onFocus,
+      onBlur,
+      onClick,
+      onPointerDown,
+      onKeyDown,
+      ...props
+    },
+    ref,
+  ) => {
+    const [tip, setTip] = React.useState<{ x: number; y: number; above: boolean } | null>(null);
+    const touchRecentRef = React.useRef(false);
     const id = React.useId();
-    const show = (el: HTMLButtonElement) => { if (!title) return; const rect = el.getBoundingClientRect(); setTip({ x: Math.max(8, Math.min(rect.left, window.innerWidth - 250)), y: rect.bottom + 6 }); };
-    return <><button
-      ref={ref}
-      type={type}
-      className={cn(buttonVariants({ variant, size }), className)}
-      aria-label={props['aria-label'] ?? title}
-      aria-describedby={tip ? id : props['aria-describedby']}
-      onMouseEnter={e => { show(e.currentTarget); onMouseEnter?.(e); }}
-      onMouseLeave={e => { setTip(null); onMouseLeave?.(e); }}
-      onFocus={e => { show(e.currentTarget); onFocus?.(e); }}
-      onBlur={e => { setTip(null); onBlur?.(e); }}
-      {...props}
-    />{tip && title && createPortal(<span id={id} role="tooltip" className="app-tooltip" style={{ left: tip.x, top: tip.y }}>{title}</span>, document.body)}</>;
+
+    const show = (el: HTMLButtonElement) => {
+      if (!title || touchRecentRef.current) return;
+      const rect = el.getBoundingClientRect();
+      const above = rect.bottom + 54 > window.innerHeight && rect.top > 54;
+      setTip({
+        x: Math.max(8, Math.min(rect.left, window.innerWidth - 250)),
+        y: above ? Math.max(8, rect.top - 6) : rect.bottom + 6,
+        above,
+      });
+    };
+
+    React.useEffect(() => {
+      if (!tip) return;
+      const hide = () => setTip(null);
+      const onEsc = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setTip(null);
+      };
+      window.addEventListener('scroll', hide, true);
+      window.addEventListener('keydown', onEsc, true);
+      return () => {
+        window.removeEventListener('scroll', hide, true);
+        window.removeEventListener('keydown', onEsc, true);
+      };
+    }, [tip]);
+
+    const isIconOnly = size === 'icon' || size === 'xsIcon';
+    return (
+      <>
+        <button
+          ref={ref}
+          type={type}
+          className={cn(buttonVariants({ variant, size }), className)}
+          aria-label={props['aria-label'] ?? (isIconOnly ? title : undefined)}
+          aria-describedby={tip ? id : props['aria-describedby']}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'touch') {
+              touchRecentRef.current = true;
+              window.setTimeout(() => {
+                touchRecentRef.current = false;
+              }, 600);
+            }
+            setTip(null);
+            onPointerDown?.(e);
+          }}
+          onMouseEnter={(e) => {
+            show(e.currentTarget);
+            onMouseEnter?.(e);
+          }}
+          onMouseLeave={(e) => {
+            setTip(null);
+            onMouseLeave?.(e);
+          }}
+          onFocus={(e) => {
+            show(e.currentTarget);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setTip(null);
+            onBlur?.(e);
+          }}
+          onClick={(e) => {
+            setTip(null);
+            onClick?.(e);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') setTip(null);
+            onKeyDown?.(e);
+          }}
+          {...props}
+        />
+        {tip &&
+          title &&
+          createPortal(
+            <span
+              id={id}
+              role="tooltip"
+              className="app-tooltip"
+              style={{
+                left: tip.x,
+                top: tip.y,
+                transform: tip.above ? 'translateY(-100%)' : undefined,
+              }}
+            >
+              {title}
+            </span>,
+            document.body,
+          )}
+      </>
+    );
   },
 );
 Button.displayName = 'Button';
