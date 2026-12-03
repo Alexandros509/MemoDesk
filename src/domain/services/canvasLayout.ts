@@ -1,5 +1,6 @@
 import type { CanvasMemoItem, Memo } from '../models/types';
 import type { MemoId } from '../value-objects/ids';
+import { isMemoOpenable } from './memoLifecycle';
 
 export const MIN_CARD_WIDTH = 200;
 export const MAX_CARD_WIDTH = 960;
@@ -104,7 +105,7 @@ export function ensureCanvasItemsForMemos(
   const seen = new Set<MemoId>();
   for (const id of openMemoIds) {
     const memo = memos[id];
-    if (memo && memo.status === 'active' && !seen.has(id)) {
+    if (memo && isMemoOpenable(memo) && !seen.has(id)) {
       seen.add(id);
       activeOrderedMemos.push(memo);
     }
@@ -114,11 +115,8 @@ export function ensureCanvasItemsForMemos(
     return packMasonryCanvasItems(activeOrderedMemos, boardWidth, gap, undefined, true);
   }
 
-  // Keep existing items that are still active
-  const kept = existing.filter((item) => {
-    const memo = memos[item.memoId];
-    return Boolean(memo && memo.status === 'active');
-  });
+  // Keep existing items that are still openable (active or archived)
+  const kept = existing.filter((item) => isMemoOpenable(memos[item.memoId]));
 
   const keptIds = new Set(kept.map((item) => item.memoId));
   let maxZ = kept.reduce((max, item) => Math.max(max, item.zIndex), 0);

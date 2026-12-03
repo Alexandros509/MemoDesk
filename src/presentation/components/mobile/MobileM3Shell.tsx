@@ -7,6 +7,7 @@ import {
 } from '@/application/store/useMemoDeskStore';
 import type { MemoId } from '@/domain/value-objects/ids';
 import { collectLeafMemoIds } from '@/domain/services/splitTree';
+import { isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { formatRelativeTime } from '../board/MemoTileCard';
 import { MemoChecklistBody } from '../board/MemoChecklistBody';
 import { Icon } from '../icons/UntitledIcons';
@@ -179,7 +180,7 @@ export function MobileM3Shell() {
   const q = mobileSearch.trim().toLowerCase();
   const wsActiveMemos = (activeWs ? collectLeafMemoIds(activeWs.layout) : [])
     .map((id) => memos[id])
-    .filter((m): m is NonNullable<typeof m> => Boolean(m && m.status === 'active'));
+    .filter((m): m is NonNullable<typeof m> => Boolean(m && isMemoOpenable(m)));
   const mobileAvailableTags = Array.from(new Set(wsActiveMemos.flatMap((m) => m.tags))).sort((a, b) =>
     a.localeCompare(b, 'ko'),
   );
@@ -591,6 +592,14 @@ export function MobileM3Shell() {
                       </PopoverContent>
                     </Popover>
                     <span className="whitespace-nowrap">{formatRelativeTime(memo.updatedAt)}</span>
+                    {memo.status === 'archived' && (
+                      <span
+                        data-testid={`archived-badge-${memo.id}`}
+                        className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/85 px-1.5 py-0.2 text-[9.5px] font-semibold text-[var(--fg-muted)]"
+                      >
+                        보관됨
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-0.5">

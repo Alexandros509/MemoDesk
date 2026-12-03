@@ -12,6 +12,8 @@ export function MemoActions({ memoId }: { memoId: MemoId }) {
   const memo = useMemoDeskStore(s => s.memos[memoId]);
   const transfer = useMemoDeskStore(s => s.transferMemo);
   const togglePinMemo = useMemoDeskStore(s => s.togglePinMemo);
+  const archiveMemo = useMemoDeskStore(s => s.archiveMemo);
+  const unarchiveMemo = useMemoDeskStore(s => s.unarchiveMemo);
   const supportsDirectVault = useMemoDeskStore(s => s.supportsDirectVault);
   const exportRecord = useMemoDeskStore(s => s.exportLedger[exportLedgerKey(s.obsidianConfig.vaultPath, memoId)]);
   const exportMemoToObsidian = useMemoDeskStore(s => s.exportMemoToObsidian);
@@ -47,6 +49,20 @@ export function MemoActions({ memoId }: { memoId: MemoId }) {
         <Button disabled={busy} className="w-full justify-start" onClick={() => { setOpen(false); void togglePinMemo(memoId); }}>
           <Icon name="pin" size={13} /> {memo?.pinned ? '상단 고정 해제' : '상단에 고정'}
         </Button>
+        {memo && memo.status !== 'trashed' && (
+          <Button
+            disabled={busy}
+            data-testid={`menu-archive-${memoId}`}
+            className="w-full justify-start"
+            onClick={() => {
+              setOpen(false);
+              void (memo.status === 'archived' ? unarchiveMemo(memoId) : archiveMemo(memoId));
+            }}
+          >
+            <Icon name="archive" size={13} />{' '}
+            {memo.status === 'archived' ? '보관 해제 (전체로 이동)' : '보관처리 (화면에서 닫기)'}
+          </Button>
+        )}
         <Button disabled={busy} className="w-full justify-start" onClick={() => { setOpen(false); void exportMemoAsMarkdown(memoId); }}>
           <Icon name="fileText" size={13} /> Markdown (.md) 내보내기
         </Button>

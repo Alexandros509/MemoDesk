@@ -273,6 +273,63 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect((await db.workspaces.toArray()).every(ws => !JSON.stringify(ws.layout).includes(id) && !ws.canvasItems?.some(item => item.memoId === id))).toBe(true);
   });
 
+  it('opens, edits, moves, and closes archived memos without unarchiving, and supports direct archive with Undo + explicit unarchive', async () => {
+    const s = useMemoDeskStore.getState();
+    const archivedId = asMemoId('memo-seed-7');
+    const activeId = asMemoId('memo-seed-1');
+    const work = asWorkspaceId('ws-work');
+    const idea = asWorkspaceId('ws-idea');
+
+    // 1. Opening an archived memo keeps status === 'archived'
+    await s.openMemoInBoard(archivedId);
+    expect(useMemoDeskStore.getState().memos[archivedId]!.status).toBe('archived');
+    expect((await db.memos.get(archivedId))!.status).toBe('archived');
+    expect(JSON.stringify((await db.workspaces.get(work))!.layout)).toContain(archivedId);
+
+    // 2. Editing an open archived memo keeps status === 'archived'
+    await useMemoDeskStore.getState().updateMemo(archivedId, { contentMd: '수정된 보관 참고 메모' });
+    await useMemoDeskStore.getState().flushMemoSave(archivedId);
+    expect(useMemoDeskStore.getState().memos[archivedId]!.status).toBe('archived');
+    expect((await db.memos.get(archivedId))!.contentMd).toBe('수정된 보관 참고 메모');
+
+    // 3. Moving an archived memo to another workspace keeps status === 'archived'
+    await useMemoDeskStore.getState().transferMemo(archivedId, idea, false, work);
+    expect(useMemoDeskStore.getState().memos[archivedId]!.status).toBe('archived');
+    expect(JSON.stringify((await db.workspaces.get(idea))!.layout)).toContain(archivedId);
+
+    // 4. Closing an open archived memo removes it from workspace and keeps it archived
+    await useMemoDeskStore.getState().closeMemoFromActiveWorkspace(archivedId);
+    expect((await db.memos.get(archivedId))!.status).toBe('archived');
+    expect(JSON.stringify((await db.workspaces.get(idea))!.layout)).not.toContain(archivedId);
+    expect(useMemoDeskStore.getState().toast?.message).toContain('보관됨 탭에 유지됩니다');
+
+    // 5. Explicit unarchiveMemo switches archived -> active while preserving open display
+    useMemoDeskStore.getState().setActiveWorkspace(work);
+    await useMemoDeskStore.getState().openMemoInBoard(archivedId);
+    await useMemoDeskStore.getState().unarchiveMemo(archivedId);
+    expect(useMemoDeskStore.getState().memos[archivedId]!.status).toBe('active');
+    expect((await db.memos.get(archivedId))!.status).toBe('active');
+    expect(JSON.stringify((await db.workspaces.get(work))!.layout)).toContain(archivedId);
+
+    // 6. Direct archiveMemo closes from board + offers Undo; undoLastArchive restores active status and layout
+    const layoutBeforeArchive = JSON.stringify((await db.workspaces.get(work))!.layout);
+    const revBeforeArchive = useMemoDeskStore.getState().memos[activeId]!.revision as number;
+    await useMemoDeskStore.getState().archiveMemo(activeId);
+    expect((await db.memos.get(activeId))!.status).toBe('archived');
+    expect(JSON.stringify((await db.workspaces.get(work))!.layout)).not.toContain(activeId);
+    expect(useMemoDeskStore.getState().toast?.canUndoArchive).toBe(true);
+
+    await useMemoDeskStore.getState().undoLastArchive();
+    expect((await db.memos.get(activeId))!.status).toBe('active');
+    expect((await db.memos.get(activeId))!.revision as number).toBeGreaterThan(revBeforeArchive + 1);
+    expect(JSON.stringify((await db.workspaces.get(work))!.layout)).toBe(layoutBeforeArchive);
+
+    // 7. Archiving a pristine blank memo auto-purges it cleanly instead of archiving an empty shell
+    const blank = await useMemoDeskStore.getState().createMemo();
+    await useMemoDeskStore.getState().archiveMemo(blank);
+    expect(await db.memos.get(blank)).toBeUndefined();
+  });
+
   it('does not publish half a move if the local transaction fails', async () => {
     const before=await db.workspaces.toArray();const pending=await outbox.listPending();
     const fail=()=>{throw new Error('simulated disk failure');};

@@ -4,6 +4,7 @@ import {
   createNewMemo,
   extractPlainText,
   filterAndSortMemos,
+  isMemoOpenable,
   isPristineEmptyMemo,
   isStrictlyEmptyMemo,
   isTrashBlankMemo,
@@ -116,5 +117,17 @@ describe('memoLifecycle domain service', () => {
     expect(isTrashBlankMemo(trashedWithText)).toBe(false);
     // Active memos are never matched by isTrashBlankMemo
     expect(isTrashBlankMemo(pristine)).toBe(false);
+  });
+
+  it('treats both active and archived memos as board-openable while excluding trashed or missing memos', () => {
+    const active = createNewMemo({ title: '활성', originWorkspaceId: ws, deviceId: device, now: 100 });
+    const archived = archiveMemoEntity(active, device, 200);
+    const trashed = trashMemoEntity(archived, device, 300);
+
+    expect(isMemoOpenable(active)).toBe(true);
+    expect(isMemoOpenable(archived)).toBe(true);
+    expect(isMemoOpenable(trashed)).toBe(false);
+    expect(isMemoOpenable(null)).toBe(false);
+    expect(isMemoOpenable(undefined)).toBe(false);
   });
 });

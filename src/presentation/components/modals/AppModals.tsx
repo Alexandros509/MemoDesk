@@ -6,7 +6,7 @@ import {
   useMemoDeskStore,
 } from '@/application/store/useMemoDeskStore';
 import { computeLineDiff } from '@/domain/services/conflictDetector';
-import { getDisplayTitle } from '@/domain/services/memoLifecycle';
+import { getDisplayTitle, isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
 import { Icon } from '../icons/UntitledIcons';
 import {
@@ -64,10 +64,12 @@ export function AppModals() {
   const toast = useMemoDeskStore((s) => s.toast);
   const clearToast = useMemoDeskStore((s) => s.clearToast);
   const undoLastTrash = useMemoDeskStore((s) => s.undoLastTrash);
+  const undoLastArchive = useMemoDeskStore((s) => s.undoLastArchive);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(clearToast, toast.canUndoTrash ? 5500 : 3000);
+    const hasUndo = Boolean(toast.canUndoTrash || toast.canUndoArchive);
+    const timer = window.setTimeout(clearToast, hasUndo ? 5500 : 3000);
     return () => window.clearTimeout(timer);
   }, [toast, clearToast]);
 
@@ -81,7 +83,7 @@ export function AppModals() {
   const collapsibleEmptyCount = (() => {
     if (!activeWs || (activeWs.viewMode ?? 'split') !== 'split') return 0;
     const total = countLeaves(activeWs.layout);
-    const empty = countEmptyLeaves(activeWs.layout, (id) => memos[id]?.status === 'active');
+    const empty = countEmptyLeaves(activeWs.layout, (id) => isMemoOpenable(memos[id]));
     return empty === total ? Math.max(0, total - 1) : empty;
   })();
   const diffLines = activeConflict
@@ -578,11 +580,11 @@ export function AppModals() {
           className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-slate-50 shadow-xl"
         >
           <span>{toast.message}</span>
-          {toast.canUndoTrash && (
+          {(toast.canUndoTrash || toast.canUndoArchive) && (
             <button
               type="button"
               data-testid="toast-undo-btn"
-              onClick={() => void undoLastTrash()}
+              onClick={() => void (toast.canUndoArchive ? undoLastArchive() : undoLastTrash())}
               className="cursor-pointer rounded bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-900 hover:bg-slate-200"
             >
               실행 취소

@@ -6,6 +6,7 @@ import {
 } from '@/application/store/useMemoDeskStore';
 import type { SyncStatus } from '@/domain/models/types';
 import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
+import { isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { describeSyncPolicy } from '@/domain/services/syncPolicy';
 import { FreeformCanvasBoard } from '../board/FreeformCanvasBoard';
 import { SplitTreeBoard } from '../board/SplitTreeView';
@@ -107,7 +108,7 @@ export function DesktopShell() {
   const collapsibleEmptyCount = (() => {
     if (!activeWs || activeViewMode !== 'split') return 0;
     const total = countLeaves(activeWs.layout);
-    const empty = countEmptyLeaves(activeWs.layout, (id) => memos[id]?.status === 'active');
+    const empty = countEmptyLeaves(activeWs.layout, (id) => isMemoOpenable(memos[id]));
     return empty === total ? Math.max(0, total - 1) : empty;
   })();
 

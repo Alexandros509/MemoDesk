@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-12-03
+
+### [v0.4.2] 보관됨(Archive) 상태 유지 열기 · 카드 직방 보관/해제 · 실행 취소(Undo) · README v3 개편
+- **`/grill-me` 설계 합의 (ADR — 메모 본체 상태와 화면 열림의 완전 분리)**:
+  - **보관됨 상태 유지 열기 (`memoLifecycle.ts` · `canvasLayout.ts` · `useMemoDeskStore.ts` · `SplitTreeView.tsx` · `FreeformCanvasBoard.tsx` · `MobileM3Shell.tsx`)**: `isMemoOpenable` 도메인 헬퍼(`status !== 'trashed'`)를 도입해 `보관됨(archived)` 메모를 보드에 열거나, 편집하거나, 다른 공간으로 이동하거나, `×`로 닫아도 자동으로 보관 해제되지 않고 `보관됨` 상태를 유지하도록 변경. 빈 칸 정리·자유 보드 패킹·프리셋 적용·모바일 1열 스택 모두 열린 `보관됨` 메모를 정상 유지.
+  - **카드 직방 `보관처리 / 보관 해제` + `보관됨` 배지 (`MemoTileCard.tsx` · `FreeformCanvasBoard.tsx` · `MemoActions.tsx` · `MobileM3Shell.tsx`)**: 보드에 열린 `보관됨` 메모 헤더에 `보관됨` 배지를 표시하고, PC 분할·자유 카드 호버 바(1클릭 직방)와 PC·모바일 `⋯` 메뉴에 `보관처리 / 보관 해제`를 추가.
+  - **`보관처리` 실행 취소(Undo) & 사이드바 정리 (`useMemoDeskStore.ts` · `AppModals.tsx` · `SidebarForge.tsx`)**: `보관처리` 시 편집 중 로컬 저장을 안전 플러시하고(순수 빈 메모는 자동 정리), 화면에서 닫은 뒤 `실행 취소(Undo)` 토스트로 이전 상태와 분할·자유 배치를 즉시 복원. 사이드바 `보관됨` 탭에도 `열림` 배지를 표시하고 중복 `열기` 버튼을 1클릭 `보관 해제`로 교체.
+- **`README.md` v3 전면 개편**: 라이트/다크 자동 전환 `capsule-render` 상단·하단 배너, 한글 `Readme Typing SVG`, 실시간 `Shields.io + Simple Icons` 배지·키워드 칩·프로젝트 1줄 메타 요약 표, `🛠️ 핵심 구현 포인트` 표, `skillicons.dev` 아이콘 독, `⚡ 더 짧은 길` 빠른 실행, PC 메모리 A/B 실측 표, `3×3` 카드형 문서 맵, Maintainer & `contrib.rocks` 섹션 통합.
+- **버전·검증 범위**: `v0.4.2`, Android `versionCode 12`. `TypeScript strict` (`tsc --noEmit` & `tsc -b`) 0 errors, `ESLint` 0 warnings, `Vitest` 12개 파일 **84/84 PASS**, `Rust cargo test` **5/5 PASS**, Microsoft Edge `Playwright E2E` **24/24 PASS** (`113/113 PASS`). Windows NSIS `3.61 MiB`·MSI `5.29 MiB` Ed25519 서명 및 Android 서명 APK `5.56 MiB` (`apksigner` 검증 완료).
+
 ## 2026-12-02
 
 ### [v0.4.1] 모바일 원문 보존 · Obsidian 반복 보호 · 내보내기 안정화

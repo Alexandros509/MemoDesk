@@ -2,6 +2,7 @@ import { useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import type { SplitDirection, SplitNode } from '@/domain/models/types';
 import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
+import { isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { asMemoId, type LeafId, type SplitId } from '@/domain/value-objects/ids';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
 import { Icon } from '../icons/UntitledIcons';
@@ -198,7 +199,7 @@ function SplitTreeNode({
 
   if (node.type === 'leaf') {
     const memo = node.memoId ? memos[node.memoId] : undefined;
-    if (!memo || memo.status !== 'active') {
+    if (!memo || !isMemoOpenable(memo)) {
       return (
         <EmptySlot
           leafId={node.id}
@@ -233,7 +234,7 @@ export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
   const focusedMemo = focusedMemoId ? memos[focusedMemoId] : undefined;
   const totalLeaves = countLeaves(layout);
   const canCollapse = totalLeaves > 1;
-  const emptyLeaves = countEmptyLeaves(layout, (id) => memos[id]?.status === 'active');
+  const emptyLeaves = countEmptyLeaves(layout, (id) => isMemoOpenable(memos[id]));
   const collapsibleEmptyCount =
     emptyLeaves === totalLeaves ? Math.max(0, totalLeaves - 1) : emptyLeaves;
 

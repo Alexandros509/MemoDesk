@@ -7,6 +7,7 @@ import {
 import type { CanvasMemoItem, Memo, Workspace } from '@/domain/models/types';
 import { asMemoId, asWorkspaceId } from '@/domain/value-objects/ids';
 import { projectCanvasToViewport } from '@/domain/services/canvasLayout';
+import { isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { MemoActions } from './MemoActions';
 import { MemoTagSuggestions } from './MemoTagSuggestions';
 import { MemoChecklistBody } from './MemoChecklistBody';
@@ -29,6 +30,8 @@ interface CanvasMemoCardProps {
 function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
   const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
+  const archiveMemo = useMemoDeskStore((s) => s.archiveMemo);
+  const unarchiveMemo = useMemoDeskStore((s) => s.unarchiveMemo);
   const closeMemoFromActiveWorkspace = useMemoDeskStore((s) => s.closeMemoFromActiveWorkspace);
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
@@ -236,6 +239,15 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
           {memo.pinned && <Icon name="pin" size={11} className="shrink-0 text-[var(--primary)]" />}
           <Icon name="dots" size={12} className="shrink-0" />
           <span className="memo-header-time truncate">{formatRelativeTime(memo.updatedAt)}</span>
+          {memo.status === 'archived' && (
+            <span
+              data-testid={`archived-badge-${memo.id}`}
+              title="보관됨 상태 유지 중 · 닫아도 보관됨 탭에 남습니다"
+              className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/85 px-1.5 py-0.2 text-[9.5px] font-semibold text-[var(--fg-muted)]"
+            >
+              보관됨
+            </span>
+          )}
         </div>
 
         <div
@@ -295,7 +307,23 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
           </Button>
           <Button
             size="xsIcon"
-            title="화면에서 닫기 (보관함 유지)"
+            variant={memo.status === 'archived' ? 'active' : 'ghost'}
+            title={
+              memo.status === 'archived'
+                ? '보관 해제 (전체 탭으로 이동)'
+                : '보관처리 (화면에서 닫고 보관됨으로 이동)'
+            }
+            aria-label={memo.status === 'archived' ? '보관 해제' : '보관처리'}
+            data-testid={`archive-canvas-${memo.id}`}
+            onClick={() =>
+              void (memo.status === 'archived' ? unarchiveMemo(memo.id) : archiveMemo(memo.id))
+            }
+          >
+            <Icon name="archive" size={12} />
+          </Button>
+          <Button
+            size="xsIcon"
+            title={memo.status === 'archived' ? '화면에서 닫기 (보관됨 유지)' : '화면에서 닫기 (보관함 유지)'}
             aria-label="화면에서 닫기"
             data-testid={`close-canvas-${memo.id}`}
             onClick={() => void closeMemoFromActiveWorkspace(memo.id)}
@@ -474,10 +502,9 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
     return () => observer.disconnect();
   }, []);
 
-  const canonicalItems = (workspace.canvasItems ?? []).filter((item) => {
-    const m = memos[item.memoId];
-    return Boolean(m && m.status === 'active');
-  });
+  const canonicalItems = (workspace.canvasItems ?? []).filter((item) =>
+    isMemoOpenable(memos[item.memoId]),
+  );
   const items = projectCanvasToViewport(canonicalItems, boardWidth);
 
   const maxRight = items.reduce((m, i) => Math.max(m, i.x + i.width), 0);

@@ -411,4 +411,58 @@ test.describe('MemoDesk Phase 1 E2E Acceptance Suite', () => {
     await expect(page.getByTestId('bulk-delete-dialog')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-item-memo-seed-3')).toHaveCount(0);
   });
+
+  test('opens archived memos while preserving archived status, and supports direct card archive with Undo + unarchive', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('desktop-shell')).toBeVisible();
+
+    // 1. Open sidebar -> '보관됨' tab -> click archived seed memo (memo-seed-7)
+    await page.getByTestId('toggle-sidebar-btn').click();
+    await page.getByTestId('sidebar-tab-archived').click();
+    const archivedItem = page.getByTestId('sidebar-item-memo-seed-7');
+    await expect(archivedItem).toBeVisible();
+    await archivedItem.click();
+
+    // Opens in board with '보관됨' badge AND stays in '보관됨' tab with '열림' badge
+    const archivedTile = page.getByTestId('memo-tile-memo-seed-7');
+    await expect(archivedTile).toBeVisible();
+    await expect(page.getByTestId('archived-badge-memo-seed-7')).toBeVisible();
+    await expect(page.getByTestId('sidebar-open-badge-memo-seed-7')).toBeVisible();
+
+    // 2. Edit open archived memo and close via '×' -> stays in '보관됨' tab (not popped out to '전체')
+    const archivedEditor = archivedTile.getByTestId('memo-editor-memo-seed-7');
+    await archivedEditor.click();
+    await page.keyboard.type(' (확인 완료)');
+    await archivedTile.hover();
+    await page.getByTestId('close-tile-memo-seed-7').click();
+    await expect(archivedTile).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-item-memo-seed-7')).toBeVisible();
+    await expect(page.getByTestId('sidebar-open-badge-memo-seed-7')).toHaveCount(0);
+
+    // 3. Re-open from '보관됨' and click direct '보관 해제' on the card -> stays open on board & moves to '전체'
+    await page.getByTestId('sidebar-item-memo-seed-7').click();
+    await expect(archivedTile).toBeVisible();
+    await archivedTile.hover();
+    await page.getByTestId('archive-tile-memo-seed-7').click();
+    await expect(archivedTile).toBeVisible();
+    await expect(page.getByTestId('archived-badge-memo-seed-7')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-item-memo-seed-7')).toHaveCount(0);
+    await page.getByTestId('sidebar-tab-all').click();
+    await expect(page.getByTestId('sidebar-item-memo-seed-7')).toBeVisible();
+
+    // 4. Click direct '보관처리' on an active tile -> closes & moves to '보관됨' with Undo toast
+    const tile2 = page.getByTestId('memo-tile-memo-seed-2');
+    await tile2.hover();
+    await page.getByTestId('archive-tile-memo-seed-2').click();
+    await expect(tile2).toHaveCount(0);
+    const undoBtn = page.getByTestId('toast-undo-btn');
+    await expect(undoBtn).toBeVisible();
+
+    // Click Undo -> restores card to board and back to '전체'
+    await undoBtn.click();
+    await expect(page.getByTestId('memo-tile-memo-seed-2')).toBeVisible();
+    await expect(page.getByTestId('sidebar-item-memo-seed-2')).toBeVisible();
+  });
 });

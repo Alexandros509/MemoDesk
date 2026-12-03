@@ -118,6 +118,10 @@ export function updateMemoEntity(
   };
 }
 
+export function isMemoOpenable(memo?: Pick<Memo, 'status'> | null): boolean {
+  return Boolean(memo && memo.status !== 'trashed');
+}
+
 export function archiveMemoEntity(memo: Memo, deviceId: DeviceId, now: number = Date.now()): Memo {
   return {
     ...memo,

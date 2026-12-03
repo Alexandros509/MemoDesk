@@ -1,55 +1,100 @@
+<a id="top"></a>
+
+<!-- ───────────── 1. 상단 헤더 배너 (capsule-render · 라이트/다크 자동 전환) ───────────── -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://capsule-render.vercel.app/api?type=waving&color=0:0f172a,50:1e3a8a,100:0284c7&height=190&section=header&text=MemoDesk&fontSize=54&fontColor=f8fafc&fontAlignY=38&desc=One%20Window%2C%20Multiple%20Notes%2C%20Always%20Archived&descSize=16&descAlignY=60&animation=fadeIn" />
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:1e3a8a,50:0969da,100:0ea5e9&height=190&section=header&text=MemoDesk&fontSize=54&fontColor=ffffff&fontAlignY=38&desc=One%20Window%2C%20Multiple%20Notes%2C%20Always%20Archived&descSize=16&descAlignY=60&animation=fadeIn" width="100%" alt="MemoDesk 헤더 배너" />
+</picture>
+
 <div align="center">
 
-<img src="app-icon.png" alt="MemoDesk 아이콘" width="84" />
+<img src="app-icon.png" alt="MemoDesk 아이콘" width="76" />
 
-# MemoDesk
+<!-- 타이핑 애니메이션 서브타이틀 (Readme Typing SVG · 라이트/다크 자동 전환) -->
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=58A6FF&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+113%2F113+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" />
+    <img src="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=0969DA&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+113%2F113+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" alt="MemoDesk 핵심 가치 타이핑 배너" />
+  </picture>
+</p>
 
-**하나의 창, 여러 메모, 항상 남아 있는 보관함**<br/>
-**단일 창 · 1클릭 즉시 편집 · 분할 &amp; 자유 크기 보드 · 내 Firebase로 PC·Android 동기화**
+*Alt+Tab 창 난립 없이 Windows PC(`.exe`)와 Android(`.apk`)에서 스티커 메모처럼 즉시 쓰고, 기기별 맞춤 동기화 · Obsidian 볼트 연동 · 인앱 자동 업데이트로 안전하게 관리합니다.*
 
-*Alt+Tab 창 난립 없이 Windows PC(`.exe`)와 Android(`.apk`)에서 스티커 메모처럼 즉시 쓰고, 기기별 맞춤 동기화와 인앱 자동 업데이트로 안전하게 관리합니다.*
+<!-- 실시간 저장소 · 품질 검증 배지 (Shields.io + Simple Icons) -->
+<p>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest"><img src="https://img.shields.io/github/v/release/Alexandros509/MemoDesk?style=flat-square&label=Release&logo=github&color=0969DA" alt="GitHub Release" /></a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases"><img src="https://img.shields.io/github/downloads/Alexandros509/MemoDesk/total?style=flat-square&label=Downloads&logo=github&color=16A34A" alt="Total Downloads" /></a>
+  <img src="https://img.shields.io/github/last-commit/Alexandros509/MemoDesk?style=flat-square&label=Last%20Commit&logo=git&logoColor=white&color=475569" alt="Last Commit" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_NC_1.0-6366F1?style=flat-square" alt="PolyForm Noncommercial 1.0.0" /></a>
+  <img src="https://img.shields.io/badge/Vitest-84%2F84_PASS-16A34A?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 84/84 PASS" />
+  <img src="https://img.shields.io/badge/Cargo_Test-5%2F5_PASS-CE422B?style=flat-square&logo=rust&logoColor=white" alt="Rust cargo test 5/5 PASS" />
+  <img src="https://img.shields.io/badge/Playwright_E2E-24%2F24_PASS-059669?style=flat-square" alt="Playwright E2E 24/24 PASS" />
+</p>
 
-[![GitHub Release](https://img.shields.io/github/v/release/Alexandros509/MemoDesk?style=flat-square&label=Release&color=0969DA)](https://github.com/Alexandros509/MemoDesk/releases/latest)
-[![License](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-6366F1?style=flat-square)](./LICENSE)
-![Windows](https://img.shields.io/badge/Windows-x64_.exe_%2F_.msi-0078D4?style=flat-square)
-![Android](https://img.shields.io/badge/Android-APK_7.0%2B-16A34A?style=flat-square&logo=android&logoColor=white)
-![Vitest](https://img.shields.io/badge/Unit-Vitest_69%2F69-16A34A?style=flat-square&logo=vitest&logoColor=white)
-![Playwright](https://img.shields.io/badge/E2E-Playwright_20%2F20-059669?style=flat-square)
+<!-- 기술 스택 브랜드 배지 (Shields.io + Simple Icons) -->
+<p>
+  <img src="https://img.shields.io/badge/React_19-087EA4?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript_strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript strict" />
+  <img src="https://img.shields.io/badge/Tauri_2.0-D97706?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2.0" />
+  <img src="https://img.shields.io/badge/Rust-CE422B?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
+  <img src="https://img.shields.io/badge/Capacitor_8-0284C7?style=flat-square&logo=capacitor&logoColor=white" alt="Capacitor 8" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/TipTap_%E2%86%94_GFM-0F172A?style=flat-square&logo=markdown&logoColor=white" alt="TipTap GFM" />
+  <img src="https://img.shields.io/badge/Dexie.js_v4-7C3AED?style=flat-square" alt="Dexie.js v4" />
+  <img src="https://img.shields.io/badge/Firebase-EA580C?style=flat-square&logo=firebase&logoColor=white" alt="Firebase" />
+  <img src="https://img.shields.io/badge/Obsidian_Vault_Bridge-7C3AED?style=flat-square&logo=obsidian&logoColor=white" alt="Obsidian Vault Bridge" />
+</p>
 
-![React](https://img.shields.io/badge/React-19-087EA4?style=flat-square&logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Tauri](https://img.shields.io/badge/Tauri-2.0-D97706?style=flat-square&logo=tauri&logoColor=white)
-![Capacitor](https://img.shields.io/badge/Capacitor-8-0284C7?style=flat-square&logo=capacitor&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.0-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![TipTap](https://img.shields.io/badge/Editor-TipTap_%E2%86%94_GFM-0F172A?style=flat-square)
-![Dexie.js](https://img.shields.io/badge/Local_DB-Dexie.js-7C3AED?style=flat-square)
-![Firebase](https://img.shields.io/badge/Cloud-Firebase_Auth_%2B_Firestore-EA580C?style=flat-square&logo=firebase&logoColor=white)
+<!-- 핵심 키워드 칩 -->
+<p>
+  <code>Single-Window</code>
+  <code>Zero 2-Click</code>
+  <code>Split + Non-Overlap Canvas</code>
+  <code>Hexagonal + DDD Lite</code>
+  <code>Per-Device SyncPolicy</code>
+  <code>Obsidian Seed Export</code>
+  <code>Pure-TS UTF-8 ZIP</code>
+  <code>Ed25519 Auto-Updater</code>
+</p>
 
 <br/>
 
-[![Windows 다운로드 (v0.4.1 .exe)](https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.1_.exe-0078D4?style=for-the-badge)](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk_0.4.1_x64-setup.exe)
-&nbsp;
-[![Android 다운로드 (v0.4.1 .apk)](https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.1_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk-v0.4.1-android.apk)
-&nbsp;
-[![전체 릴리스 (MSI · SHA256)](https://img.shields.io/badge/%EC%A0%84%EC%B2%B4_%EB%A6%B4%EB%A6%AC%EC%8A%A4-MSI_%C2%B7_SHA256-374151?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Alexandros509/MemoDesk/releases/latest)
-
-<sub>Windows 10/11 x64 (NSIS · MSI, 인앱 1클릭 자동 업데이트) &nbsp;·&nbsp; Android 7.0+ (서명 APK, 인앱 APK 업데이터) &nbsp;·&nbsp; <a href="#download">설치 및 SHA-256 무결성 검증 안내</a></sub>
-
+<!-- 직접 다운로드 CTA 버튼 -->
 <p>
-  <a href="#background">비교·적합성</a> ·
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.2/MemoDesk_0.4.2_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.2_.exe-0078D4?style=for-the-badge" alt="Windows 다운로드 v0.4.2 .exe" /></a>
+  &nbsp;
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.2/MemoDesk-v0.4.2-android.apk"><img src="https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.2_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android 다운로드 v0.4.2 .apk" /></a>
+  &nbsp;
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest"><img src="https://img.shields.io/badge/%EC%A0%84%EC%B2%B4_%EB%A6%B4%EB%A6%AC%EC%8A%A4-MSI_%C2%B7_SHA256-374151?style=for-the-badge&logo=github&logoColor=white" alt="전체 릴리스 MSI SHA256" /></a>
+</p>
+
+<sub>Windows 10/11 x64 (NSIS 3.61 MiB · MSI 5.29 MiB, Ed25519 1클릭 자동 업데이트) &nbsp;·&nbsp; Android 7.0+ (서명 APK 5.56 MiB, 인앱 업데이터) &nbsp;·&nbsp; <a href="#download">설치 및 SHA-256 무결성 검증 안내</a></sub>
+
+<br/><br/>
+
+<!-- 빠른 섹션 내비게이션 -->
+<p>
+  <a href="#background">배경·비교</a> ·
   <a href="#showcase">주요 기능</a> ·
+  <a href="#implementation">핵심 구현</a> ·
   <a href="#architecture">아키텍처</a> ·
+  <a href="#download">다운로드·실행</a> ·
   <a href="#sync">동기화 원리</a> ·
-  <a href="#download">다운로드·빌드</a> ·
+  <a href="#verification">성능·검증</a> ·
   <a href="#shortcuts">단축키·설정</a> ·
-  <a href="#verification">검증 현황</a> ·
+  <a href="#insights">저장소 현황</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#security">보안</a> ·
-  <a href="#docs">문서</a> ·
+  <a href="#docs">문서 맵</a> ·
   <a href="#license">라이선스</a>
 </p>
 
 </div>
+
+<!-- 프로젝트 한눈에 보기 메타 요약 표 -->
+| 🚀 최신 릴리스 | 💻 지원 플랫폼 | 📦 설치 용량 | 🧪 자동 검증 | 🧠 저메모리 실측 |
+| :---: | :---: | :---: | :---: | :---: |
+| **v0.4.2**<br/><sub>2026.12.03</sub> | **Win x64 · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **3.61 MiB** <sub>(NSIS)</sub><br/><sub>APK 5.56 MiB</sub> | **113 / 113 PASS**<br/><sub>Unit 84 · Rust 5 · E2E 24</sub> | **110.2 MB**<br/><sub>GPU ON 대비 -50.3%</sub> |
 
 > [!IMPORTANT]
 > **공식 배포처 및 무결성 확인** — MemoDesk 설치 파일은 반드시 공식 저장소 [**Alexandros509/MemoDesk Releases**](https://github.com/Alexandros509/MemoDesk/releases/latest)에서만 다운로드하세요. 배포 바이너리에는 개발자 키나 개인 데이터가 전혀 포함되지 않으며, 함께 제공되는 `SHA256SUMS.txt`로 파일 변조 여부를 직접 검증할 수 있습니다.
@@ -66,6 +111,7 @@
 
 ---
 
+<!-- ───────────── 2. 프로젝트 배경 및 핵심 원칙 ───────────── -->
 <a id="background"></a>
 ## 📌 프로젝트 배경 및 핵심 원칙
 
@@ -73,16 +119,16 @@
 
 - **메모 본체와 화면 배치의 분리**: 작업대 화면에서 닫아도 메모는 보관함에 영구 유지되며, 보관함에서 끌어놓으면 언제든 다시 열립니다. *(단 한 번도 작성하지 않은 순수 빈 메모·빈 체크박스만 닫기/삭제 시 자동 정리)*
 - **1클릭 즉시 편집 (Zero 2-Click)**: 별도 편집 모드 진입 없이 보드 위 본문을 클릭하는 즉시 TipTap 커서가 들어가고 로컬에 0초 자동 저장됩니다.
-- **단일 창 + 시스템 트레이 상주**: 메모를 여러 개 열거나 집중 확대해도 OS 창은 1개만 유지되며, 닫기(`×`) 시 트레이로 숨겨져 `Ctrl+Alt+M`으로 즉시 소환됩니다.
-- **내 계정 기반 무손실 동기화**: 개발자 서버나 구독료 없이 **본인 소유 Firebase 무료 플랜**으로 PC와 Android를 직접 연결하며, 동시 수정 시 줄 단위 Diff 비교 UI로 유실을 막습니다.
+- **단일 창 + 트레이 상주 + 단일 인스턴스**: 메모를 여러 개 열거나 집중 확대해도 OS 창은 1개만 유지되며, 닫기(`×`) 시 트레이로 숨겨져 `Ctrl+Alt+M`으로 즉시 소환됩니다.
+- **내 계정 동기화 + Obsidian 씨앗 브리지**: 개발자 서버나 구독료 없이 **본인 소유 Firebase 무료 플랜**으로 PC와 Android를 직접 연결하고, PC에서는 로컬 Obsidian 볼트로 단방향/증분 `.md` 씨앗을 안전하게 내보냅니다.
 
 ### 기존 메모 앱과 무엇이 다른가요?
 
-| 비교 항목 | OS 기본 스티커 메모 | Notion / Obsidian / xTiles | Google Keep | **MemoDesk** |
+| 비교 항목 | OS 기본 스티커 메모 | Notion / Obsidian / xTiles | Google Keep | **MemoDesk v0.4.2** |
 | :--- | :--- | :--- | :--- | :--- |
-| **다중 메모 동시 편집** | 창 난립 (`Alt+Tab` 혼잡) | 탭 전환 / 투클릭 진입 마찰 | 팝업 모달 1개씩만 편집 | **단일 창 분할 + 자유 크기 1클릭** |
+| **다중 메모 동시 편집** | 창 난립 (`Alt+Tab` 혼잡) | 탭 전환 / 투클릭 진입 마찰 | 팝업 모달 1개씩만 편집 | **단일 창 분할 + 비겹침 자유 보드 1클릭** |
 | **닫기 시 메모 보존** | 삭제 시 영구 유실 위험 | 문서 트리 탐색 필요 | 보관 처리 별도 클릭 | **닫아도 보관함 자동 유지 · 휴지통 복구** |
-| **데이터 소유 · 비용** | OS 계정 종속 | 유료 플랜 / 외부 서버 | Google 서버 종속 | **로컬 우선 + 본인 Firebase (무료)** |
+| **데이터 소유 · 연계** | OS 계정 종속 | 유료 플랜 / 외부 서버 | Google 서버 종속 | **로컬 우선 + 본인 Firebase + Obsidian 브리지** |
 | **동기화 제어** | 제어 불가 | 상시 자동만 지원 | 상시 자동만 지원 | **PC·모바일 독립 타이밍 설정 (수동 포함)** |
 
 <table>
@@ -92,8 +138,8 @@
 #### ✅ 이런 분께 딱 맞습니다
 
 - 작업 중 메모 3~4개를 **한 화면에 나란히 띄워놓고** 바로바로 수정하는 분
-- 구독료·외부 서버 걱정 없이 **내 Google/Firebase 계정**으로 PC·Android를 연결하고 싶은 분
-- 가벼운 `3.5 MB` 네이티브 데스크톱 앱과 `Ctrl+Alt+M` 전역 소환을 선호하는 분
+- 빠르게 적은 아이디어를 **Obsidian 씨앗 노트(`.md`)**로 안전하게 흘려보내고 싶은 분
+- 구독료·외부 서버 걱정 없이 **내 Google/Firebase 계정**으로 PC·Android를 가볍게 연결하고 싶은 분
 
 </td>
 <td width="50%" valign="top">
@@ -101,7 +147,7 @@
 #### ➖ 이런 용도라면 다른 도구가 낫습니다
 
 - 수십 명이 동시에 공동 편집하는 팀 위키·데이터베이스 → *Notion*
-- 수천 개 마크다운 문서의 그래프 링크·지식 베이스 관리 → *Obsidian*
+- 수천 개 마크다운 문서의 그래프 링크·장문 지식 베이스 운영 → *Obsidian (MemoDesk는 빠른 수집 입구로 함께 사용 권장)*
 - iOS(iPhone/iPad) 공식 앱 스토어 버전이 반드시 필요한 경우 → *현재 Windows + Android 지원*
 
 </td>
@@ -111,11 +157,13 @@
 | 마일스톤 | 핵심 범위 | 상태 |
 | :--- | :--- | :---: |
 | **Phase 1** | PC 로컬 코어 (분할·자유 크기 보드, TipTap, Dexie, Tauri 2.0 `.exe`) | ✅ 완료 |
-| **Phase 2** | Google 로그인 (시스템 브라우저 Loopback) + Firestore 동기화 정책 &amp; 충돌 해결 | ✅ 완료 |
+| **Phase 2** | Google 로그인 (시스템 브라우저 Loopback) + Firestore 기기별 동기화 정책 &amp; 충돌 해결 | ✅ 완료 |
 | **Phase 3** | Capacitor 8 Android `.apk` + 네이티브 Google 로그인 + 키보드 툴바/제스처 + PC/Android 인앱 업데이터 | ✅ 완료 |
+| **v0.3 ~ v0.4.2** | 상시 비겹침 자유 보드 · PC 저메모리 · 상단 고정 · 완료 접기 · **보관됨 유지 열기 & 직방 보관/Undo** · **Obsidian 볼트 브리지 &amp; UTF-8 ZIP** | ✅ 완료 |
 
 ---
 
+<!-- ───────────── 3. 주요 기능 쇼케이스 ───────────── -->
 <a id="showcase"></a>
 ## ✨ 주요 기능 쇼케이스
 
@@ -125,7 +173,7 @@
 
 ### 1. 겹치지 않는 분할 타일링 &amp; 1클릭 편집
 
-`2열` · `3열` · `2×2` · `1+2` 프리셋과 임의 가로/세로 분할, 경계선 드래그 리사이즈, `⋮⋮` 드래그 위치 맞바꾸기, 빈 칸 1클릭 닫기 및 **빈 메모 칸 한 번에 정리(`빈 칸 정리`)** 를 지원합니다. 좁은 칸에서도 시간이 깨지지 않는 호버 오버레이 헤더와 자동 숨김 스크롤바를 적용했습니다.
+`2열` · `3열` · `2×2` · `1+2` 프리셋과 임의 가로/세로 분할, 경계선 드래그 리사이즈, `⋮⋮` 드래그 위치 맞바꾸기, 빈 칸 1클릭 닫기 및 **빈 메모 칸 한 번에 정리(`빈 칸 정리`)** 를 지원합니다. PC 공간 탭은 **우클릭**으로 이름 변경·삭제를 처리하며, 좁은 칸에서도 시간이 깨지지 않는 호버 오버레이 헤더를 적용했습니다.
 
 </td>
 <td width="58%">
@@ -137,7 +185,7 @@
 <tr>
 <td width="42%" valign="middle">
 
-### 2. 자유 크기 스티커 보드 &amp; 겹침 없는 자동 정리
+### 2. 자유 크기 스티커 보드 &amp; 상시 비겹침 자동 정리
 
 작업공간별로 **분할 ↔ 자유 크기** 모드를 즉시 전환합니다. 새 메모 생성·드롭·드래그 이동·크기 조절·내용 높이 맞춤 모두 카드가 겹치지 않도록 자동 비켜나며, 기본 **자동 정리**는 각 카드 크기를 유지한 채 빈틈없이 정돈합니다. 직전 정리 전 배치를 공간별 1회 저장해 재시작 후에도 복원하며, 창을 좁혔다 넓히면 직접 바꾸지 않은 배치가 원위치로 돌아옵니다.
 
@@ -165,9 +213,9 @@ PC·모바일 각각 독립적으로 **스마트 권장 / 앱 전환 시만 / �
 <tr>
 <td width="42%" valign="middle">
 
-### 4. 3종 테마 · 상단 고정·체크리스트 접기 · Obsidian 볼트 연동 &amp; Export
+### 4. 3종 테마 · 상단 고정·완료 접기 · Obsidian 볼트 연동 &amp; ZIP
 
-`밝음 · 종이색(미세 그레인) · 어둠` 3종 테마에서도 개별 메모 색상(10종)은 유지되며, **상단 고정(Pin)**, **체크리스트 완료 항목 하단 접기**, **색상·태그 복합 필터**를 PC·Android 모두 지원합니다. PC에서는 기기 로컬 설정으로 **Obsidian 볼트 폴더에 단방향/증분 `.md` 씨앗 내보내기(해시 기반 수정본 보호 · 기존 데일리 노트 `[[링크]]` 자동 추가 · `obsidian://` 바로 열기)**가 가능하며, 전 플랫폼에서 개별 `.md` 공유/저장 및 전체 `.md` ZIP 내보내기를 제공합니다.
+`밝음 · 종이색(정적 PNG 그레인) · 어둠` 3종 테마에서도 개별 메모 색상(10종)은 유지되며, **상단 고정(Pin)**, **체크리스트 완료 항목 하단 접기(원문 순서 보존)**, **색상·태그 복합 필터**를 PC·Android 모두 지원합니다. PC에서는 기기 로컬 설정으로 **Obsidian 볼트 폴더에 단방향/증분 `.md` 씨앗 내보내기(SHA-256 수정본 보호 · 기존 데일리 노트 `[[링크]]` 1회 추가 · `obsidian://` 바로 열기)**가 가능하며, 전 플랫폼에서 개별 `.md` 공유/저장 및 순수 TS UTF-8 `.md` ZIP 내보내기를 제공합니다.
 
 </td>
 <td width="58%">
@@ -180,17 +228,43 @@ PC·모바일 각각 독립적으로 **스마트 권장 / 앱 전환 시만 / �
 
 ---
 
+<!-- ───────────── 4. 핵심 구현 포인트 ───────────── -->
+<a id="implementation"></a>
+## 🛠️ 핵심 구현 포인트
+
+| 구분 | 구현 내용 및 설계 의도 |
+| :--- | :--- |
+| **🔐 무비밀 Loopback OAuth** | Tauri WebView의 Google OAuth 차단(`403 disallowed_useragent`)을 피하기 위해 Rust IPv4/IPv6 Dual-Stack 임시 서버(`127.0.0.1` &amp; `[::1]` + 128-bit state nonce + `Host` 화이트리스트)로 기본 브라우저 인증 후 `signInWithCredential`을 연결해 OAuth `client_secret` 없이 동작합니다. |
+| **🔄 기기별 SyncPolicy &amp; 원자 Outbox** | 외형 설정(테마·글꼴)은 클라우드로 공유하되 동기화 타이밍은 PC·모바일 각 기기 로컬에 독립 보관합니다. `DexieOutboxAdapter`에 단조 증가 `createdAt` 비교-삭제를 적용해 업로드 진행 중 입력한 새 변경이 대기열에서 지워지는 경합을 차단합니다. |
+| **🧩 상시 비겹침 자유 보드** | `resolveCanvasOverlaps` + `packCanvasPreservingSizes` 순수 도메인 알고리즘으로 생성·이동·리사이즈·높이 맞춤 전 구간에서 겹침을 자동 해소합니다. 창 축소는 원본을 바꾸지 않는 임시 화면 보정으로 처리해 창을 넓히면 원래 배치가 복원됩니다. |
+| **🔮 Obsidian 안전 브리지 &amp; Dexie v4 장부** | Rust `obsidian_bridge.rs`가 심볼릭 링크·볼트 외부 경로 탈출(Path Traversal)을 차단하고 임시 파일 동기화 후 원자적 `rename`으로 저장합니다. Dexie v4 볼트별 로컬 장부(`vaultExportLedger`)와 FIPS SHA-256 비교로 Obsidian에서 수정·승격된 파일과 미소유 동명 파일의 반복 자동 덮어쓰기를 영구 차단합니다. |
+| **📝 Markdown 왕복 &amp; 완료 접기 보존** | `marked` AST 커스텀 렌더러 + 최소 이스케이프로 특수문자·코드 펜스·중첩 목록을 왕복 보존하며, 체크리스트 완료 항목 접기는 화면에만 적용해 원문 순서·빈 줄·중복 항목을 유실 없이 유지합니다. |
+| **⚡ PC 저메모리 &amp; 정적 PNG 타일** | 종이색 테마의 SVG `<feTurbulence>` 필터를 `128×128` 정적 PNG 타일(`13.7 KB`)로 교체하고, Rust `setup()` 단계의 PC 전용 저메모리 모드(`--disable-gpu` + `backdrop-filter` 해제)로 유휴 메모리를 절반 수준(`110.2 MB`)까지 절감합니다. |
+| **🛡️ `hasEverHadContent` 2단계 안전망** | 작성 이력이 없는 순수 빈 메모·빈 체크박스(`- [ ] `)만 닫기/삭제 시 보관함·휴지통 없이 즉시 정리하고, 1글자라도 입력했다가 지운 메모는 휴지통으로 보호해 실수 유실을 원천 차단합니다. |
+
+> 👉 버전별 상세 변경 이유와 `/grill-me` 아키텍처 의사결정(ADR) 전체 기록은 [**CHANGELOG.md**](./CHANGELOG.md)에서 확인할 수 있습니다.
+
+---
+
+<!-- ───────────── 5. 아키텍처 ───────────── -->
 <a id="architecture"></a>
 ## 🏗️ 아키텍처 (경량 Hexagonal + DDD Lite)
 
 외부 프레임워크(React, Tauri, Capacitor, Dexie, Firebase, TipTap)를 교체·확장해도 핵심 비즈니스 규칙이 흔들리지 않도록 안쪽(`domain`)을 향한 단방향 의존성(DIP)을 유지합니다.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://skillicons.dev/icons?i=react,ts,tauri,rust,tailwind,firebase,android,vite&theme=dark&perline=8" />
+    <img src="https://skillicons.dev/icons?i=react,ts,tauri,rust,tailwind,firebase,android,vite&theme=light&perline=8" alt="MemoDesk 핵심 기술 스택 아이콘" />
+  </picture>
+</p>
+
 ```mermaid
 flowchart TB
     P["Presentation (React 19 UI)<br/>Desktop shadcn · Freeform · Mobile M3 · TipTap"]
-    I["Infrastructure (Port Adapters)<br/>Dexie IndexedDB · Firebase · Tauri Loopback · Capacitor APK"]
-    A["Application (Zustand Store & UseCases)<br/>DI 포트 조합 · SyncPolicy 스케줄러 · 충돌 해결 큐"]
-    D["Domain (순수 TypeScript — 외부 의존성 0%)<br/>splitTree · canvasLayout · memoLifecycle · syncPolicy · syncMerge · semver · Ports"]
+    I["Infrastructure (Port Adapters)<br/>Dexie v4 · Firebase · Tauri Bridge · Capacitor APK"]
+    A["Application (Zustand Store & UseCases)<br/>DI 포트 · SyncPolicy · 충돌 큐 · Obsidian 직렬 큐"]
+    D["Domain (순수 TypeScript — 외부 의존성 0%)<br/>splitTree · canvasLayout · checklistUtils · obsidianExport · syncPolicy · Ports"]
 
     P -->|"store 호출"| A
     A -->|"도메인 규칙 · Port 사용"| D
@@ -200,13 +274,13 @@ flowchart TB
 ```text
 MemoDesk/
 ├── src/
-│   ├── domain/          # 순수 TS 모델 · 분할 트리 · 자유 보드 패커 · SyncPolicy · 빈 메모 안전망 · semver · Ports
-│   ├── application/     # Zustand 스토어 · 유스케이스 · 기기별 동기화 스케줄러 · 초기 예시 시드
-│   ├── infrastructure/  # Dexie v2(syncMeta+Outbox) · Firebase Auth/Sync · Tauri/Capacitor/Updater 어댑터
+│   ├── domain/          # 순수 TS 모델 · 분할 트리 · 비겹침 자유 보드 · 체크리스트 접기 · Obsidian/ZIP · SyncPolicy · Ports
+│   ├── application/     # Zustand 스토어 · 유스케이스 · 기기별 동기화 스케줄러 · Obsidian 직렬 내보내기 큐
+│   ├── infrastructure/  # Dexie v4(syncMeta+Outbox+vaultExportLedger) · Firebase · Tauri/Capacitor/Updater 어댑터
 │   └── presentation/    # PC(shadcn+Untitled UI SVG+TipTap) · Freeform 보드 · Mobile Material 3 + 키보드 툴바
-├── src-tauri/           # Rust 프레임리스 창 · 단일 인스턴스 · 트레이 · 전역 단축키 · Loopback OAuth · Ed25519 업데이터
+├── src-tauri/           # Rust 프레임리스 창 · 단일 인스턴스 · 저메모리 · 트레이 · Obsidian 안전 브리지 · Loopback OAuth · Ed25519
 ├── android/             # Capacitor 8 Android 프로젝트 · ApkUpdaterPlugin.java · Adaptive Icon
-├── tests/               # Vitest 단위/통합 (69개) + Playwright E2E (20개) + Rust cargo test (4개)
+├── tests/               # Vitest 단위/통합 (84개) + Playwright E2E (24개) + Rust cargo test (5개)
 └── firestore.rules      # UID 본인 격리 Firestore 보안 규칙
 ```
 
@@ -221,60 +295,34 @@ MemoDesk/
 
 | 기술 / 서비스 | MemoDesk에서의 역할 |
 | :--- | :--- |
-| **Tauri 2.0 (Rust)** | 초경량 Windows 네이티브 `.exe`(3.60 MiB), 단일 인스턴스 잠금·저메모리 모드 토글·트레이·전역 단축키, Obsidian 볼트 안전 브리지, Loopback OAuth, Ed25519 자동 업데이터 |
+| **Tauri 2.0 (Rust)** | 초경량 Windows 네이티브 `.exe`(3.61 MiB), 단일 인스턴스 잠금·저메모리 모드 토글·트레이·전역 단축키, Obsidian 안전 볼트 브리지, Loopback OAuth, Ed25519 자동 업데이터 |
 | **Capacitor 8 + Java** | 단일 웹 빌드 재사용 Android `.apk`(5.56 MiB), Credential Manager 네이티브 Google 로그인, `ApkUpdaterPlugin` |
-| **TipTap + Marked** | 1클릭 WYSIWYG 즉시 편집 ↔ 에디터 비종속 표준 GFM Markdown 양방향 변환 |
-| **Dexie.js (IndexedDB)** | PC·Android·웹 공통 0초 로컬 영속화 + 오프라인 Outbox 큐 + `syncMeta` 충돌 감지 |
+| **TipTap + Marked** | 1클릭 WYSIWYG 즉시 편집 ↔ 에디터 비종속 표준 GFM Markdown 양방향 변환 및 완료 접기 원문 보존 |
+| **Dexie.js (IndexedDB)** | PC·Android·웹 공통 0초 로컬 영속화 + 원자 Outbox 큐 + `syncMeta` 충돌 감지 + v4 로컬 볼트 장부 |
 | **Firebase (본인 소유)** | Google OAuth 인증 + UID 격리 Cloud Firestore 동기화 (개발자 서버 미경유) |
 
 ---
 
-<a id="sync"></a>
-## 🔄 동기화 & 로그인 동작 원리
-
-### 로컬 즉시 저장 + 기기별 맞춤 클라우드 동기화 (`SyncPolicy`)
-
-```text
-메모 수정(1클릭) → Dexie IndexedDB 0초 즉시 저장 + Outbox 적재 → 상태: "기기에 저장됨 (미동기화 N건)"
-  → 기기별 SyncPolicy 트리거(포커스 해제 2~10초 / 앱 열기·전환·종료 / 주기 15초~5분 / 수동 ↻ 버튼) 발동 시
-  → Firestore 원격 revision 선조회:
-     • remote.revision <= lastSyncedRevision : 안전 푸시 → 상태: "동기화 완료"
-     • remote.revision >  lastSyncedRevision (타 기기 동시 수정) : 덮어쓰기 중단 → 줄 단위 Diff 충돌 Dialog
-        └─ [현재 기기 유지] / [원격 적용] / [둘 다 남기기 (충돌 사본 생성)] 선택 후 revision+1 안전 재동기화
-```
-
-### 플랫폼별 네이티브 Google 로그인 (OAuth `client_secret` 불필요)
-
-```text
-[Windows .exe] "Google 계정으로 로그인" 클릭
-  → Rust 임시 로컬 서버 바인딩 (127.0.0.1 & [::1] 동시 포트 + 128-bit state nonce)
-  → 기본 브라우저(Chrome/Edge)로 http://localhost:<port>/auth 실행 (WebView OAuth 차단 회피)
-  → Google 인증 완료 → idToken을 /callback으로 POST (state 검증 후 즉시 서버 종료) → signInWithCredential 세션 저장
-
-[Android .apk] "Google 계정으로 로그인" 클릭
-  → Android 네이티브 Credential Manager 계정 선택 시트 → idToken 수신 → signInWithCredential 세션 저장
-```
-
----
-
+<!-- ───────────── 6. 다운로드 & 빠른 시작 ───────────── -->
 <a id="download"></a>
 ## 🚀 다운로드 & 빠른 시작
 
-### 1. 일반 사용자 설치 ([GitHub Releases v0.4.1](https://github.com/Alexandros509/MemoDesk/releases/latest))
+### 1. 일반 사용자 설치 ([GitHub Releases v0.4.2](https://github.com/Alexandros509/MemoDesk/releases/latest))
 
 | 플랫폼 | 권장 파일 | 설치 및 자동 업데이트 안내 |
 | :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | [`MemoDesk_0.4.1_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk_0.4.1_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.1_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk_0.4.1_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
-| **Android (7.0 이상)** | [`MemoDesk-v0.4.1-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/MemoDesk-v0.4.1-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
-| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.1/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
+| **Windows 10/11 (x64)** | [`MemoDesk_0.4.2_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.2/MemoDesk_0.4.2_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.2_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.2/MemoDesk_0.4.2_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
+| **Android (7.0 이상)** | [`MemoDesk-v0.4.2-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.2/MemoDesk-v0.4.2-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
+| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.2/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
 
 ### 2. 플랫폼별 기능 지원 현황
 
 | 기능 | Windows PC (`.exe`) | Android (`.apk`) | 웹 브라우저 |
 | :--- | :---: | :---: | :---: |
-| 1클릭 TipTap 편집 · 보관함 · 휴지통 · 3종 테마 | ✅ 완전 지원 | ✅ 완전 지원 | ✅ 완전 지원 |
-| 분할 타일링 &amp; 자유 크기 스티커 보드 | ✅ 완전 지원 | 📱 Material 3 1열 스택 | ✅ 반응형 지원 |
-| 시스템 트레이 · 전역 소환(`Ctrl+Alt+M`) · 항상 위 | ✅ 네이티브 | — (모바일) | — |
+| 1클릭 TipTap 편집 · 보관함 · 상단 고정 · 완료 접기 · 복합 필터 | ✅ 완전 지원 | ✅ 완전 지원 | ✅ 완전 지원 |
+| 분할 타일링 &amp; 상시 비겹침 자유 크기 스티커 보드 | ✅ 완전 지원 | 📱 Material 3 1열 스택 | ✅ 반응형 지원 |
+| Obsidian 로컬 볼트 단방향/증분 `.md` 씨앗 브리지 | ✅ Rust 안전 브리지 | 📤 개별 `.md` / ZIP 공유 | 💾 `.md` / ZIP 다운로드 |
+| 시스템 트레이 · 전역 소환(`Ctrl+Alt+M`) · 저메모리 모드 | ✅ 네이티브 | — (모바일) | — |
 | 키보드 슬림 서식 바 · 헤더 더블탭 확대 · Pull-to-Refresh | — (PC 툴바) | ✅ 네이티브 최적화 | ✅ 모바일 뷰포트 |
 | Google 로그인 + 본인 Firebase 기기별 SyncPolicy 동기화 | ✅ Loopback OAuth | ✅ Credential Manager | ✅ 팝업 OAuth |
 | 인앱 1클릭 자동 업데이터 | ✅ Ed25519 자동 재시작 | ✅ 인앱 APK 설치 | — (항상 최신) |
@@ -282,14 +330,23 @@ MemoDesk/
 ### 3. 소스에서 직접 실행 / 빌드 (개발자용)
 
 ```bash
-# 1. 의존성 설치 및 웹 개발 실행 (http://localhost:1420)
+# 1. 저장소 복제 및 의존성 설치
+git clone https://github.com/Alexandros509/MemoDesk.git
+cd MemoDesk
 npm install
+
+# 2. 웹 개발 실행 (http://localhost:1420)
 npm run dev
 
-# 2. 전체 품질 검증 (TypeScript strict + ESLint 계층 검사 + Vitest 69개 + 프로덕션 빌드)
+# 3. 전체 품질 검증 (TypeScript strict + ESLint 계층 검사 + Vitest 84개 + 프로덕션 빌드)
 npm run verify
 npm run test:e2e
 ```
+
+**⚡ 더 짧은 길**
+
+- **Firebase 키 없이 UI만 즉시 체험** — 별도 `.env.local` 설정 없이 로컬 IndexedDB + 예시 시드로 바로 실행합니다: `npm run dev`
+- **Rust 네이티브 단위 테스트만 1초 실행** — Obsidian 볼트 경로 탈출 차단·SHA-256 검증만 빠르게 확인합니다: `cargo test --manifest-path src-tauri/Cargo.toml`
 
 <details>
 <summary><b>Windows 네이티브 <code>.exe</code> / 설치 파일 빌드 (Tauri 2.0)</b></summary>
@@ -301,7 +358,7 @@ winget install Rustlang.Rustup
 winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 
 npx tauri dev    # 데스크톱 개발 실행
-npx tauri build  # memodesk.exe · NSIS(3.60 MiB) · MSI(5.29 MiB) + .sig 생성
+npx tauri build  # memodesk.exe · NSIS(3.61 MiB) · MSI(5.29 MiB) + .sig 생성
 ```
 
 </details>
@@ -333,6 +390,68 @@ Set-Location android
 
 ---
 
+<!-- ───────────── 7. 동기화 & 로그인 동작 원리 ───────────── -->
+<a id="sync"></a>
+## 🔄 동기화 & 로그인 동작 원리
+
+### 로컬 즉시 저장 + 기기별 맞춤 클라우드 동기화 (`SyncPolicy`)
+
+```text
+메모 수정(1클릭) → Dexie IndexedDB 0초 즉시 저장 + 원자 Outbox 적재 → 상태: "기기에 저장됨 (미동기화 N건)"
+  → 기기별 SyncPolicy 트리거(포커스 해제 2~10초 / 앱 열기·전환·종료 / 주기 15초~5분 / 수동 ↻ 버튼) 발동 시
+  → Firestore 원격 revision 선조회:
+     • remote.revision <= lastSyncedRevision : 안전 푸시 → 상태: "동기화 완료"
+     • remote.revision >  lastSyncedRevision (타 기기 동시 수정) : 덮어쓰기 중단 → 줄 단위 Diff 충돌 Dialog
+        └─ [현재 기기 유지] / [원격 적용] / [둘 다 남기기 (충돌 사본 생성)] 선택 후 revision+1 안전 재동기화
+```
+
+### 플랫폼별 네이티브 Google 로그인 (OAuth `client_secret` 불필요)
+
+```text
+[Windows .exe] "Google 계정으로 로그인" 클릭
+  → Rust 임시 로컬 서버 바인딩 (127.0.0.1 & [::1] 동시 포트 + 128-bit state nonce)
+  → 기본 브라우저(Chrome/Edge)로 http://localhost:<port>/auth 실행 (WebView OAuth 차단 회피)
+  → Google 인증 완료 → idToken을 /callback으로 POST (state 검증 후 즉시 서버 종료) → signInWithCredential 세션 저장
+
+[Android .apk] "Google 계정으로 로그인" 클릭
+  → Android 네이티브 Credential Manager 계정 선택 시트 → idToken 수신 → signInWithCredential 세션 저장
+```
+
+---
+
+<!-- ───────────── 8. 성능 · 메모리 실측 & 자동 검증 ───────────── -->
+<a id="verification"></a>
+## 📊 성능 · 메모리 실측 & 자동 검증
+
+### 1. PC 메모리 · 렌더링 실측 비교 (`2560×1600` 최대화 · 격리 프로필)
+
+| 구성 / 시나리오 | 렌더링 설정 | 종이 질감 방식 | Private WS (RAM) | GPU Shared | 체감 · 비고 |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| 종이색 테마 유휴 (개선 전) | GPU ON (기본) | SVG `<feTurbulence>` | 298.1 MB | ~144 MB | 매 프레임 필터 래스터화 비용 발생 |
+| 종이색 테마 유휴 (개선 후) | GPU ON (기본) | `128×128` PNG (`13.7 KB`) | **275.0 MB** (`-23.1 MB`) | ~144 MB | 동일한 종이 질감 유지 + 필터 부하 제거 |
+| 라이트 테마 유휴 (기본 → 저메모리) | GPU ON → **저메모리 ON** | — | 221.6 → **110.2 MB** | 144.1 → **0 MB** | **-50.3% 절감** (`--disable-gpu` + 블러 해제) |
+| 자유 보드 6초 드래그·리사이즈 후 | GPU ON → **저메모리 ON** | — | 298.8 → **149.9 MB** | **0 MB** | `165.0 fps` · `p95 6.1 ms` 유지 |
+
+<sub>2회 측정 평균 기준. PC 저메모리 모드 설정은 해당 PC 로컬 `pc_prefs.json`에만 저장되며 클라우드에 동기화되지 않습니다.</sub>
+
+### 2. 자동 검증 현황 &amp; 릴리스 번들 실측 (`v0.4.2`)
+
+| 검증 항목 | 실측 결과 | 비고 |
+| :--- | :---: | :--- |
+| **TypeScript Strict** | **0 errors** | `noUncheckedIndexedAccess` 포함 전체 엄격 검사 |
+| **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
+| **Vitest 단위 · 통합** | **12개 파일 · 84/84 PASS** | 기존 검증 + 보관됨 상태 유지 열기·편집·이동·닫기, 직방 보관/Undo, 명시적 보관 해제, 빈 메모 자동 정리 |
+| **Rust 단위 테스트 (`cargo test`)** | **5/5 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본·미소유 동일 파일 보호, 사라진 파일 재생성 보류, 데일리 링크 1회 삽입 |
+| **Playwright E2E** | **24/24 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 보관됨 유지 열기·직방 보관·Undo·보관 해제, 모바일 원문 보존, 세 테마 대비 |
+| **Windows 릴리스 번들** | **NSIS 3.61 MiB · MSI 5.29 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
+| **Android 릴리스 APK** | **서명 APK 5.56 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` v2 검증 완료) |
+
+- **검증 누적 추이**: `v0.2.0` (`45` tests) → `v0.3.1` (`81` tests) → `v0.4.0` (`93` tests) → `v0.4.1` (`110` tests) → **`v0.4.2` (`113/113 PASS`)**
+- **v0.4.2 검증 한계 (투명 공개)**: 연결된 Android 실기기가 없어 실제 Android IME 조합·시스템 뒤로가기는 미검증입니다. v3 내보내기 이력은 볼트 출처가 없어 보호 상태로 이전하며, 수동 새 사본·강제 덮어쓰기 선택 후 갱신 대상으로 연결합니다.
+
+---
+
+<!-- ───────────── 9. 단축키 · 제스처 & 환경 설정 ───────────── -->
 <a id="shortcuts"></a>
 ## ⌨️ 단축키 · 제스처 & 환경 설정
 
@@ -346,9 +465,10 @@ Set-Location android
 | `Ctrl + Shift + S` | 지금 클라우드 즉시 동기화 (PC 상단 `동기화` 버튼과 동일) |
 | `Ctrl + Alt + M` | 시스템 트레이에서 MemoDesk 창 전역 소환 / 숨기기 (PC 네이티브) |
 | `F11` / 상단 빈 영역 더블클릭 | 전체화면 전환 / 작업표시줄 유지 창 최대화·복원 (`□` ↔ `❐`) |
-| `Esc` | 집중 확대 모드 · 커맨드 팔레트 · 동기화 모달 닫기 |
+| `Esc` | 집중 확대 모드 · 커맨드 팔레트 · 동기화/Obsidian 모달 닫기 |
 | 본문 첫 화면 줄 `↑` / 제목 `↓` | 같은 메모의 제목 / 본문으로 이동 (IME 조합 중 제외) |
 | `Alt + 카드 드래그` / 하단 경계 더블클릭 | 자유 크기 보드 1px 정밀 이동 / 카드 세로 높이 내용 자동 맞춤 |
+| PC 공간 탭 **우클릭** / 모바일 활성 탭 `⋯` | 작업공간 이름 변경 · 삭제 (마지막 공간 유지 · 메모 보존) |
 | 모바일 헤더 더블 탭 / 목록 아래로 당기기 | 전체화면 집중 편집 확대·복귀 / Pull-to-Refresh 즉시 클라우드 동기화 |
 
 | 환경 변수 (`.env.local` 선택) | 설명 |
@@ -358,28 +478,49 @@ Set-Location android
 
 ---
 
-<a id="verification"></a>
-## ✅ 자동 검증 현황 & 🛠️ 핵심 기술 결정
+<!-- ───────────── 10. 저장소 현황 & Maintainer ───────────── -->
+<a id="insights"></a>
+## 📈 저장소 현황 & Maintainer
 
-| 검증 항목 | 실측 결과 | 비고 |
-| :--- | :---: | :--- |
-| **TypeScript Strict** | **0 errors** | `noUncheckedIndexedAccess` 포함 전체 엄격 검사 |
-| **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
-| **Vitest 단위 · 통합** | **12개 파일 · 82/82 PASS** | 기존 검증 + 원문 순서 보존, 볼트별 장부·v3→v4 이전, 반복 충돌 보호, OFF 대기 취소, 부분 성공·실패 단계 재시도 |
-| **Rust 단위 테스트 (`cargo test`)** | **5/5 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본·미소유 동일 파일 보호, 사라진 파일 재생성 보류, 데일리 링크 1회 삽입 |
-| **Playwright E2E** | **23/23 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 모바일 완료·목록 복귀 원문 보존, 전부 접힌 메모·코드 원문 보존, 세 테마 선택 버튼 대비 |
-| **Windows 릴리스 번들** | **NSIS 3.60 MiB · MSI 5.29 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
-| **Android 릴리스 APK** | **서명 APK 5.56 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` 검증 완료) |
+<div align="center">
 
-- **v0.4.1 검증 한계**: 연결된 Android 기기가 없어 실제 Android IME·시스템 뒤로가기는 미검증입니다. v3 내보내기 이력은 볼트 출처가 없어 보호 상태로 이전하며, 수동 새 사본·강제 덮어쓰기 선택 후 갱신 대상으로 연결합니다.
+<p>
+  <img src="https://img.shields.io/github/languages/top/Alexandros509/MemoDesk?style=flat-square&logo=typescript&logoColor=white&color=3178C6" alt="Top Language" />
+  <img src="https://img.shields.io/github/repo-size/Alexandros509/MemoDesk?style=flat-square&label=Repo%20Size&color=475569" alt="Repository Size" />
+  <img src="https://img.shields.io/github/commit-activity/m/Alexandros509/MemoDesk?style=flat-square&label=Commits%2Fmo&logo=git&logoColor=white&color=0969DA" alt="Monthly Commit Activity" />
+  <a href="https://github.com/Alexandros509/MemoDesk/releases"><img src="https://img.shields.io/github/downloads/Alexandros509/MemoDesk/total?style=flat-square&label=Total%20Downloads&logo=github&color=16A34A" alt="Total Downloads" /></a>
+</p>
 
-- **`client_secret` 없는 데스크톱 Google 로그인**: Tauri WebView의 Google OAuth 차단(`403 disallowed_useragent`)을 피하기 위해 Rust IPv4/IPv6 Dual-Stack Loopback 서버(`http://localhost:<port>`)로 기본 브라우저 인증 후 `signInWithCredential`을 연결해 별도 OAuth 시크릿 없이 동작하게 설계했습니다.
-- **기기별 독립 `SyncPolicy` 분리**: 외형 설정(테마·글꼴)은 클라우드로 공유하되, 동기화 타이밍(포커스 해제·앱 전환·실시간 수신·주기적 배치·완전 수동)은 PC와 모바일의 배터리/네트워크 차이를 고려해 각 기기 로컬에 독립 보관합니다.
-- **단방향 `hasEverHadContent` 2단계 안전망**: 작성 이력이 없는 순수 빈 메모·빈 체크박스(`- [ ] `)만 닫기/삭제 시 보관함·휴지통 없이 즉시 정리하고, 1글자라도 입력했다가 지운 메모는 휴지통으로 보호해 실수 유실을 원천 차단합니다.
-- **프레임리스 창 최대화 &amp; 모바일 키보드 최적화**: PC는 `toggleMaximize()` + `onResized`로 작업표시줄을 보호하고, Android는 카드 `shrink-0` + `autoGrow` + 타이핑 중 상단·FAB 자동 숨김과 키보드 위 슬림 툴바로 작은 화면의 작성 영역을 극대화했습니다.
+<table>
+  <tr>
+    <td align="center" valign="top" width="320">
+      <br />
+      <a href="https://github.com/Alexandros509"><img src="https://img.shields.io/badge/Alexandros509-0969DA?style=for-the-badge&logo=github&logoColor=white" alt="Alexandros509 GitHub" /></a>
+      <br /><br />
+      <b>Maintainer</b>
+      <br />
+      <sub>기획 · Hexagonal 아키텍처 · PC(Tauri) · Android(Capacitor) · 릴리스 관리</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="360">
+      <br />
+      <b>🤝 Contributors</b>
+      <br /><br />
+      <a href="https://github.com/Alexandros509/MemoDesk/graphs/contributors">
+        <img src="https://contrib.rocks/image?repo=Alexandros509/MemoDesk" alt="MemoDesk Contributors" />
+      </a>
+      <br /><br />
+      <sub>이슈 제보 · 버그 리포트 · 문서 개선 PR 언제든 환영합니다.</sub>
+      <br /><br />
+    </td>
+  </tr>
+</table>
+
+</div>
 
 ---
 
+<!-- ───────────── 11. 자주 묻는 질문 (FAQ) ───────────── -->
 <a id="faq"></a>
 ## ❓ 자주 묻는 질문 (FAQ)
 
@@ -387,6 +528,13 @@ Set-Location android
 <summary><b>Windows에서 설치할 때 "Windows의 PC 보호(SmartScreen)" 경고가 뜨는데 안전한가요?</b></summary>
 
 유료 EV 코드 서명 인증서가 없는 개인 오픈소스 앱은 초기 다운로드 수가 적을 때 Windows SmartScreen이 자동으로 경고를 표시합니다. 공식 [GitHub Releases](https://github.com/Alexandros509/MemoDesk/releases/latest)에서 다운로드한 뒤 `SHA256SUMS.txt` 해시 일치 여부를 확인하시고 **추가 정보 → 실행**을 선택해 설치하실 수 있습니다.
+
+</details>
+
+<details>
+<summary><b>Obsidian 볼트를 연결하면 내가 Obsidian에서 다듬어 둔 노트를 MemoDesk가 덮어쓰지 않나요?</b></summary>
+
+덮어쓰지 않습니다. `v0.4.1`에서는 볼트별 로컬 장부(`vaultExportLedger`)와 Rust FIPS SHA-256 해시 비교를 통해 **Obsidian에서 외부 수정·승격된 파일이나 기존 동명 파일의 충돌을 감지하면 반복 자동 실행·재시작 후에도 계속 보호**합니다. 사용자가 직접 **새 사본으로 내보내기** 또는 **강제 덮어쓰기**를 선택할 때만 반영됩니다.
 
 </details>
 
@@ -400,7 +548,14 @@ MemoDesk에는 개발자의 Firebase 키가 들어있지 않으며, 사용자가
 <details>
 <summary><b>PC와 모바일의 동기화 주기를 다르게 설정할 수 있나요?</b></summary>
 
-네! `v0.2.0`부터 동기화 타이밍 설정(포커스 해제 · 앱 전환/종료 · 실시간 자동 수신 · 주기적 배치 · 완전 수동)은 **기기별 로컬에 독립 저장**됩니다. 예를 들어 PC는 *스마트 권장*으로 두고, 휴대폰은 배터리 절약을 위해 *앱 전환 시만* 또는 *완전 수동*으로 따로 운영할 수 있습니다.
+네! 동기화 타이밍 설정(포커스 해제 · 앱 전환/종료 · 실시간 자동 수신 · 주기적 배치 · 완전 수동)은 **기기별 로컬에 독립 저장**됩니다. 예를 들어 PC는 *스마트 권장*으로 두고, 휴대폰은 배터리 절약을 위해 *앱 전환 시만* 또는 *완전 수동*으로 따로 운영할 수 있습니다.
+
+</details>
+
+<details>
+<summary><b>PC에서 메모리를 더 아끼고 싶으면 어떻게 하나요?</b></summary>
+
+상단 **스타일 팝오버 → 저메모리 모드**를 켜고 **지금 재시작해 적용**을 누르면 WebView2 GPU 프로세스와 `backdrop-filter` 블러를 비활성화해 유휴 메모리를 `221.6 → 110.2 MB` 수준으로 절반 가까이 줄일 수 있습니다. *(이 PC 로컬에만 저장)*
 
 </details>
 
@@ -427,32 +582,98 @@ MemoDesk에는 개발자의 Firebase 키가 들어있지 않으며, 사용자가
 
 ---
 
+<!-- ───────────── 12. 데이터 저장 및 보안 정책 ───────────── -->
 <a id="security"></a>
 ## 🔒 데이터 저장 및 보안 정책
 
-- **로컬 저장소**: 작성된 개인 메모는 프로젝트 폴더가 아닌 OS 사용자 영역의 IndexedDB(WebView2 / Android WebView 프로필)에 저장됩니다.
+- **로컬 저장소**: 작성된 개인 메모는 프로젝트 폴더가 아닌 OS 사용자 영역의 IndexedDB(WebView2 / Android WebView 프로필)에 저장되며, PC 저메모리 설정과 Obsidian 볼트 장부는 해당 PC 로컬에만 보관됩니다.
+- **Obsidian 경로 경계**: Rust `obsidian_bridge.rs`가 볼트 루트 기준 정규화 검증으로 경로 탈출(Path Traversal) 및 심볼릭 링크 우회를 차단하고 임시 파일 동기화 후 원자적 교체(`rename`)를 수행합니다.
 - **클라우드 격리**: Firestore [firestore.rules](./firestore.rules)에서 `request.auth != null && request.auth.uid == userId`를 강제해 로그인한 본인 계정 외 접근을 원천 차단합니다.
 - **공개 저장소 보호**: [.gitignore](./.gitignore)로 개인 백업 JSON(`memodesk-backup*.json`), `.env*`, Firebase/Android 서명 키, Tauri 개인키, 빌드 바이너리를 차단하며, [AGENTS.md](./AGENTS.md) 규칙에 따라 모든 `git push` 전 민감정보 스캔 및 사용자 승인을 거칩니다.
 
 ---
 
+<!-- ───────────── 13. 더 알아보기 (3×3 카드형 문서 맵) ───────────── -->
 <a id="docs"></a>
-## 📚 주요 문서 인덱스
+## 📚 더 알아보기 (문서 인덱스)
 
-| 문서 | 설명 |
-| :--- | :--- |
-| [SPEC.md](./SPEC.md) | 최종 제품 기획 · 기술 스택 · Hexagonal 아키텍처 · Phase 1~3 마일스톤 명세 |
-| [FIREBASE_SETUP.md](./FIREBASE_SETUP.md) | Firebase 무료 플랜 Google 로그인 &amp; Firestore 3분 연동 가이드 |
-| [ANDROID_SETUP.md](./ANDROID_SETUP.md) | Android `.apk` 로컬 빌드 · 서명 키 · Firebase SHA-1 등록 · 실기기 동기화 가이드 |
-| [firestore.rules](./firestore.rules) | 본인 UID 전용 Cloud Firestore 보안 규칙 |
-| [CHANGELOG.md](./CHANGELOG.md) | 최신순 변경 이력 · 사용자 피드백 반영 내역 · `/grill-me` 설계 결정(ADR) |
-| [AGENTS.md](./AGENTS.md) | 푸시 전 필수 보안 검수 절차 및 아키텍처·기록 워크스페이스 규칙 |
-| [LICENSE](./LICENSE) | MemoDesk 라이선스 (`PolyForm Noncommercial 1.0.0`) |
-| [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) | 서드파티 오픈소스 라이브러리 및 아이콘 라이선스 고지 |
-| [mockup/figma-kit.html](./mockup/figma-kit.html) | 확정 기준 UI 목업 (shadcn/ui PC + Material 3 Mobile 인터랙티브 프리뷰) |
+<div align="center">
+<table>
+  <tr>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./SPEC.md"><b>🎯 SPEC.md</b></a>
+      <br />
+      <sub>제품 기획 · 기술 스택 · Hexagonal 아키텍처 · Phase 1~3 명세</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./FIREBASE_SETUP.md"><b>🔥 FIREBASE_SETUP.md</b></a>
+      <br />
+      <sub>Firebase 무료 플랜 Google 로그인 &amp; Firestore 3분 연동</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./ANDROID_SETUP.md"><b>🤖 ANDROID_SETUP.md</b></a>
+      <br />
+      <sub>Android <code>.apk</code> 로컬 서명 빌드 · SHA-1 · 실기기 동기화</sub>
+      <br /><br />
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./firestore.rules"><b>🛡️ firestore.rules</b></a>
+      <br />
+      <sub>본인 UID 전용 Cloud Firestore 서버 보안 규칙</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./CHANGELOG.md"><b>📝 CHANGELOG.md</b></a>
+      <br />
+      <sub>버전별 변경 이력 · 피드백 반영 · <code>/grill-me</code> ADR</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./AGENTS.md"><b>🧭 AGENTS.md</b></a>
+      <br />
+      <sub>푸시 전 보안 검수 절차 · 4계층 경계 · 작업 규칙</sub>
+      <br /><br />
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./LICENSE"><b>⚖️ LICENSE</b></a>
+      <br />
+      <sub>PolyForm Noncommercial 1.0.0 라이선스 원문</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./THIRD_PARTY_NOTICES.md"><b>📦 THIRD_PARTY_NOTICES</b></a>
+      <br />
+      <sub>서드파티 오픈소스 라이브러리 및 아이콘 라이선스 고지</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="top" width="260">
+      <br />
+      <a href="./mockup/figma-kit.html"><b>🎨 mockup/figma-kit.html</b></a>
+      <br />
+      <sub>PC shadcn + Mobile Material 3 확정 UI 인터랙티브 목업</sub>
+      <br /><br />
+    </td>
+  </tr>
+</table>
+</div>
 
 ---
 
+<!-- ───────────── 14. 라이선스 & 서드파티 고지 ───────────── -->
 <a id="license"></a>
 ## ⚖️ 라이선스 & 서드파티 고지
 
@@ -461,3 +682,14 @@ MemoDesk 본체 소스 코드는 [**PolyForm Noncommercial License 1.0.0**](./LI
 - ✅ **허용**: 개인·학습·연구·비영리 목적의 무료 사용, 소스 수정, 포크 및 비상업 재배포 *(저작권·출처 고지 `Required Notice: Copyright (c) 2026 Alexandros509 (MemoDesk)` 및 라이선스 원문 유지 필수)*
 - ❌ **금지**: 상업적 이용, 유료 판매, 영리 서비스·사내 상업 제품으로의 재패키징
 - 📦 **서드파티 오픈소스**: React, Tauri, Capacitor, TipTap, Dexie, Zustand, Radix UI, Firebase SDK, Untitled UI Icons 등 포함된 오픈소스 라이브러리 및 아이콘의 라이선스·저작권 고지는 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)에서 확인할 수 있습니다.
+
+<p align="center">
+  <a href="#top">⬆️ 맨 위로 돌아가기</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest">🚀 최신 릴리스 v0.4.2 다운로드</a>
+</p>
+
+<!-- 하단 푸터 배너 (capsule-render · 라이트/다크 자동 전환) -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://capsule-render.vercel.app/api?type=waving&color=0:0284c7,50:1e3a8a,100:0f172a&height=110&section=footer&text=Thanks%20for%20visiting%20MemoDesk&fontSize=20&fontColor=f8fafc&fontAlignY=70" />
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0ea5e9,50:0969da,100:1e3a8a&height=110&section=footer&text=Thanks%20for%20visiting%20MemoDesk&fontSize=20&fontColor=ffffff&fontAlignY=70" width="100%" alt="MemoDesk 하단 푸터 배너" />
+</picture>

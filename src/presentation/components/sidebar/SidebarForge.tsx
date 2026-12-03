@@ -42,6 +42,7 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
   const openMemoInBoard = useMemoDeskStore((s) => s.openMemoInBoard);
   const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
   const archiveMemo = useMemoDeskStore((s) => s.archiveMemo);
+  const unarchiveMemo = useMemoDeskStore((s) => s.unarchiveMemo);
   const trashMemo = useMemoDeskStore((s) => s.trashMemo);
   const restoreMemo = useMemoDeskStore((s) => s.restoreMemo);
   const setPendingPermanentDeleteId = useMemoDeskStore((s) => s.setPendingPermanentDeleteId);
@@ -439,7 +440,7 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                 } ${
                   isSelected
                     ? 'border-[var(--primary)] bg-[var(--ring)]/35'
-                    : isOpen && memo.status === 'active'
+                    : isOpen && memo.status !== 'trashed'
                       ? 'border-[var(--border)] bg-[var(--bg-muted)]'
                       : 'border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-muted)]'
                 }`}
@@ -469,8 +470,11 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                       빈 메모
                     </span>
                   )}
-                  {isOpen && memo.status === 'active' && (
-                    <span className="rounded-full border border-emerald-600/30 bg-emerald-600/10 px-1.5 py-0.2 text-[10px] font-medium text-emerald-600">
+                  {isOpen && memo.status !== 'trashed' && (
+                    <span
+                      data-testid={`sidebar-open-badge-${memo.id}`}
+                      className="rounded-full border border-emerald-600/30 bg-emerald-600/10 px-1.5 py-0.2 text-[10px] font-medium text-emerald-600"
+                    >
                       열림
                     </span>
                   )}
@@ -538,6 +542,8 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                             <Button
                               size="xsIcon"
                               title="보관처리"
+                              aria-label="보관처리"
+                              data-testid={`sidebar-archive-${memo.id}`}
                               onClick={() => void archiveMemo(memo.id)}
                             >
                               <Icon name="archive" size={12} />
@@ -546,12 +552,11 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
                             <Button
                               variant="outline"
                               className="h-5.5 px-2 text-[11px]"
-                              onClick={() => {
-                                void openMemoInBoard(memo.id);
-                                onItemOpened?.();
-                              }}
+                              title="보관 해제해 전체 탭으로 이동"
+                              data-testid={`sidebar-unarchive-${memo.id}`}
+                              onClick={() => void unarchiveMemo(memo.id)}
                             >
-                              열기
+                              보관 해제
                             </Button>
                           )}
                           <Button
