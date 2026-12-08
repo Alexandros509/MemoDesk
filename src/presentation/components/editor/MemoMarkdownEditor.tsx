@@ -6,6 +6,7 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Selection } from '@tiptap/pm/state';
 import { useEffect, useRef } from 'react';
+import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import { markdownToTipTapHtml, tipTapHtmlToMarkdown } from './markdownCodec';
 import { registerEditorSource } from './editorCommit';
 
@@ -48,7 +49,7 @@ export function MemoMarkdownEditor({
   const sourceRef = useRef({ contentMd, restoreFullSource });
   sourceRef.current = { contentMd, restoreFullSource };
 
-  const editor = useEditor({
+  const editor: Editor | null = useEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -68,6 +69,13 @@ export function MemoMarkdownEditor({
     content: markdownToTipTapHtml(contentMd),
     editorProps: {
       handleKeyDown(view, event) {
+        // Only native PC body editing owns Ctrl+T; browsers retain their new-tab shortcut.
+        if (useMemoDeskStore.getState().isDesktopNative && editor && editor.isEditable &&
+          !event.defaultPrevented && !event.isComposing && !view.composing && event.ctrlKey &&
+          !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 't') {
+          if (!event.repeat) editor.commands.toggleStrike();
+          return true;
+        }
         if (event.key !== 'ArrowUp' || event.isComposing || view.composing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !view.state.selection.empty) return false;
         if (!view.endOfTextblock('up')) return false;
         const first = view.coordsAtPos(Selection.atStart(view.state.doc).from);

@@ -1,4 +1,5 @@
 import { useEditorState, type Editor } from '@tiptap/react';
+import { useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import { Button } from '../ui/primitives';
 
 export function StrikethroughButton({
@@ -10,6 +11,7 @@ export function StrikethroughButton({
   size?: 'icon' | 'xsIcon';
   disabled?: boolean;
 }) {
+  const isDesktopNative = useMemoDeskStore((state) => state.isDesktopNative);
   const active = useEditorState({
     editor,
     selector: ({ editor: current }) => current?.isActive('strike') ?? false,
@@ -20,8 +22,9 @@ export function StrikethroughButton({
     <Button
       size={size}
       variant={active ? 'active' : 'ghost'}
-      title="취소선"
+      title={isDesktopNative ? '취소선 (Ctrl+T)' : '취소선'}
       aria-label="취소선"
+      aria-keyshortcuts={isDesktopNative ? 'Control+T' : undefined}
       aria-pressed={active}
       disabled={disabled || !editor || editor.isDestroyed}
       onMouseDown={preserveSelection}
