@@ -119,7 +119,7 @@ export function App() {
   return (
     <div className="h-full w-full overflow-hidden">
       {isMobileViewport ? <MobileM3Shell /> : <DesktopShell />}
-      <AppModals />
+      <AppModals isMobile={isMobileViewport} />
     </div>
   );
 }

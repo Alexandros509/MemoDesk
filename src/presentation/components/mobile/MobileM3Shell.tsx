@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/react';
+import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import {
   getActiveWorkspace,
@@ -30,6 +30,10 @@ interface MobileEditorToolbarProps {
 }
 
 function MobileEditorToolbar({ editor, onExpand, onDone, saving = false, error = '' }: MobileEditorToolbarProps) {
+  const strikeActive = useEditorState({
+    editor,
+    selector: ({ editor: current }) => current?.isActive('strike') ?? false,
+  }) ?? false;
   const preventFocusLoss = (e: { preventDefault: () => void }) => {
     e.preventDefault();
   };
@@ -62,6 +66,19 @@ function MobileEditorToolbar({ editor, onExpand, onDone, saving = false, error =
           onClick={() => editor?.chain().focus().toggleBold().run()}
         >
           <Icon name="bold" size={15} />
+        </Button>
+        <Button
+          size="icon"
+          variant={strikeActive ? 'active' : 'ghost'}
+          title="취소선"
+          aria-label="취소선"
+          aria-pressed={strikeActive}
+          disabled={!editor || saving}
+          onMouseDown={preventFocusLoss}
+          onPointerDown={preventFocusLoss}
+          onClick={() => editor?.chain().focus().toggleStrike().run()}
+        >
+          <span aria-hidden="true" className="text-sm font-semibold line-through">S</span>
         </Button>
         <Button
           size="icon"
@@ -510,7 +527,7 @@ export function MobileM3Shell() {
         {openMemos.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[var(--m3-outline)] py-12 text-xs text-[var(--fg-muted)]">
             <span>이 작업공간에 열린 메모가 없습니다.</span>
-            <Button variant="primary" onClick={() => void createMemo()}>
+            <Button variant="primary" onClick={() => void createMemo().then(setFocusedMemoId)}>
               <Icon name="plus" size={13} /> 새 메모 바로 쓰기
             </Button>
           </div>
@@ -699,7 +716,7 @@ export function MobileM3Shell() {
                 type="button"
                 onClick={() => {
                   setFabOpen(false);
-                  void createMemo({ template: 'blank' });
+                  void createMemo({ template: 'blank' }).then(setFocusedMemoId);
                 }}
                 className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--m3-primary-container)] px-4 text-[13px] font-semibold text-[var(--m3-on-primary-container)] shadow-md"
               >
@@ -709,7 +726,7 @@ export function MobileM3Shell() {
                 type="button"
                 onClick={() => {
                   setFabOpen(false);
-                  void createMemo({ template: 'checklist' });
+                  void createMemo({ template: 'checklist' }).then(setFocusedMemoId);
                 }}
                 className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--m3-primary-container)] px-4 text-[13px] font-semibold text-[var(--m3-on-primary-container)] shadow-md"
               >

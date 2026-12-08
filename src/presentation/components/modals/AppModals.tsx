@@ -22,7 +22,7 @@ import { SyncAccountModal } from './SyncAccountModal';
 import { HelpSettingsModal } from './HelpSettingsModal';
 import { ObsidianSettingsModal } from './ObsidianSettingsModal';
 
-export function AppModals() {
+export function AppModals({ isMobile = false }: { isMobile?: boolean }) {
   const commandOpen = useMemoDeskStore((s) => s.commandOpen);
   const setCommandOpen = useMemoDeskStore((s) => s.setCommandOpen);
   const setSyncModalOpen = useMemoDeskStore((s) => s.setSyncModalOpen);
@@ -128,9 +128,10 @@ export function AppModals() {
               >
                 <Command.Item onSelect={() => { setCommandOpen(false); useMemoDeskStore.getState().setHelpOpen(true); }} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"><Icon name="help" size={14}/>도움말·단축키·태그 설정</Command.Item>
                 <Command.Item
-                  onSelect={() => {
+                  onSelect={async () => {
                     setCommandOpen(false);
-                    void createMemo();
+                    const memoId = await createMemo();
+                    if (isMobile) useMemoDeskStore.getState().setFocusedMemoId(memoId);
                   }}
                   className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 aria-selected:bg-[var(--bg-muted)]"
                 >

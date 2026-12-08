@@ -146,8 +146,9 @@ export function SidebarForge({ isMobile = false, onItemOpened }: SidebarForgePro
               variant="primary"
               size="sm"
               className="h-6 px-2 text-[11px]"
-              onClick={() => {
-                void createMemo();
+              onClick={async () => {
+                const memoId = await createMemo();
+                if (isMobile) useMemoDeskStore.getState().setFocusedMemoId(memoId);
                 onItemOpened?.();
               }}
             >
