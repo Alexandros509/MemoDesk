@@ -1,4 +1,4 @@
-import { useEditorState, type Editor } from '@tiptap/react';
+import type { Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import {
   getActiveWorkspace,
@@ -16,6 +16,7 @@ import { MemoActions } from '../board/MemoActions';
 import { MemoTagSuggestions } from '../board/MemoTagSuggestions';
 import { WorkspaceTab } from '../desktop/WorkspaceTab';
 import { CompositionPendingError, readEditorSource, settleEditorComposition } from '../editor/editorCommit';
+import { StrikethroughButton } from '../editor/StrikethroughButton';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives';
 
 const MOBILE_PLACEHOLDER = '여기를 탭해 바로 작성하세요... (- [ ] 체크박스)';
@@ -30,10 +31,6 @@ interface MobileEditorToolbarProps {
 }
 
 function MobileEditorToolbar({ editor, onExpand, onDone, saving = false, error = '' }: MobileEditorToolbarProps) {
-  const strikeActive = useEditorState({
-    editor,
-    selector: ({ editor: current }) => current?.isActive('strike') ?? false,
-  }) ?? false;
   const preventFocusLoss = (e: { preventDefault: () => void }) => {
     e.preventDefault();
   };
@@ -67,19 +64,7 @@ function MobileEditorToolbar({ editor, onExpand, onDone, saving = false, error =
         >
           <Icon name="bold" size={15} />
         </Button>
-        <Button
-          size="icon"
-          variant={strikeActive ? 'active' : 'ghost'}
-          title="취소선"
-          aria-label="취소선"
-          aria-pressed={strikeActive}
-          disabled={!editor || saving}
-          onMouseDown={preventFocusLoss}
-          onPointerDown={preventFocusLoss}
-          onClick={() => editor?.chain().focus().toggleStrike().run()}
-        >
-          <span aria-hidden="true" className="text-sm font-semibold line-through">S</span>
-        </Button>
+        <StrikethroughButton editor={editor} disabled={saving} />
         <Button
           size="icon"
           variant="ghost"

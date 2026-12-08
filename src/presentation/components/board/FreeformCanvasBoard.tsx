@@ -1,3 +1,4 @@
+import { MemoFormattingControls } from '../editor/MemoFormattingControls';
 import type { Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import {
@@ -369,7 +370,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
 
       {/* Compact Tag + Quick Formatting Footer */}
       <MemoTagSuggestions memo={memo}/>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-500/10 px-2.5 py-1 pr-5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-500/10 px-2.5 py-1 pr-5">
         <div className="flex flex-wrap items-center gap-1">
           {memo.tags.map((tag) => (
             <span
@@ -417,38 +418,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
           )}
         </div>
 
-        <div className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          <Button
-            size="xsIcon"
-            title="굵게 (Ctrl+B)"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              editorRef?.chain().focus().toggleBold().run();
-            }}
-          >
-            <Icon name="bold" size={11} />
-          </Button>
-          <Button
-            size="xsIcon"
-            title="체크리스트 토글"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              editorRef?.chain().focus().toggleTaskList().run();
-            }}
-          >
-            <Icon name="checkSquare" size={11} />
-          </Button>
-          <Button
-            size="xsIcon"
-            title="글머리 목록"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              editorRef?.chain().focus().toggleBulletList().run();
-            }}
-          >
-            <Icon name="list" size={11} />
-          </Button>
-        </div>
+        <MemoFormattingControls editor={editorRef} />
       </div>
 
       {/* Independent Edge & Corner Resize Handles */}
@@ -481,6 +451,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
 }
 
 export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
+  const [focusedEditor, setFocusedEditor] = useState<Editor | null>(null);
   const memos = useMemoDeskStore((s) => s.memos);
   const focusedMemoId = useMemoDeskStore((s) => s.focusedMemoId);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
@@ -644,9 +615,13 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
               memoId={`${focusedMemo.id}-focus`}
               contentMd={focusedMemo.contentMd}
               onChangeMd={(nextMd) => void updateMemo(focusedMemo.id, { contentMd: nextMd })}
+              onEditorReady={setFocusedEditor}
               className="px-6 pb-6"
               autoFocus
             />
+            <div className="flex shrink-0 justify-end border-t border-[var(--border)] px-6 py-2">
+              <MemoFormattingControls editor={focusedEditor} />
+            </div>
           </div>
         </div>
       )}

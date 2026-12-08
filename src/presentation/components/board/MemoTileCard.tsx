@@ -1,3 +1,4 @@
+import { MemoFormattingControls } from '../editor/MemoFormattingControls';
 import { exportLedgerKey } from '@/domain/services/obsidianExport';
 import type { Editor } from '@tiptap/react';
 import { useState, type DragEvent } from 'react';
@@ -258,7 +259,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
 
       {/* Compact Tag + Formatting Footer */}
       <MemoTagSuggestions memo={memo}/>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-500/10 px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-500/10 px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-1">
           {memo.tags.map((tag) => (
             <span
@@ -306,38 +307,7 @@ export function MemoTileCard({ leafId, memo }: MemoTileCardProps) {
           )}
         </div>
 
-        <div className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          <Button
-            size="xsIcon"
-            title="굵게 (Ctrl+B)"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              editorRef?.chain().focus().toggleBold().run();
-            }}
-          >
-            <Icon name="bold" size={12} />
-          </Button>
-          <Button
-            size="xsIcon"
-            title="체크리스트 토글"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              editorRef?.chain().focus().toggleTaskList().run();
-            }}
-          >
-            <Icon name="checkSquare" size={12} />
-          </Button>
-          <Button
-            size="xsIcon"
-            title="글머리 목록"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              editorRef?.chain().focus().toggleBulletList().run();
-            }}
-          >
-            <Icon name="list" size={12} />
-          </Button>
-        </div>
+        <MemoFormattingControls editor={editorRef} />
       </div>
     </div>
   );

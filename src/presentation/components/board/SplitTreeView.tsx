@@ -5,6 +5,8 @@ import { countEmptyLeaves, countLeaves } from '@/domain/services/splitTree';
 import { isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { asMemoId, type LeafId, type SplitId } from '@/domain/value-objects/ids';
 import { MemoMarkdownEditor } from '../editor/MemoMarkdownEditor';
+import type { Editor } from '@tiptap/react';
+import { MemoFormattingControls } from '../editor/MemoFormattingControls';
 import { Icon } from '../icons/UntitledIcons';
 import { Button } from '../ui/primitives';
 import { MemoTileCard } from './MemoTileCard';
@@ -225,6 +227,7 @@ function SplitTreeNode({
 }
 
 export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
+  const [focusedEditor, setFocusedEditor] = useState<Editor | null>(null);
   const focusedMemoId = useMemoDeskStore((s) => s.focusedMemoId);
   const memos = useMemoDeskStore((s) => s.memos);
   const setFocusedMemoId = useMemoDeskStore((s) => s.setFocusedMemoId);
@@ -280,9 +283,13 @@ export function SplitTreeBoard({ layout }: { layout: SplitNode }) {
               contentMd={focusedMemo.contentMd}
               onChangeMd={(nextMd) => void updateMemo(focusedMemo.id, { contentMd: nextMd })}
               onBlurEditor={notifyEditorBlur}
+              onEditorReady={setFocusedEditor}
               className="px-6 pb-6"
               autoFocus
             />
+            <div className="flex shrink-0 justify-end border-t border-[var(--border)] px-6 py-2">
+              <MemoFormattingControls editor={focusedEditor} />
+            </div>
           </div>
         </div>
       )}
