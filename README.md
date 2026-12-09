@@ -13,8 +13,8 @@
 <!-- 타이핑 애니메이션 서브타이틀 (Readme Typing SVG · 라이트/다크 자동 전환) -->
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=58A6FF&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+121%2F121+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" />
-    <img src="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=0969DA&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+121%2F121+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" alt="MemoDesk 핵심 가치 타이핑 배너" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=58A6FF&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+124%2F124+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" />
+    <img src="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=0969DA&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+124%2F124+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" alt="MemoDesk 핵심 가치 타이핑 배너" />
   </picture>
 </p>
 
@@ -26,9 +26,9 @@
   <a href="https://github.com/Alexandros509/MemoDesk/releases"><img src="https://img.shields.io/github/downloads/Alexandros509/MemoDesk/total?style=flat-square&label=Downloads&logo=github&color=16A34A" alt="Total Downloads" /></a>
   <img src="https://img.shields.io/github/last-commit/Alexandros509/MemoDesk?style=flat-square&label=Last%20Commit&logo=git&logoColor=white&color=475569" alt="Last Commit" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_NC_1.0-6366F1?style=flat-square" alt="PolyForm Noncommercial 1.0.0" /></a>
-  <img src="https://img.shields.io/badge/Vitest-84%2F84_PASS-16A34A?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 84/84 PASS" />
+  <img src="https://img.shields.io/badge/Vitest-85%2F85_PASS-16A34A?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 85/85 PASS" />
   <img src="https://img.shields.io/badge/Cargo_Test-5%2F5_PASS-CE422B?style=flat-square&logo=rust&logoColor=white" alt="Rust cargo test 5/5 PASS" />
-  <img src="https://img.shields.io/badge/Playwright_E2E-32%2F32_PASS-059669?style=flat-square" alt="Playwright E2E 32/32 PASS" />
+  <img src="https://img.shields.io/badge/Playwright_E2E-34%2F34_PASS-059669?style=flat-square" alt="Playwright E2E 34/34 PASS" />
 </p>
 
 <!-- 기술 스택 브랜드 배지 (Shields.io + Simple Icons) -->
@@ -61,9 +61,9 @@
 
 <!-- 직접 다운로드 CTA 버튼 -->
 <p>
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.5/MemoDesk_0.4.5_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.5_.exe-0078D4?style=for-the-badge" alt="Windows 다운로드 v0.4.5 .exe" /></a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk_0.4.6_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.6_.exe-0078D4?style=for-the-badge" alt="Windows 다운로드 v0.4.6 .exe" /></a>
   &nbsp;
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.5/MemoDesk-v0.4.5-android.apk"><img src="https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.5_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android 다운로드 v0.4.5 .apk" /></a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk-v0.4.6-android.apk"><img src="https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.6_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android 다운로드 v0.4.6 .apk" /></a>
   &nbsp;
   <a href="https://github.com/Alexandros509/MemoDesk/releases/latest"><img src="https://img.shields.io/badge/%EC%A0%84%EC%B2%B4_%EB%A6%B4%EB%A6%AC%EC%8A%A4-MSI_%C2%B7_SHA256-374151?style=for-the-badge&logo=github&logoColor=white" alt="전체 릴리스 MSI SHA256" /></a>
 </p>
@@ -94,7 +94,7 @@
 <!-- 프로젝트 한눈에 보기 메타 요약 표 -->
 | 🚀 최신 릴리스 | 💻 지원 플랫폼 | 📦 설치 용량 | 🧪 자동 검증 | 🧠 저메모리 실측 |
 | :---: | :---: | :---: | :---: | :---: |
-| **v0.4.5**<br/><sub>2026.12.09</sub> | **Win x64 · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **3.61 MiB** <sub>(NSIS)</sub><br/><sub>APK 5.56 MiB</sub> | **121 / 121 PASS**<br/><sub>Unit 84 · Rust 5 · E2E 32</sub> | **110.2 MB**<br/><sub>GPU ON 대비 -50.3%</sub> |
+| **v0.4.6**<br/><sub>2026.12.09</sub> | **Win x64 · macOS 11+ · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **3.61 MiB** <sub>(NSIS)</sub><br/><sub>APK 5.56 MiB</sub> | **124 / 124 PASS**<br/><sub>Unit 85 · Rust 5 · E2E 34</sub> | **110.2 MB**<br/><sub>GPU ON 대비 -50.3%</sub> |
 
 > [!IMPORTANT]
 > **공식 배포처 및 무결성 확인** — MemoDesk 설치 파일은 반드시 공식 저장소 [**Alexandros509/MemoDesk Releases**](https://github.com/Alexandros509/MemoDesk/releases/latest)에서만 다운로드하세요. 배포 바이너리에는 개발자 키나 개인 데이터가 전혀 포함되지 않으며, 함께 제공되는 `SHA256SUMS.txt`로 파일 변조 여부를 직접 검증할 수 있습니다.
@@ -124,7 +124,7 @@
 
 ### 기존 메모 앱과 무엇이 다른가요?
 
-| 비교 항목 | OS 기본 스티커 메모 | Notion / Obsidian / xTiles | Google Keep | **MemoDesk v0.4.5** |
+| 비교 항목 | OS 기본 스티커 메모 | Notion / Obsidian / xTiles | Google Keep | **MemoDesk v0.4.6** |
 | :--- | :--- | :--- | :--- | :--- |
 | **다중 메모 동시 편집** | 창 난립 (`Alt+Tab` 혼잡) | 탭 전환 / 투클릭 진입 마찰 | 팝업 모달 1개씩만 편집 | **단일 창 분할 + 비겹침 자유 보드 1클릭** |
 | **닫기 시 메모 보존** | 삭제 시 영구 유실 위험 | 문서 트리 탐색 필요 | 보관 처리 별도 클릭 | **닫아도 보관함 자동 유지 · 휴지통 복구** |
@@ -159,7 +159,7 @@
 | **Phase 1** | PC 로컬 코어 (분할·자유 크기 보드, TipTap, Dexie, Tauri 2.0 `.exe`) | ✅ 완료 |
 | **Phase 2** | Google 로그인 (시스템 브라우저 Loopback) + Firestore 기기별 동기화 정책 &amp; 충돌 해결 | ✅ 완료 |
 | **Phase 3** | Capacitor 8 Android `.apk` + 네이티브 Google 로그인 + 키보드 툴바/제스처 + PC/Android 인앱 업데이터 | ✅ 완료 |
-| **v0.3 ~ v0.4.5** | 상시 비겹침 자유 보드 · PC 저메모리 · 상단 고정 · 완료 접기 · **보관됨 유지 열기 & 직방 보관/Undo** · **Obsidian 볼트 브리지 &amp; UTF-8 ZIP** | ✅ 완료 |
+| **v0.3 ~ v0.4.6** | 상시 비겹침 자유 보드 · PC 저메모리 · 상단 고정 · 완료 접기 · **보관됨 유지 열기 & 직방 보관/Undo** · **Obsidian 볼트 브리지 &amp; UTF-8 ZIP** | ✅ 완료 |
 
 ---
 
@@ -307,22 +307,25 @@ MemoDesk/
 <a id="download"></a>
 ## 🚀 다운로드 & 빠른 시작
 
-### 1. 일반 사용자 설치 ([GitHub Releases v0.4.5](https://github.com/Alexandros509/MemoDesk/releases/latest))
+### 1. 일반 사용자 설치 ([GitHub Releases v0.4.6](https://github.com/Alexandros509/MemoDesk/releases/latest))
 
 | 플랫폼 | 권장 파일 | 설치 및 자동 업데이트 안내 |
 | :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | [`MemoDesk_0.4.5_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.5/MemoDesk_0.4.5_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.5_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.5/MemoDesk_0.4.5_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
-| **Android (7.0 이상)** | [`MemoDesk-v0.4.5-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.5/MemoDesk-v0.4.5-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
-| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.5/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
+| **Windows 10/11 (x64)** | [`MemoDesk_0.4.6_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk_0.4.6_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.6_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk_0.4.6_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
+| **macOS 11+ (Apple Silicon · Intel)** | [`MemoDesk_0.4.6_universal.dmg`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk_0.4.6_universal.dmg) | DMG를 열고 앱을 Applications로 복사합니다. App Store 등록 없이 배포하는 Universal 앱이며 ad-hoc 서명만 적용했습니다. Apple 공증이 없어 첫 실행 시 macOS에서 차단될 수 있습니다. |
+| **Android (7.0 이상)** | [`MemoDesk-v0.4.6-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk-v0.4.6-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
+| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
+
+Mac 배포는 `.github/workflows/macos-build.yml`에서 저장소 읽기 권한으로 빌드하고, 업데이트 개인키는 CI로 보내지 않습니다. 내려받은 `.app.tar.gz`를 릴리스 작업 환경에서 서명해 Windows·Mac 공용 `latest.json`으로 배포합니다.
 
 ### 2. 플랫폼별 기능 지원 현황
 
-| 기능 | Windows PC (`.exe`) | Android (`.apk`) | 웹 브라우저 |
+| 기능 | Windows·macOS PC (`.exe` / `.dmg`) | Android (`.apk`) | 웹 브라우저 |
 | :--- | :---: | :---: | :---: |
 | 1클릭 TipTap 편집 · 보관함 · 상단 고정 · 완료 접기 · 복합 필터 | ✅ 완전 지원 | ✅ 완전 지원 | ✅ 완전 지원 |
 | 분할 타일링 &amp; 상시 비겹침 자유 크기 스티커 보드 | ✅ 완전 지원 | 📱 Material 3 1열 스택 | ✅ 반응형 지원 |
 | Obsidian 로컬 볼트 단방향/증분 `.md` 씨앗 브리지 | ✅ Rust 안전 브리지 | 📤 개별 `.md` / ZIP 공유 | 💾 `.md` / ZIP 다운로드 |
-| 시스템 트레이 · 전역 소환(`Ctrl+Alt+M`) · 저메모리 모드 | ✅ 네이티브 | — (모바일) | — |
+| 시스템 트레이·메뉴 막대 · 전역 소환(`Ctrl+Alt+M`) · 저메모리 모드 | ✅ 네이티브 (저메모리는 Windows 전용) | — (모바일) | — |
 | 키보드 슬림 서식 바 · 헤더 더블탭 확대 · Pull-to-Refresh | — (PC 툴바) | ✅ 네이티브 최적화 | ✅ 모바일 뷰포트 |
 | Google 로그인 + 본인 Firebase 기기별 SyncPolicy 동기화 | ✅ Loopback OAuth | ✅ Credential Manager | ✅ 팝업 OAuth |
 | 인앱 1클릭 자동 업데이터 | ✅ Ed25519 자동 재시작 | ✅ 인앱 APK 설치 | — (항상 최신) |
@@ -338,7 +341,7 @@ npm install
 # 2. 웹 개발 실행 (http://localhost:1420)
 npm run dev
 
-# 3. 전체 품질 검증 (TypeScript strict + ESLint 계층 검사 + Vitest 84개 + 프로덕션 빌드)
+# 3. 전체 품질 검증 (TypeScript strict + ESLint 계층 검사 + Vitest 85개 + 프로덕션 빌드)
 npm run verify
 npm run test:e2e
 ```
@@ -434,20 +437,20 @@ Set-Location android
 
 <sub>2회 측정 평균 기준. PC 저메모리 모드 설정은 해당 PC 로컬 `pc_prefs.json`에만 저장되며 클라우드에 동기화되지 않습니다.</sub>
 
-### 2. 자동 검증 현황 &amp; 릴리스 번들 실측 (`v0.4.5`)
+### 2. 자동 검증 현황 &amp; 릴리스 번들 실측 (`v0.4.6`)
 
 | 검증 항목 | 실측 결과 | 비고 |
 | :--- | :---: | :--- |
 | **TypeScript Strict** | **0 errors** | `noUncheckedIndexedAccess` 포함 전체 엄격 검사 |
 | **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
-| **Vitest 단위 · 통합** | **12개 파일 · 84/84 PASS** | 기존 검증 + 보관됨 상태 유지 열기·편집·이동·닫기, 직방 보관/Undo, 명시적 보관 해제, 빈 메모 자동 정리 |
+| **Vitest 단위 · 통합** | **12개 파일 · 85/85 PASS** | 기존 검증 + 보관됨 상태 유지 열기·편집·이동·닫기, 직방 보관/Undo, 명시적 보관 해제, 빈 메모 자동 정리 |
 | **Rust 단위 테스트 (`cargo test`)** | **5/5 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본·미소유 동일 파일 보호, 사라진 파일 재생성 보류, 데일리 링크 1회 삽입 |
-| **Playwright E2E** | **32/32 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 보관됨 유지 열기·직방 보관·Undo·보관 해제, PC 분할·자유 보드·확대 편집 취소선, PC 전용 Ctrl+T DOM 처리·웹 미가로채기, 모바일 새 메모 즉시 편집·하단 취소선 저장·320px 도구 모음, 모바일 원문 보존, 세 테마 대비 |
+| **Playwright E2E** | **34/34 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 보관됨 유지 열기·직방 보관·Undo·보관 해제, PC 분할·자유 보드·확대 편집 취소선, PC 전용 Ctrl+T·Mac ⌘+T DOM 처리·웹 미가로채기, 모바일 새 메모 즉시 편집·하단 취소선 저장·320px 도구 모음, 모바일 원문 보존, 세 테마 대비 |
 | **Windows 릴리스 번들** | **NSIS 3.61 MiB · MSI 5.29 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
 | **Android 릴리스 APK** | **서명 APK 5.56 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` v2 검증 완료) |
 
-- **검증 누적 추이**: `v0.2.0` (`45` tests) → `v0.3.1` (`81` tests) → `v0.4.0` (`93` tests) → `v0.4.1` (`110` tests) → `v0.4.2` (`113/113 PASS`) → `v0.4.3` (`116/116 PASS`) → `v0.4.4` (`118/118 PASS`) → **`v0.4.5` (`121/121 PASS`)**
-- **v0.4.5 검증 한계 (투명 공개)**: Ctrl+T 회귀 검사는 PC 플래그를 모의한 DOM 입력 기준이며, 기존 앱이 실행 중이어서 별도 프로필의 실제 Windows 키 입력 검증은 미실행입니다. 연결된 Android 실기기가 없어 실제 Android IME 조합·시스템 뒤로가기는 미검증입니다. v3 내보내기 이력은 볼트 출처가 없어 보호 상태로 이전하며, 수동 새 사본·강제 덮어쓰기 선택 후 갱신 대상으로 연결합니다.
+- **검증 누적 추이**: `v0.2.0` (`45` tests) → `v0.3.1` (`81` tests) → `v0.4.0` (`93` tests) → `v0.4.1` (`110` tests) → `v0.4.2` (`113/113 PASS`) → `v0.4.3` (`116/116 PASS`) → `v0.4.4` (`118/118 PASS`) → `v0.4.5` (`121/121 PASS`) → **`v0.4.6` (`124/124 PASS`)**
+- **v0.4.6 검증 한계 (투명 공개)**: 단축키 회귀 검사는 Windows·Mac 플래그를 모의한 DOM 입력 기준입니다. Mac GitHub Actions의 Universal 빌드·서명·기본 시작 검사 결과와 별개로 실제 Mac의 키 입력·Dock·볼트 선택·로그인·업데이트 설치는 실기기 미검증입니다. Apple Developer ID 서명·공증은 미적용입니다. 실제 Android IME·시스템 뒤로가기도 연결 기기 부재로 미검증입니다. v3 내보내기 이력은 볼트 출처가 없어 수동 새 사본·강제 덮어쓰기 선택 전까지 보호합니다.
 
 ---
 
@@ -462,7 +465,7 @@ Set-Location android
 | 단축키 / 제스처 | 동작 |
 | :--- | :--- |
 | `Ctrl + K` | 커맨드 팔레트 (메모 검색·열기, 보드 전환, 프리셋, 테마, 동기화, 업데이트 확인) |
-| `Ctrl + T` | PC 앱 본문 취소선 적용·해제 (웹은 새 탭 유지, 하단 취소선 버튼 사용) |
+| `Ctrl + T` | PC 앱 본문 취소선 적용·해제 (Mac은 ⌘+T, 웹은 새 탭 유지·버튼 사용) |
 | `Ctrl + Shift + S` | 지금 클라우드 즉시 동기화 (PC 상단 `동기화` 버튼과 동일) |
 | `Ctrl + Alt + M` | 시스템 트레이에서 MemoDesk 창 전역 소환 / 숨기기 (PC 네이티브) |
 | `F11` / 상단 빈 영역 더블클릭 | 전체화면 전환 / 작업표시줄 유지 창 최대화·복원 (`□` ↔ `❐`) |
@@ -686,7 +689,7 @@ MemoDesk 본체 소스 코드는 [**PolyForm Noncommercial License 1.0.0**](./LI
 
 <p align="center">
   <a href="#top">⬆️ 맨 위로 돌아가기</a> &nbsp;·&nbsp;
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest">🚀 최신 릴리스 v0.4.5 다운로드</a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest">🚀 최신 릴리스 v0.4.6 다운로드</a>
 </p>
 
 <!-- 하단 푸터 배너 (capsule-render · 라이트/다크 자동 전환) -->

@@ -12,6 +12,7 @@ export function StrikethroughButton({
   disabled?: boolean;
 }) {
   const isDesktopNative = useMemoDeskStore((state) => state.isDesktopNative);
+  const isMac = useMemoDeskStore((state) => state.desktopOS === 'macos');
   const active = useEditorState({
     editor,
     selector: ({ editor: current }) => current?.isActive('strike') ?? false,
@@ -22,9 +23,9 @@ export function StrikethroughButton({
     <Button
       size={size}
       variant={active ? 'active' : 'ghost'}
-      title={isDesktopNative ? '취소선 (Ctrl+T)' : '취소선'}
+      title={isDesktopNative ? isMac ? '취소선 (⌘+T)' : '취소선 (Ctrl+T)' : '취소선'}
       aria-label="취소선"
-      aria-keyshortcuts={isDesktopNative ? 'Control+T' : undefined}
+      aria-keyshortcuts={isDesktopNative ? isMac ? 'Meta+T' : 'Control+T' : undefined}
       aria-pressed={active}
       disabled={disabled || !editor || editor.isDestroyed}
       onMouseDown={preserveSelection}

@@ -701,6 +701,28 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect(relaunchCalls).toBe(1);
   });
 
+  it('keeps Windows WebView2 low-memory mode unavailable on macOS without writing runtime preferences', async () => {
+    const setLowMemoryMode = vi.fn();
+    configureMemoDeskPorts({
+      memoRepo: new DexieMemoRepository(db),
+      workspaceRepo: new DexieWorkspaceRepository(db),
+      presetRepo: new DexieLayoutPresetRepository(db),
+      settingsRepo: new DexieSettingsRepository(db),
+      outbox,
+      syncMeta: new DexieSyncMetaAdapter(db),
+      auth: fakeAuth, sync: fakeSync,
+      platform: { ...noopPlatform, isDesktopNative: true, desktopOS: 'macos', setLowMemoryMode },
+      backup: noopBackup, updater: noopUpdater,
+    });
+    await useMemoDeskStore.getState().bootstrap();
+    await outbox.clear();
+    expect(useMemoDeskStore.getState().desktopOS).toBe('macos');
+    expect(useMemoDeskStore.getState().lowMemorySupported).toBe(false);
+    await useMemoDeskStore.getState().setLowMemoryMode(true);
+    expect(setLowMemoryMode).not.toHaveBeenCalled();
+    expect(await outbox.listPending()).toHaveLength(0);
+  });
+
   it('keeps Obsidian vault config device-local, protects externally edited files, and supports copy/force export + pin sync', async () => {
     const db = new MemoDeskDexieDb(`test-obsidian-${Date.now()}-${Math.random()}`);
     const outbox = new DexieOutboxAdapter(db);

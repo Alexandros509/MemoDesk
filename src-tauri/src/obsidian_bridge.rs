@@ -432,7 +432,30 @@ pub fn pick_obsidian_vault_folder() -> Result<Option<String>, String> {
         }
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        // Fixed AppleScript: no user-controlled path or text is interpolated into code.
+        // Catch only the native Cancel error; execution/permission failures stay errors.
+        let script = r#"try
+POSIX path of (choose folder with prompt "Obsidian 볼트 폴더를 선택하세요")
+on error number -128
+return ""
+end try"#;
+        let output = std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", script])
+            .output()
+            .map_err(|err| format!("폴더 선택 창을 열지 못했습니다: {err}"))?;
+        if !output.status.success() {
+            return Err("폴더 선택 창 실행 중 오류가 발생했습니다.".to_string());
+        }
+        let selected = String::from_utf8(output.stdout)
+            .map_err(|_| "폴더 경로를 UTF-8로 읽지 못했습니다.".to_string())?
+            .trim_end_matches(['\r', '\n'])
+            .to_string();
+        Ok((!selected.is_empty()).then_some(selected))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         Ok(None)
     }

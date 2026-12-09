@@ -13,9 +13,11 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 /// Tauri 2 default WebView2 feature flags that must be preserved whenever
 /// `additional_browser_args` is specified (otherwise Tauri's defaults are replaced).
+#[cfg(target_os = "windows")]
 const TAURI_DEFAULT_WV2_FEATURES: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 
+#[cfg(target_os = "windows")]
 const LOW_MEMORY_INIT_SCRIPT: &str =
     "window.__MEMODESK_LOW_MEMORY__ = true; if (document.documentElement) { document.documentElement.setAttribute('data-low-memory', 'true'); }";
 
@@ -71,7 +73,7 @@ fn get_pc_runtime_prefs(
 ) -> PcRuntimePrefsStatus {
     let saved = load_pc_prefs(&app);
     PcRuntimePrefsStatus {
-        low_memory_mode: saved.low_memory_mode,
+        low_memory_mode: cfg!(target_os = "windows") && saved.low_memory_mode,
         active_low_memory_mode: active.0,
     }
 }
@@ -82,6 +84,9 @@ fn set_low_memory_mode(
     active: State<'_, ActiveLowMemoryState>,
     enabled: bool,
 ) -> Result<PcRuntimePrefsStatus, String> {
+    if !cfg!(target_os = "windows") {
+        return Err("저메모리 모드는 Windows WebView2에서만 지원합니다.".to_string());
+    }
     let prefs = PcRuntimePrefsFile {
         low_memory_mode: enabled,
     };
@@ -159,11 +164,11 @@ pub fn run() {
         .setup(|app| {
             // Read device-local PC runtime preferences (never synced to cloud) before creating main window
             let saved_prefs = load_pc_prefs(app.handle());
-            let active_low_memory = saved_prefs.low_memory_mode;
+            let active_low_memory = cfg!(target_os = "windows") && saved_prefs.low_memory_mode;
             app.manage(ActiveLowMemoryState(active_low_memory));
 
             // Create the "main" window programmatically so WebView2 browser args reflect pc_prefs.json
-            let mut win_builder =
+            let win_builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("MemoDesk")
                     .inner_size(1240.0, 820.0)
@@ -173,13 +178,16 @@ pub fn run() {
                     .transparent(false)
                     .center();
 
-            if active_low_memory {
-                win_builder = win_builder
+            #[cfg(target_os = "windows")]
+            let win_builder = if active_low_memory {
+                win_builder
                     .additional_browser_args(&format!(
                         "{TAURI_DEFAULT_WV2_FEATURES} --disable-gpu"
                     ))
-                    .initialization_script(LOW_MEMORY_INIT_SCRIPT);
-            }
+                    .initialization_script(LOW_MEMORY_INIT_SCRIPT)
+            } else {
+                win_builder
+            };
 
             let _main_window = win_builder.build()?;
 
@@ -210,7 +218,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .show_menu_on_left_click(false)
+                .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .tooltip(tray_tooltip)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle" => toggle_main_window(app),
@@ -243,6 +251,12 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running MemoDesk");
+        .build(tauri::generate_context!())
+        .expect("error while building MemoDesk")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show_main_window(_app);
+            }
+        });
 }

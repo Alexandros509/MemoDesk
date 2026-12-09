@@ -10,6 +10,10 @@ src-tauri/gen/schemas/
 *.msi
 *.msix
 *.dmg
+*.app/
+*.app.tar.gz
+*.dSYM/
+macos-dist/
 *.AppImage
 *.apk
 *.aab

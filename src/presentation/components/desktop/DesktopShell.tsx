@@ -38,7 +38,7 @@ export function DesktopShell() {
   const syncPolicy = useMemoDeskStore((s) => s.syncPolicy);
   const conflictCount = useMemoDeskStore((s) => s.conflictQueue.length);
   const availableUpdate = useMemoDeskStore((s) => s.availableUpdate);
-  const isDesktopNative = useMemoDeskStore((s) => s.isDesktopNative);
+  const lowMemorySupported = useMemoDeskStore((s) => s.lowMemorySupported);
   const lowMemoryMode = useMemoDeskStore((s) => s.lowMemoryMode);
   const activeLowMemoryMode = useMemoDeskStore((s) => s.activeLowMemoryMode);
 
@@ -461,7 +461,7 @@ export function DesktopShell() {
                 </p>
               </div>
 
-              {isDesktopNative && (
+              {lowMemorySupported && (
                 <div className="border-t border-[var(--border)] pt-3">
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-semibold text-[var(--fg)]">

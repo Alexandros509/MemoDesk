@@ -16,6 +16,8 @@ function isCapacitorNativeRuntime(): boolean {
 export class TauriOrWebWindowAdapter implements PlatformWindowPort {
   readonly isDesktopNative: boolean = isTauriRuntime();
   readonly isMobileNative: boolean = isCapacitorNativeRuntime();
+  readonly desktopOS: PlatformWindowPort['desktopOS'] = !this.isDesktopNative ? undefined
+    : /mac/i.test(navigator.platform) ? 'macos' : /win/i.test(navigator.platform) ? 'windows' : 'linux';
 
   async startDrag(): Promise<void> {
     if (!this.isDesktopNative) return;

@@ -69,10 +69,13 @@ export function MemoMarkdownEditor({
     content: markdownToTipTapHtml(contentMd),
     editorProps: {
       handleKeyDown(view, event) {
-        // Only native PC body editing owns Ctrl+T; browsers retain their new-tab shortcut.
-        if (useMemoDeskStore.getState().isDesktopNative && editor && editor.isEditable &&
-          !event.defaultPrevented && !event.isComposing && !view.composing && event.ctrlKey &&
-          !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 't') {
+        // Native body editing owns Ctrl+T (macOS: Command+T); browsers retain new tabs.
+        const platform = useMemoDeskStore.getState();
+        const strikeModifier = platform.desktopOS === 'macos'
+          ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+        if (platform.isDesktopNative && editor && editor.isEditable &&
+          !event.defaultPrevented && !event.isComposing && !view.composing && strikeModifier &&
+          !event.shiftKey && !event.altKey && event.key.toLowerCase() === 't') {
           if (!event.repeat) editor.commands.toggleStrike();
           return true;
         }

@@ -118,6 +118,7 @@ export interface PcRuntimePrefs {
 export interface PlatformWindowPort {
   readonly isDesktopNative: boolean;
   readonly isMobileNative: boolean;
+  readonly desktopOS?: 'windows' | 'macos' | 'linux';
   startDrag(): Promise<void>;
   minimize(): Promise<void>;
   toggleMaximize(): Promise<boolean>;

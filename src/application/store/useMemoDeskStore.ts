@@ -198,6 +198,8 @@ export interface MemoDeskState {
   // UI view & native window state
   isDesktopNative: boolean;
   isMobileNative: boolean;
+  desktopOS: PlatformWindowPort['desktopOS'] | null;
+  lowMemorySupported: boolean;
   lowMemoryMode: boolean;
   activeLowMemoryMode: boolean;
   sidebarOpen: boolean;
@@ -734,6 +736,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
     isDesktopNative: false,
     isMobileNative: false,
+    desktopOS: null,
+    lowMemorySupported: false,
     lowMemoryMode: false,
     activeLowMemoryMode: false,
     sidebarOpen: false,
@@ -842,6 +846,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         appVersion: ports.updater.currentVersion,
         isDesktopNative: ports.platform.isDesktopNative,
         isMobileNative: ports.platform.isMobileNative,
+        desktopOS: ports.platform.desktopOS ?? null,
+        lowMemorySupported: ports.platform.isDesktopNative && (ports.platform.desktopOS ?? 'windows') === 'windows',
         lowMemoryMode: pcRuntimePrefs.lowMemoryMode,
         activeLowMemoryMode: pcRuntimePrefs.activeLowMemoryMode,
         isMaximized: initialMaximized,
@@ -3004,7 +3010,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
     setLowMemoryMode: async (enabled) => {
       const ports = requirePorts();
-      if (!ports.platform.isDesktopNative || !ports.platform.setLowMemoryMode) return;
+      if (!get().lowMemorySupported || !ports.platform.setLowMemoryMode) return;
       try {
         const next = await ports.platform.setLowMemoryMode(enabled);
         set({
