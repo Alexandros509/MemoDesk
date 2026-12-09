@@ -13,12 +13,12 @@
 <!-- 타이핑 애니메이션 서브타이틀 (Readme Typing SVG · 라이트/다크 자동 전환) -->
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=58A6FF&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+124%2F124+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" />
-    <img src="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=0969DA&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+124%2F124+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" alt="MemoDesk 핵심 가치 타이핑 배너" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=58A6FF&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;macOS+Universal+%C2%B7+Apple+Silicon+%C2%B7+Intel;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+124%2F124+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" />
+    <img src="https://readme-typing-svg.demolab.com?font=Noto+Sans+KR&weight=700&size=17&duration=2800&pause=1300&color=0969DA&center=true&vCenter=true&width=720&height=42&lines=%ED%95%98%EB%82%98%EC%9D%98+%EC%B0%BD%2C+%EC%97%AC%EB%9F%AC+%EB%A9%94%EB%AA%A8%2C+%ED%95%AD%EC%83%81+%EB%82%A8%EC%95%84+%EC%9E%88%EB%8A%94+%EB%B3%B4%EA%B4%80%ED%95%A8;1%ED%81%B4%EB%A6%AD+%EC%A6%89%EC%8B%9C+%ED%8E%B8%EC%A7%91+%C2%B7+%EB%B6%84%ED%95%A0+%26+%EA%B2%B9%EC%B9%A8+%EC%97%86%EB%8A%94+%EC%9E%90%EC%9C%A0+%EB%B3%B4%EB%93%9C;Obsidian+%EB%B3%BC%ED%8A%B8+%EB%8B%A8%EB%B0%A9%ED%96%A5%C2%B7%EC%A6%9D%EB%B6%84+%EC%97%B0%EB%8F%99+%26+Markdown+ZIP;macOS+Universal+%C2%B7+Apple+Silicon+%C2%B7+Intel;Windows+3.61+MiB+%C2%B7+Android+5.56+MiB+%C2%B7+124%2F124+%EC%9E%90%EB%8F%99+%EA%B2%80%EC%A6%9D" alt="MemoDesk 핵심 가치 타이핑 배너" />
   </picture>
 </p>
 
-*Alt+Tab 창 난립 없이 Windows PC(`.exe`)와 Android(`.apk`)에서 스티커 메모처럼 즉시 쓰고, 기기별 맞춤 동기화 · Obsidian 볼트 연동 · 인앱 자동 업데이트로 안전하게 관리합니다.*
+Alt+Tab 창 난립 없이 Windows(`.exe`)·macOS(`.dmg`)·Android(`.apk`)에서 스티커 메모처럼 즉시 쓰고, 기기별 맞춤 동기화 · Obsidian 볼트 연동 · 인앱 자동 업데이트로 관리합니다. Mac은 Apple Silicon·Intel 공용 Universal 앱을 제공합니다.
 
 <!-- 실시간 저장소 · 품질 검증 배지 (Shields.io + Simple Icons) -->
 <p>
@@ -29,6 +29,7 @@
   <img src="https://img.shields.io/badge/Vitest-85%2F85_PASS-16A34A?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 85/85 PASS" />
   <img src="https://img.shields.io/badge/Cargo_Test-5%2F5_PASS-CE422B?style=flat-square&logo=rust&logoColor=white" alt="Rust cargo test 5/5 PASS" />
   <img src="https://img.shields.io/badge/Playwright_E2E-34%2F34_PASS-059669?style=flat-square" alt="Playwright E2E 34/34 PASS" />
+  <a href="#download"><img src="https://img.shields.io/badge/macOS_11%2B-Universal-374151?style=flat-square" alt="macOS 11 이상 Apple Silicon·Intel 지원" /></a>
 </p>
 
 <!-- 기술 스택 브랜드 배지 (Shields.io + Simple Icons) -->
@@ -63,12 +64,16 @@
 <p>
   <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk_0.4.6_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.6_.exe-0078D4?style=for-the-badge" alt="Windows 다운로드 v0.4.6 .exe" /></a>
   &nbsp;
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk_0.4.6_universal.dmg"><img src="https://img.shields.io/badge/Mac_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.6_.dmg-374151?style=for-the-badge" alt="Mac 다운로드 v0.4.6 .dmg" /></a>
+  &nbsp;
   <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.6/MemoDesk-v0.4.6-android.apk"><img src="https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.6_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android 다운로드 v0.4.6 .apk" /></a>
   &nbsp;
   <a href="https://github.com/Alexandros509/MemoDesk/releases/latest"><img src="https://img.shields.io/badge/%EC%A0%84%EC%B2%B4_%EB%A6%B4%EB%A6%AC%EC%8A%A4-MSI_%C2%B7_SHA256-374151?style=for-the-badge&logo=github&logoColor=white" alt="전체 릴리스 MSI SHA256" /></a>
 </p>
 
-<sub>Windows 10/11 x64 (NSIS 3.61 MiB · MSI 5.29 MiB, Ed25519 1클릭 자동 업데이트) &nbsp;·&nbsp; Android 7.0+ (서명 APK 5.56 MiB, 인앱 업데이터) &nbsp;·&nbsp; <a href="#download">설치 및 SHA-256 무결성 검증 안내</a></sub>
+<sub>Windows 10/11 x64 (NSIS 3.61 MiB · MSI 5.29 MiB, Ed25519 1클릭 자동 업데이트) &nbsp;·&nbsp; macOS 11+ (Universal DMG 10.30 MiB, Apple Silicon·Intel) &nbsp;·&nbsp; Android 7.0+ (서명 APK 5.56 MiB, 인앱 업데이터) &nbsp;·&nbsp; <a href="#download">설치 및 SHA-256 무결성 검증 안내</a></sub>
+
+<p><sub>Mac은 ad-hoc 서명이며 Apple 공증은 미적용입니다. 첫 실행 시 차단될 수 있으며, 실기기 UI 조작은 미검증입니다. <a href="#verification">검증 범위 확인</a></sub></p>
 
 <br/><br/>
 
@@ -94,7 +99,7 @@
 <!-- 프로젝트 한눈에 보기 메타 요약 표 -->
 | 🚀 최신 릴리스 | 💻 지원 플랫폼 | 📦 설치 용량 | 🧪 자동 검증 | 🧠 저메모리 실측 |
 | :---: | :---: | :---: | :---: | :---: |
-| **v0.4.6**<br/><sub>2026.12.09</sub> | **Win x64 · macOS 11+ · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **3.61 MiB** <sub>(NSIS)</sub><br/><sub>APK 5.56 MiB</sub> | **124 / 124 PASS**<br/><sub>Unit 85 · Rust 5 · E2E 34</sub> | **110.2 MB**<br/><sub>GPU ON 대비 -50.3%</sub> |
+| **v0.4.6**<br/><sub>2026.12.09</sub> | **Win x64 · macOS 11+ · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **3.61 MiB** <sub>(NSIS)</sub><br/><sub>Mac DMG 10.30 MiB · APK 5.56 MiB</sub> | **124 / 124 PASS**<br/><sub>Unit 85 · Rust 5 · E2E 34</sub> | **110.2 MB**<br/><sub>GPU ON 대비 -50.3%</sub> |
 
 > [!IMPORTANT]
 > **공식 배포처 및 무결성 확인** — MemoDesk 설치 파일은 반드시 공식 저장소 [**Alexandros509/MemoDesk Releases**](https://github.com/Alexandros509/MemoDesk/releases/latest)에서만 다운로드하세요. 배포 바이너리에는 개발자 키나 개인 데이터가 전혀 포함되지 않으며, 함께 제공되는 `SHA256SUMS.txt`로 파일 변조 여부를 직접 검증할 수 있습니다.
@@ -349,7 +354,7 @@ npm run test:e2e
 **⚡ 더 짧은 길**
 
 - **Firebase 키 없이 UI만 즉시 체험** — 별도 `.env.local` 설정 없이 로컬 IndexedDB + 예시 시드로 바로 실행합니다: `npm run dev`
-- **Rust 네이티브 단위 테스트만 1초 실행** — Obsidian 볼트 경로 탈출 차단·SHA-256 검증만 빠르게 확인합니다: `cargo test --manifest-path src-tauri/Cargo.toml`
+- **Rust 네이티브 단위 테스트만 실행** — Obsidian 볼트 경로 탈출 차단·SHA-256 검증만 빠르게 확인합니다: `cargo test --manifest-path src-tauri/Cargo.toml`
 
 <details>
 <summary><b>Windows 네이티브 <code>.exe</code> / 설치 파일 빌드 (Tauri 2.0)</b></summary>
@@ -363,6 +368,24 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--pass
 npx tauri dev    # 데스크톱 개발 실행
 npx tauri build  # memodesk.exe · NSIS(3.61 MiB) · MSI(5.29 MiB) + .sig 생성
 ```
+
+</details>
+
+<details>
+<summary><b>macOS Universal <code>.app</code> / <code>.dmg</code> 빌드 (Apple Silicon·Intel)</b></summary>
+
+Mac에서 Xcode Command Line Tools·Node.js 22·Rust를 준비한 뒤 실행합니다. Windows에서는 macOS 빌드를 직접 실행하지 않고 [macOS Build 워크플로](./.github/workflows/macos-build.yml)를 사용합니다.
+
+```bash
+npm ci
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npx tauri dev
+npx tauri build --target universal-apple-darwin --bundles app,dmg
+```
+
+설정은 [tauri.macos.conf.json](./src-tauri/tauri.macos.conf.json)을 자동 적용하며, 결과는 `src-tauri/target/universal-apple-darwin/release/bundle/`에 생성됩니다. 현재 설정은 ad-hoc 서명이며 Apple Developer ID 서명·공증을 포함하지 않습니다.
+
+[실제 v0.4.6 CI 결과](https://github.com/Alexandros509/MemoDesk/actions/runs/48251202542)에서 앱 검증·Rust 테스트·Universal 실행 파일·서명·DMG·기본 시작 검사를 확인할 수 있습니다. 실제 Mac 키 입력·볼트 선택·로그인·업데이트 설치 등 UI 조작은 실기기 미검증입니다.
 
 </details>
 
@@ -447,6 +470,7 @@ Set-Location android
 | **Rust 단위 테스트 (`cargo test`)** | **5/5 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본·미소유 동일 파일 보호, 사라진 파일 재생성 보류, 데일리 링크 1회 삽입 |
 | **Playwright E2E** | **34/34 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 보관됨 유지 열기·직방 보관·Undo·보관 해제, PC 분할·자유 보드·확대 편집 취소선, PC 전용 Ctrl+T·Mac ⌘+T DOM 처리·웹 미가로채기, 모바일 새 메모 즉시 편집·하단 취소선 저장·320px 도구 모음, 모바일 원문 보존, 세 테마 대비 |
 | **Windows 릴리스 번들** | **NSIS 3.61 MiB · MSI 5.29 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
+| **macOS Universal 번들** | **DMG 10.30 MiB · 업데이트 10.22 MiB** | [macOS CI](https://github.com/Alexandros509/MemoDesk/actions/runs/48251202542)에서 Apple Silicon·Intel 코드 포함, codesign·DMG 검사, 5초 네이티브 시작 검사 통과. ad-hoc 서명·Apple 공증 미적용, 실기기 UI 미검증 |
 | **Android 릴리스 APK** | **서명 APK 5.56 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` v2 검증 완료) |
 
 - **검증 누적 추이**: `v0.2.0` (`45` tests) → `v0.3.1` (`81` tests) → `v0.4.0` (`93` tests) → `v0.4.1` (`110` tests) → `v0.4.2` (`113/113 PASS`) → `v0.4.3` (`116/116 PASS`) → `v0.4.4` (`118/118 PASS`) → `v0.4.5` (`121/121 PASS`) → **`v0.4.6` (`124/124 PASS`)**

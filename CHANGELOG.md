@@ -7,6 +7,7 @@
 ## 2026-12-09
 
 ### [v0.4.6] macOS 지원·빌드 파이프라인
+- **README 후속 반영**: 상단 소개·macOS 지원 배지·Mac DMG 다운로드 버튼·용량 요약·Mac 로컬/CI 빌드 안내·실제 CI 검증 결과를 보완했다. ad-hoc 서명·Apple 공증 미적용·실기기 UI 미검증 제한을 다운로드 버튼 가까이에도 표시한다. 앱·릴리스 버전은 v0.4.6을 유지한다.
 - **Mac 배포**: Apple Silicon·Intel을 함께 지원하는 Universal 앱과 DMG를 macOS GitHub Actions에서 빌드한다. Mac App Store 등록 없이 배포하며, Apple 개발자 인증서가 제공되지 않아 ad-hoc 서명을 사용한다. Apple 공증은 적용하지 않았다.
 - **운영체제 경계**: Windows WebView2 저메모리 모드는 Mac에서 숨기고 저장 요청도 차단한다. Mac은 ⌘+T로 취소선을 적용하며 브라우저 단축키는 유지한다. Obsidian 볼트 폴더 선택·메뉴 막대의 트레이 메뉴·Dock 창 재열기를 지원한다.
 - **배포 보안**: CI 액션은 커밋 SHA로 고정하고 저장소 읽기 권한만 사용한다. 업데이트 개인키는 CI로 보내지 않고 내려받은 Mac 아카이브에 로컬에서 서명한다. Windows·Android도 같은 버전으로 갱신한다.
