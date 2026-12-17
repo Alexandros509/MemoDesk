@@ -1,4 +1,5 @@
 import type { Memo, TagRule } from '../models/types';
+import { expandMarkdownLineBreaks } from './markdownSpacing';
 
 export const DEFAULT_TAG_RULES: TagRule[] = [
   { tag: '회의', keywords: ['회의', '미팅', 'meeting', '안건'] },
@@ -27,7 +28,7 @@ export function suggestMemoTags(
   knownTags: string[],
   rules = DEFAULT_TAG_RULES,
 ): string[] {
-  const body = memo.contentMd
+  const body = expandMarkdownLineBreaks(memo.contentMd)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`]*`/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ');

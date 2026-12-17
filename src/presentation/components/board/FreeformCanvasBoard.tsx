@@ -7,7 +7,7 @@ import {
 } from '@/application/store/useMemoDeskStore';
 import type { CanvasMemoItem, Memo, Workspace } from '@/domain/models/types';
 import { asMemoId, asWorkspaceId } from '@/domain/value-objects/ids';
-import { projectCanvasToViewport } from '@/domain/services/canvasLayout';
+import { moveCanvasWithResistance, projectCanvasToViewport } from '@/domain/services/canvasLayout';
 import { isMemoOpenable } from '@/domain/services/memoLifecycle';
 import { MemoActions } from './MemoActions';
 import { MemoTagSuggestions } from './MemoTagSuggestions';
@@ -26,9 +26,10 @@ function snapValue(val: number, disableSnap: boolean): number {
 interface CanvasMemoCardProps {
   item: CanvasMemoItem;
   memo: Memo;
+  visibleItems: CanvasMemoItem[];
 }
 
-function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
+function CanvasMemoCard({ item, memo, visibleItems }: CanvasMemoCardProps) {
   const updateMemo = useMemoDeskStore((s) => s.updateMemo);
   const togglePinMemo = useMemoDeskStore((s) => s.togglePinMemo);
   const archiveMemo = useMemoDeskStore((s) => s.archiveMemo);
@@ -70,7 +71,15 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
     const snapshot = (
       stateBefore.workspaces.find((ws) => ws.id === stateBefore.activeWorkspaceId)?.canvasItems ?? []
     ).map((i) => ({ ...i }));
+    const visibleSnapshot = visibleItems.map(i => ({ ...i }));
+    const canonicalById = new Map(snapshot.map(i => [i.memoId, i]));
+    const viewportAdjusted = visibleSnapshot.some(i => {
+      const canonical = canonicalById.get(i.memoId);
+      return !canonical || canonical.x !== i.x || canonical.y !== i.y || canonical.width !== i.width;
+    });
+    const gap = stateBefore.settings.tileGap + 4;
     let highlightedDrop: HTMLElement | null = null;
+    let pushActivated = false;
 
     const clearDropHighlight = () => {
       if (highlightedDrop) {
@@ -82,11 +91,19 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
     const onMove = (ev: globalThis.PointerEvent) => {
       const dx = ev.clientX - startClientX;
       const dy = ev.clientY - startClientY;
-      moveCanvasMemo(
+      // Resist the on-screen arrangement too, without saving viewport-only
+      // positions of untouched cards back over their preferred wide layout.
+      const x = snapValue(originX + dx, ev.altKey), y = snapValue(originY + dy, ev.altKey);
+      const visibleMove = viewportAdjusted
+        ? moveCanvasWithResistance(visibleSnapshot, memo.id, x, y, gap, pushActivated) : null;
+      const position = visibleMove?.items.find(i => i.memoId === memo.id);
+      pushActivated = moveCanvasMemo(
         memo.id,
-        snapValue(originX + dx, ev.altKey),
-        snapValue(originY + dy, ev.altKey),
+        position?.x ?? x,
+        position?.y ?? y,
         snapshot,
+        visibleMove?.pushActivated ?? pushActivated,
+        !viewportAdjusted, // Only visible contact may activate pushing in a fitted view.
       );
       const hoveredDrop = document
         .elementFromPoint(ev.clientX, ev.clientY)
@@ -253,7 +270,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
 
         <div
           data-color={memo.color}
-          className="memo-surface pointer-events-none absolute top-1/2 right-1.5 z-10 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 opacity-0 shadow-[-10px_0_12px_-4px_rgba(15,23,42,0.08)] transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+          className="memo-surface pointer-events-none absolute top-1/2 right-1.5 z-10 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
         >
           <Button
             size="xsIcon"
@@ -353,7 +370,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
         aria-label="메모 제목"
         onChange={(e) => void updateMemo(memo.id, { title: e.target.value })}
         onBlur={notifyEditorBlur}
-        className="w-full shrink-0 border-none bg-transparent px-3 pt-1 pb-0.5 font-semibold tracking-tight text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] placeholder:opacity-55"
+        className="w-full shrink-0 border-none bg-transparent px-3 pt-1 pb-0.5 font-semibold tracking-tight text-[var(--fg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] placeholder:text-[var(--fg-muted)] placeholder:opacity-55"
         style={{ fontSize: 'calc(var(--md-font-size) + 1.5px)' }}
       />
 
@@ -405,7 +422,7 @@ function CanvasMemoCard({ item, memo }: CanvasMemoCardProps) {
                 }
               }}
               placeholder="태그..."
-              className="h-4.5 w-18 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1 text-[10.5px] text-[var(--fg)] outline-none"
+              className="h-4.5 w-18 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1 text-[10.5px] text-[var(--fg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
             />
           ) : (
             <button
@@ -542,7 +559,7 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
             items.map((item) => {
               const memo = memos[item.memoId];
               if (!memo) return null;
-              return <CanvasMemoCard key={item.memoId} item={item} memo={memo} />;
+              return <CanvasMemoCard key={item.memoId} item={item} memo={memo} visibleItems={items} />;
             })
           )}
         </div>
@@ -608,7 +625,7 @@ export function FreeformCanvasBoard({ workspace }: { workspace: Workspace }) {
               value={focusedMemo.title}
               placeholder="제목"
               onChange={(e) => void updateMemo(focusedMemo.id, { title: e.target.value })}
-              className="w-full shrink-0 border-none bg-transparent px-6 pt-4 pb-1 text-xl font-semibold text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+              className="w-full shrink-0 border-none bg-transparent px-6 pt-4 pb-1 text-xl font-semibold text-[var(--fg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] placeholder:text-[var(--fg-muted)]"
             />
             <MemoChecklistBody
               logicalMemoId={`focus-${focusedMemo.id}`}

@@ -32,6 +32,9 @@ describe('feedback layout contracts', () => {
   });
 });
 describe('local tag recommendations', () => {
+  it('never recommends HTML spacing tag names introduced by editor hard breaks', () => {
+    expect(suggestMemoTags({ title: '', contentMd: 'first<br><br>last\n\n<p></p>', tags: [] }, ['br'], [])).toEqual([]);
+  });
   it('uses registered aliases and existing tags without changing memo tags', () => {
     const memo={title:'오후 미팅',contentMd:'개발 일정 논의',tags:['개발']};
     expect(suggestMemoTags(memo,['회의','개발'])).toEqual(['회의']);

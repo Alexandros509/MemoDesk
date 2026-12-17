@@ -227,6 +227,13 @@ describe('Obsidian seed export, daily link insertion, auto-rules, and pure ZIP b
 
 
 describe('v0.4.1 source-preserving checklist projection', () => {
+  it('shows stored hard breaks as readable completed labels without changing the source line', () => {
+    const source = '- [x] first<br>last<br>';
+    const part = partitionCompletedChecklist(source);
+    expect(part.completedItems[0]!.text).toBe('first\nlast');
+    expect(part.completedItems[0]!.rawLine).toBe(source);
+    expect(recombinePartitionedMarkdown(part.activeMd, part)).toBe(source);
+  });
   it('keeps completed tasks at original boundaries through edits, inserts, deletes, and unchecking', () => {
     const source = '- [ ] A\n- [x] B\n- [ ] C';
     const part = partitionCompletedChecklist(source);

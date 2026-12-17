@@ -23,6 +23,21 @@ describe('memoLifecycle domain service', () => {
     expect(extractPlainText(md)).toBe('회의록\n인용 문장\n핵심 삭제됨 기능 SPEC 확인\n링크\n2*3*4 # 일반태그');
   });
 
+  it('shows preserved spacing as line breaks in previews without stripping literal HTML in code or escaped text', () => {
+    expect(extractPlainText('first<br><br>last\n\n<p></p>')).toBe('first\n\nlast');
+    expect(extractPlainText('`<br>` and \\<p>\\</p>')).toBe('<br> and <p></p>');
+    for (const code of ['```html\n<br>\n<p></p>\n```', '~~~html\n<br>\n<p></p>\n~~~', '```\n<br>\n<p></p>']) {
+      expect(extractPlainText(code)).toContain('<br>');
+      expect(extractPlainText(code)).toContain('<p></p>');
+    }
+  });
+
+  it('still treats a note containing only preserved empty paragraphs as blank', () => {
+    const memo = createNewMemo({ contentMd: '<p></p>\n\n<p></p>\n\n<br>', originWorkspaceId: ws, deviceId: device });
+    expect(memo.plainText).toBe('');
+    expect(isStrictlyEmptyMemo(memo)).toBe(true);
+  });
+
   it('transitions active -> archived -> trashed -> restored while preserving color and incrementing revision', () => {
     const m0 = createNewMemo({
       title: '아이디어',

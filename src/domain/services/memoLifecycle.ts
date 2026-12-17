@@ -1,4 +1,5 @@
 import type { Memo, MemoColor, SidebarTab, SortMode } from '../models/types';
+import { expandMarkdownLineBreaks } from './markdownSpacing';
 import {
   asRevision,
   createMemoId,
@@ -8,7 +9,7 @@ import {
 } from '../value-objects/ids';
 
 export function extractPlainText(contentMd: string): string {
-  return contentMd
+  return expandMarkdownLineBreaks(contentMd)
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^>\s?/gm, '')
     .replace(/^\s*[-*_]{3,}\s*$/gm, '')
@@ -37,7 +38,7 @@ export interface CreateMemoInput {
 }
 
 export function isEmptyOrBlankChecklistMd(contentMd: string): boolean {
-  const trimmed = contentMd.trim();
+  const trimmed = expandMarkdownLineBreaks(contentMd).trim();
   if (trimmed.length === 0) return true;
   const lines = trimmed
     .split(/\r?\n/)

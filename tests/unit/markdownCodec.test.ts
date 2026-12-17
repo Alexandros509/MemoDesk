@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { markdownToTipTapHtml } from '@/presentation/components/editor/markdownCodec';
 
 describe('markdownCodec GFM -> TipTap HTML conversion', () => {
+  it('keeps explicit empty paragraphs and trailing hard breaks when parsing stored Markdown', () => {
+    const html = markdownToTipTapHtml('<p></p>\n\nfirst<br><br>last<br>\n\n<p></p>');
+    expect(html.match(/<p><\/p>/g)).toHaveLength(2);
+    expect(html).toContain('first<br><br>last<br>');
+  });
+
   it('converts strikethrough, horizontal rules, multi-paragraph blockquotes, and nested lists cleanly', () => {
     const md = [
       '일반 문단과 ~~취소선~~ 그리고 **굵게**',

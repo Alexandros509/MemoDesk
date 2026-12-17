@@ -9,6 +9,7 @@ import {
   packCanvasPreservingSizes,
   packMasonryCanvasItems,
   resolveCanvasOverlaps,
+  moveCanvasWithResistance,
   updateCanvasItemGeometry,
 } from '@/domain/services/canvasLayout';
 import { asDeviceId, asMemoId, asRevision, asWorkspaceId } from '@/domain/value-objects/ids';
@@ -32,6 +33,67 @@ function makeMemo(id: string, contentMd: string): Memo {
 }
 
 describe('canvasLayout pure domain service', () => {
+  const movingId = asMemoId('moving'), neighborId = asMemoId('neighbor');
+  const contactLayout = () => [
+    { memoId: movingId, x: 20, y: 20, width: 240, height: 200, zIndex: 1 },
+    { memoId: neighborId, x: 280, y: 20, width: 240, height: 200, zIndex: 2 },
+    { memoId: asMemoId('distant'), x: 20, y: 400, width: 240, height: 180, zIndex: 3 },
+  ];
+
+  it('resists shallow contact while preserving every neighbor and card size', () => {
+    const base = contactLayout();
+    const result = moveCanvasWithResistance(base, movingId, 40, 20);
+    expect(result.pushActivated).toBe(false);
+    expect(result.items[0]).toEqual({ ...base[0], x: 28 });
+    expect(result.items.slice(1)).toEqual(base.slice(1));
+    expect(base[0]!.x).toBe(20);
+  });
+
+  it('requires deeper contact to push and keeps the push phase latched until the gesture ends', () => {
+    const base = contactLayout();
+    const deep = moveCanvasWithResistance(base, movingId, 88, 20);
+    expect(deep.pushActivated).toBe(true);
+    expect(deep.items[0]!.x).toBe(88);
+    expect(deep.items[1]!.x).toBe(340);
+    expect(deep.items[2]).toEqual(base[2]);
+    const back = moveCanvasWithResistance(base, movingId, 40, 20, 12, deep.pushActivated);
+    expect(back.pushActivated).toBe(true);
+    expect(back.items[1]!.x).toBe(292);
+    const nextGesture = moveCanvasWithResistance(base, movingId, 40, 20);
+    expect(nextGesture.items[1]).toEqual(base[1]);
+  });
+
+  it('resists vertical edge and corner contact without moving neighboring cards', () => {
+    const [a, b] = contactLayout();
+    const base = [a!, { ...b!, x: 20, y: 240 }];
+    const vertical = moveCanvasWithResistance(base, movingId, 20, 40);
+    expect(vertical.pushActivated).toBe(false);
+    expect(vertical.items[0]!.y).toBe(28);
+    expect(vertical.items[1]).toEqual(base[1]);
+    const corner = moveCanvasWithResistance(contactLayout(), movingId, 40, 200);
+    expect(corner.pushActivated).toBe(false);
+    expect(corner.items[1]).toEqual(contactLayout()[1]);
+  });
+
+  it('does not start pushing unseen canonical neighbors when the visible pass has not activated pushing', () => {
+    const base = [
+      { memoId: movingId, x: 20, y: 20, width: 900, height: 200, zIndex: 1 },
+      { memoId: neighborId, x: 932, y: 20, width: 280, height: 200, zIndex: 2 },
+    ];
+    const result = moveCanvasWithResistance(base, movingId, 56, 20, 12, false, false);
+    expect(result.pushActivated).toBe(false);
+    expect(result.items[1]).toEqual(base[1]);
+    expect(result.items[0]!.x).toBe(20);
+  });
+
+  it('estimates hardbreak-separated notes at the same height as newline-separated notes', () => {
+    const lines = Array.from({ length: 20 }, () => 'x');
+    expect(estimateNaturalMemoHeight(makeMemo('html', lines.join('<br>')), 280))
+      .toBe(estimateNaturalMemoHeight(makeMemo('plain', lines.join('\n')), 280));
+    expect(estimateNaturalMemoHeight(makeMemo('literal', '`<br>`'), 280))
+      .toBe(estimateNaturalMemoHeight(makeMemo('short', 'short'), 280));
+  });
+
   it('estimates taller natural heights for longer notes than compact short notes', () => {
     const shortMemo = makeMemo('m-short', '짧은 한 줄 메모');
     const longMemo = makeMemo(

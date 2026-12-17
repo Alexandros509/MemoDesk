@@ -66,6 +66,7 @@ import {
   packMasonryCanvasItems,
   removeCanvasItem,
   resolveCanvasOverlaps,
+  moveCanvasWithResistance,
   updateCanvasItemGeometry,
 } from '@/domain/services/canvasLayout';
 import {
@@ -288,7 +289,7 @@ export interface MemoDeskState {
 
   // Split tree & freeform variable-size canvas layouts
   setWorkspaceViewMode: (mode: BoardViewMode, boardWidth?: number) => Promise<void>;
-  moveCanvasMemo: (memoId: MemoId, x: number, y: number, baseItems?: CanvasMemoItem[]) => void;
+  moveCanvasMemo: (memoId: MemoId, x: number, y: number, baseItems?: CanvasMemoItem[], pushActivated?: boolean, canStartPush?: boolean) => boolean;
   resizeCanvasMemo: (memoId: MemoId, width: number, height: number, baseItems?: CanvasMemoItem[]) => void;
   restoreCanvasItems: (items: CanvasMemoItem[]) => void;
   bringCanvasMemoToFront: (memoId: MemoId) => void;
@@ -2072,17 +2073,17 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       );
     },
 
-    moveCanvasMemo: (memoId, x, y, baseItems) => {
+    moveCanvasMemo: (memoId, x, y, baseItems, pushActivated = false, canStartPush = true) => {
       const { activeWorkspaceId, workspaces, settings } = get();
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
       const source = baseItems ?? activeWs?.canvasItems;
-      if (!activeWs || !source) return;
-      const moved = updateCanvasItemGeometry(source, memoId, { x, y });
-      const nextItems = resolveCanvasOverlaps(moved, undefined, settings.tileGap + 4, memoId);
-      const updatedWs: Workspace = { ...activeWs, canvasItems: nextItems, updatedAt: Date.now() };
+      if (!activeWs || !source) return pushActivated;
+      const result = moveCanvasWithResistance(source, memoId, x, y, settings.tileGap + 4, pushActivated, canStartPush);
+      const updatedWs: Workspace = { ...activeWs, canvasItems: result.items, updatedAt: Date.now() };
       set((s) => ({
         workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
       }));
+      return result.pushActivated;
     },
 
     resizeCanvasMemo: (memoId, width, height, baseItems) => {

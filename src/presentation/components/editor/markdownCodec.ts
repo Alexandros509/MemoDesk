@@ -130,7 +130,9 @@ function inlineNodeToMarkdown(node: ChildNode): string {
       return href ? `[${children || href}](${href})` : children;
     }
     case 'br':
-      return '\n';
+      // Literal Markdown newlines can merge into a paragraph boundary or vanish
+      // at EOF. An inline HTML break preserves even consecutive/trailing breaks.
+      return '<br>';
     default:
       return children;
   }
@@ -193,7 +195,10 @@ function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
   if (tag === 'h3') return `### ${Array.from(el.childNodes).map(inlineNodeToMarkdown).join('').trim()}`;
 
   if (tag === 'p') {
-    return escapeLeadingBlockSyntax(Array.from(el.childNodes).map(inlineNodeToMarkdown).join(''));
+    const text = escapeLeadingBlockSyntax(Array.from(el.childNodes).map(inlineNodeToMarkdown).join(''));
+    // Markdown ignores surplus blank lines; keep intentional empty paragraphs
+    // explicitly so reopening the editor recreates their exact number/location.
+    return text || '<p></p>';
   }
 
   if (tag === 'hr') {
@@ -257,7 +262,9 @@ export function tipTapHtmlToMarkdown(html: string): string {
   if (typeof DOMParser === 'undefined') return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const blocks = Array.from(doc.body.childNodes)
-    .map((node) => blockNodeToMarkdown(node, ''))
-    .filter((chunk, idx, arr) => chunk.length > 0 || (idx > 0 && idx < arr.length - 1));
-  return blocks.join('\n\n').replace(/\n{3,}/g, '\n\n').trimEnd();
+    .filter((node) => node.nodeType === 1 || Boolean(node.textContent?.trim()))
+    .map((node) => blockNodeToMarkdown(node, ''));
+  if (blocks.length === 1 && blocks[0] === '<p></p>') return '';
+  // Never normalize document-wide whitespace: it also belongs to code blocks.
+  return blocks.join('\n\n');
 }

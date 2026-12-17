@@ -1,6 +1,7 @@
 import type { CanvasMemoItem, Memo } from '../models/types';
 import type { MemoId } from '../value-objects/ids';
 import { isMemoOpenable } from './memoLifecycle';
+import { expandMarkdownLineBreaks } from './markdownSpacing';
 
 export const MIN_CARD_WIDTH = 200;
 export const MAX_CARD_WIDTH = 960;
@@ -8,6 +9,7 @@ export const MIN_CARD_HEIGHT = 124;
 export const MAX_CARD_HEIGHT = 900;
 export const DEFAULT_CARD_WIDTH = 280;
 export const CANVAS_PADDING = 14;
+export const CANVAS_PUSH_RESISTANCE = 24;
 
 export function clampCardGeometry(
   geom: Pick<CanvasMemoItem, 'x' | 'y' | 'width' | 'height'>,
@@ -26,7 +28,7 @@ export function clampCardGeometry(
  */
 export function estimateNaturalMemoHeight(memo: Memo, cardWidth: number = DEFAULT_CARD_WIDTH): number {
   const effectiveCharsPerLine = Math.max(16, Math.floor((cardWidth - 36) / 11));
-  const rawLines = (memo.contentMd || '').replace(/\r\n/g, '\n').split('\n');
+  const rawLines = expandMarkdownLineBreaks((memo.contentMd || '').replace(/\r\n/g, '\n')).split('\n');
   let visualLines = 0;
   for (const line of rawLines) {
     visualLines += Math.max(1, Math.ceil(line.length / effectiveCharsPerLine));
@@ -244,6 +246,27 @@ export function removeCanvasItem(items: CanvasMemoItem[] | undefined, memoId: Me
   return items.filter((item) => item.memoId !== memoId);
 }
 
+function closestFreeCanvasPosition(
+  item: CanvasMemoItem,
+  obstacles: CanvasMemoItem[],
+  gap: number,
+  right = Infinity,
+  preferred = item,
+): CanvasMemoItem {
+  if (!obstacles.some(other => rectsOverlap(item, other, gap))) return item;
+  const xs = new Set([item.x, CANVAS_PADDING, ...obstacles.flatMap(other => [other.x + other.width + gap, other.x - item.width - gap])]);
+  const ys = new Set([item.y, CANVAS_PADDING, ...obstacles.flatMap(other => [other.y + other.height + gap, other.y - item.height - gap])]);
+  const candidates: CanvasMemoItem[] = [];
+  for (const x of xs) for (const y of ys) {
+    const candidate = { ...item, x, y };
+    if (x < 0 || y < 0 || x + item.width > right || obstacles.some(other => rectsOverlap(candidate, other, gap))) continue;
+    candidates.push(candidate);
+  }
+  candidates.sort((a, b) =>
+    (Math.abs(a.x - preferred.x) + Math.abs(a.y - preferred.y)) - (Math.abs(b.x - preferred.x) + Math.abs(b.y - preferred.y)) || a.y - b.y || a.x - b.x);
+  return candidates[0] ?? { ...item, x: CANVAS_PADDING, y: Math.max(CANVAS_PADDING, ...obstacles.map(other => other.y + other.height + gap)) };
+}
+
 /** Keep unaffected geometry. Reposition only overflowing/overlapping cards, with optional priority anchor. */
 export function resolveCanvasOverlaps(
   items: CanvasMemoItem[],
@@ -264,24 +287,43 @@ export function resolveCanvasOverlaps(
     a.memoId.localeCompare(b.memoId));
   for (const original of ordered) {
     const width = bounded ? Math.min(original.width, Math.max(1, right - CANVAS_PADDING)) : original.width;
-    let next = { ...original, width, x: bounded ? Math.max(0, Math.min(original.x, right - width)) : original.x };
-    if (settled.some(item => rectsOverlap(next, item, gap))) {
-      const xs = [next.x, CANVAS_PADDING, ...settled.flatMap(item => [item.x + item.width + gap, item.x - width - gap])];
-      const ys = [next.y, CANVAS_PADDING, ...settled.flatMap(item => [item.y + item.height + gap, item.y - next.height - gap])];
-      const candidates: CanvasMemoItem[] = [];
-      for (const x of xs) for (const y of ys) {
-        const candidate = { ...next, x, y };
-        if (x < 0 || y < 0 || (bounded && !fits(candidate)) || settled.some(item => rectsOverlap(candidate, item, gap))) continue;
-        candidates.push(candidate);
-      }
-      candidates.sort((a, b) =>
-        (Math.abs(a.x - original.x) + Math.abs(a.y - original.y)) - (Math.abs(b.x - original.x) + Math.abs(b.y - original.y)) || a.y - b.y || a.x - b.x);
-      next = candidates[0] ?? { ...next, x: CANVAS_PADDING, y: Math.max(CANVAS_PADDING, ...settled.map(item => item.y + item.height + gap)) };
-    }
+    const next = closestFreeCanvasPosition(
+      { ...original, width, x: bounded ? Math.max(0, Math.min(original.x, right - width)) : original.x },
+      settled, gap, right, original,
+    );
     settled.push(next);
   }
   const byId = new Map(settled.map(item => [item.memoId, item]));
   return items.map(item => byId.get(item.memoId)!);
+}
+
+/** Shallow contact holds neighbors still. Deeper intent enables pushing for this gesture. */
+export function moveCanvasWithResistance(
+  items: CanvasMemoItem[],
+  memoId: MemoId,
+  x: number,
+  y: number,
+  gap = 12,
+  pushActivated = false,
+  canStartPush = true,
+): { items: CanvasMemoItem[]; pushActivated: boolean } {
+  const moved = updateCanvasItemGeometry(items, memoId, { x, y });
+  const active = moved.find(item => item.memoId === memoId);
+  if (!active) return { items, pushActivated };
+  const neighbors = moved.filter(item => item.memoId !== memoId);
+  const collisions = neighbors.filter(other => rectsOverlap(active, other, gap));
+  if (collisions.length === 0) return { items: moved, pushActivated };
+  const deepContact = collisions.some(other => Math.min(
+    active.x + active.width + gap - other.x,
+    other.x + other.width + gap - active.x,
+    active.y + active.height + gap - other.y,
+    other.y + other.height + gap - active.y,
+  ) > CANVAS_PUSH_RESISTANCE);
+  if (pushActivated || (canStartPush && deepContact)) {
+    return { items: resolveCanvasOverlaps(moved, undefined, gap, memoId), pushActivated: true };
+  }
+  const held = closestFreeCanvasPosition(active, neighbors, gap);
+  return { items: moved.map(item => item.memoId === memoId ? held : item), pushActivated: false };
 }
 
 /** Auto-arrange cards cleanly without gaps or overlaps while preserving every card's custom width and height. */

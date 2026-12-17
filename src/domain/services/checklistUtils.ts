@@ -1,3 +1,5 @@
+import { expandMarkdownLineBreaks } from './markdownSpacing';
+
 export interface CompletedChecklistItem {
   /** Index of the completed item within the returned completedItems array */
   completedIndex: number;
@@ -49,7 +51,7 @@ export function partitionCompletedChecklist(contentMd: string): PartitionedCheck
         completedItems.push({
           completedIndex: completedItems.length,
           lineIndex: i,
-          text: (match[2] ?? '').trim(),
+          text: expandMarkdownLineBreaks(match[2] ?? '').trim(),
           rawLine: line,
         });
         continue;
