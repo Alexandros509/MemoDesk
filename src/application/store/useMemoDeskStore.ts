@@ -2036,7 +2036,18 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
     setWorkspaceViewMode: async (mode, boardWidth) => {
       const ports = requirePorts();
+      const requestedWorkspaceId = get().activeWorkspaceId;
+      const outgoing = get().workspaces.find(ws => ws.id === requestedWorkspaceId);
+      if (!outgoing) return;
+      try {
+        // The new board must never become visible before its memo writes finish.
+        await Promise.all(getOpenMemoIdsForWorkspace(outgoing).map(id => get().flushMemoSave(id)));
+      } catch (error) {
+        showToast(`저장 실패로 보드를 전환하지 못했습니다. ${String(error)}`);
+        return;
+      }
       const { activeWorkspaceId, workspaces, memos, settings } = get();
+      if (activeWorkspaceId !== requestedWorkspaceId) return;
       const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
       if (!activeWs) return;
 
@@ -2059,12 +2070,17 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         updatedAt: Date.now(),
       };
 
+      try {
+        await ports.workspaceRepo.commitChanges({ workspaces: [updatedWs],
+          operations: [{ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' }] });
+      } catch (error) {
+        showToast(`저장 실패로 보드를 전환하지 못했습니다. ${String(error)}`);
+        return;
+      }
       set((s) => ({
         workspaces: s.workspaces.map((w) => (w.id === updatedWs.id ? updatedWs : w)),
         syncStatus: 'local',
       }));
-      await ports.workspaceRepo.upsert(updatedWs);
-      await ports.outbox.enqueue({ entityType: 'workspace', entityId: updatedWs.id, op: 'upsert' });
       scheduleAutoSync(300);
       showToast(
         mode === 'canvas'

@@ -366,6 +366,63 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
     expect(useMemoDeskStore.getState().toast?.message).toContain('기존 배치를 유지');
   });
 
+  it('waits for queued memo persistence before switching boards', async () => {
+    const id = asMemoId('memo-seed-1');
+    const original = DexieMemoRepository.prototype.upsert;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const pending = vi.spyOn(DexieMemoRepository.prototype, 'upsert').mockImplementation(async function (this: DexieMemoRepository, memo: Memo) {
+      await gate;
+      await original.call(this, memo);
+    });
+    try {
+      const writing = useMemoDeskStore.getState().updateMemo(id, { contentMd: 'latest complete text' });
+      const switching = useMemoDeskStore.getState().setWorkspaceViewMode('canvas', 1200);
+      expect(useMemoDeskStore.getState().workspaces.find(ws => ws.id === 'ws-work')!.viewMode ?? 'split').toBe('split');
+      release();
+      await Promise.all([writing, switching]);
+      expect((await db.memos.get(id))!.contentMd).toBe('latest complete text');
+      expect((await db.workspaces.get('ws-work'))!.viewMode).toBe('canvas');
+      expect(useMemoDeskStore.getState().workspaces.find(ws => ws.id === 'ws-work')!.viewMode).toBe('canvas');
+    } finally {
+      release();
+      pending.mockRestore();
+    }
+  });
+
+  it('preserves edits and the current mode when memo saving fails while switching boards', async () => {
+    const id = asMemoId('memo-seed-1');
+    const before = await db.workspaces.get('ws-work');
+    const fail = () => { throw new Error('disk full'); };
+    db.memos.hook('updating', fail);
+    try {
+      await useMemoDeskStore.getState().updateMemo(id, { contentMd: 'unsaved text stays visible' });
+      await useMemoDeskStore.getState().setWorkspaceViewMode('canvas', 1200);
+      expect(await db.workspaces.get('ws-work')).toEqual(before);
+      expect(useMemoDeskStore.getState().workspaces.find(ws => ws.id === 'ws-work')).toEqual(before);
+      expect(useMemoDeskStore.getState().memos[id]!.contentMd).toBe('unsaved text stays visible');
+      expect(useMemoDeskStore.getState().toast?.message).toContain('보드를 전환하지 못했습니다');
+    } finally {
+      db.memos.hook('updating').unsubscribe(fail);
+    }
+  });
+
+  it('preserves the persisted mode and outbox when workspace saving fails while switching boards', async () => {
+    const before = await db.workspaces.get('ws-work');
+    const operations = await outbox.listPending();
+    const fail = () => { throw new Error('workspace storage unavailable'); };
+    db.workspaces.hook('updating', fail);
+    try {
+      await useMemoDeskStore.getState().setWorkspaceViewMode('canvas', 1200);
+      expect(await db.workspaces.get('ws-work')).toEqual(before);
+      expect(useMemoDeskStore.getState().workspaces.find(ws => ws.id === 'ws-work')).toEqual(before);
+      expect(await outbox.listPending()).toEqual(operations);
+      expect(useMemoDeskStore.getState().toast?.message).toContain('보드를 전환하지 못했습니다');
+    } finally {
+      db.workspaces.hook('updating').unsubscribe(fail);
+    }
+  });
+
   it('surfaces failed local saves to Done and clears the error after a successful retry', async () => {
     const id=asMemoId('memo-seed-1');const fail=()=>{throw new Error('disk full');};
     db.memos.hook('updating',fail);

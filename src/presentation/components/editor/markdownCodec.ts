@@ -142,44 +142,31 @@ function serializeListItemChildren(
   container: ParentNode,
   prefix: string,
   indent: string,
+  markerWidth = 2,
 ): string {
-  const textParts: string[] = [];
-  const nestedLists: string[] = [];
+  const blocks: string[] = [];
 
   for (const child of Array.from(container.childNodes)) {
     if (child.nodeType === 3) {
       const raw = (child.textContent ?? '').trim();
-      if (raw) textParts.push(raw);
+      if (raw) blocks.push(escapeLeadingBlockSyntax(escapeInlineMarkdown(raw)));
       continue;
     }
     if (child.nodeType !== 1) continue;
     const childEl = child as HTMLElement;
-    const childTag = childEl.tagName.toLowerCase();
-    if (childTag === 'ul' || childTag === 'ol') {
-      const nested = blockNodeToMarkdown(childEl, `${indent}  `);
-      if (nested) nestedLists.push(nested);
-    } else if (childTag === 'p') {
-      const line = Array.from(childEl.childNodes).map(inlineNodeToMarkdown).join('').trim();
-      textParts.push(line);
-    } else if (childTag === 'label') {
-      // Skip TipTap TaskItem checkbox <label> wrapper
-      continue;
-    } else {
-      const block = blockNodeToMarkdown(childEl, `${indent}  `);
-      if (block) textParts.push(block);
-    }
+    // Skip the checkbox wrapper; retain every content block in its original order.
+    if (childEl.tagName.toLowerCase() === 'label') continue;
+    const block = blockNodeToMarkdown(childEl);
+    if (block) blocks.push(block);
   }
 
-  const nonEmptyText = textParts.filter((p) => p.length > 0);
-  const head =
-    nonEmptyText.length > 0
-      ? nonEmptyText
-        .map((part, idx) => (idx === 0 ? `${prefix}${part}` : `${indent}  ${part}`))
-        .join('\n')
-      : prefix;
-
-  if (nestedLists.length === 0) return head;
-  return [head, ...nestedLists].join('\n');
+  if (blocks.length === 0) return prefix;
+  // Blank separators preserve real paragraphs. Continuations align with the
+  // Markdown list marker (10. needs four spaces; [ ] is content, not a marker).
+  const continuation = `${indent}${' '.repeat(markerWidth)}`;
+  return blocks.map((block, blockIndex) => block.split('\n').map((line, lineIndex) =>
+    `${blockIndex === 0 && lineIndex === 0 ? prefix : continuation}${line}`,
+  ).join('\n')).join('\n\n');
 }
 
 function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
@@ -246,7 +233,10 @@ function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
     const start = Number.isFinite(startAttr) && startAttr > 0 ? startAttr : 1;
     const items = Array.from(el.children)
       .filter((c) => c.tagName.toLowerCase() === 'li')
-      .map((li, idx) => serializeListItemChildren(li, `${indent}${start + idx}. `, indent));
+      .map((li, idx) => {
+        const marker = `${start + idx}. `;
+        return serializeListItemChildren(li, `${indent}${marker}`, indent, marker.length);
+      });
     return items.join('\n');
   }
 

@@ -79,6 +79,21 @@ export function MemoMarkdownEditor({
           if (!event.repeat) editor.commands.toggleStrike();
           return true;
         }
+        if (event.key === 'Backspace' && editor && !event.defaultPrevented &&
+          !event.isComposing && !view.composing && !event.shiftKey && !event.altKey &&
+          !event.ctrlKey && !event.metaKey && view.state.selection.empty) {
+          const { $from } = view.state.selection;
+          if ($from.parent.type.name === 'paragraph' && $from.parentOffset === 0) {
+            const item = $from.node($from.depth - 1);
+            if (item.type.name === 'listItem' || item.type.name === 'taskItem') {
+              // Keep input-rule undo, then remove one list level instead of joining
+              // this paragraph into the preceding item and leaving a hanging indent.
+              return editor.commands.undoInputRule() || ($from.index($from.depth - 1) === 0
+                ? editor.commands.liftListItem(item.type.name)
+                : editor.commands.lift('paragraph'));
+            }
+          }
+        }
         if (event.key !== 'ArrowUp' || event.isComposing || view.composing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !view.state.selection.empty) return false;
         if (!view.endOfTextblock('up')) return false;
         const first = view.coordsAtPos(Selection.atStart(view.state.doc).from);
