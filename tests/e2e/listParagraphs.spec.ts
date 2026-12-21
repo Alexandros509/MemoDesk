@@ -47,21 +47,21 @@ for (const [kind, prefix] of [['bullet', '- '], ['ordered', '10. '], ['task', '-
   });
 }
 
-test('Backspace can extract a saved continuation paragraph without removing the preceding bullet', async ({ page }) => {
+test('Shift+Tab extracts a saved continuation paragraph without removing the preceding bullet', async ({ page }) => {
   const editor = await prepareMemo(page, 'Workflow\n\n- Check process\n\n  AI orchestration');
   await editor.getByText('AI orchestration', { exact: true }).click();
   await editor.press('Home');
-  await editor.press('Backspace');
+  await editor.press('Shift+Tab');
   await expectOutsideList(editor);
   await expect(editor.locator('li')).toHaveText('Check process');
   await checkRemountAndReload(page);
 });
 
-test('Backspace at the start of a nested item outdents one level without dropping siblings', async ({ page }) => {
+test('Shift+Tab outdents a nested item one level without dropping siblings', async ({ page }) => {
   const editor = await prepareMemo(page, '- Parent\n  - Child\n  - Another');
   await editor.getByText('Another', { exact: true }).click();
   await editor.press('Home');
-  await editor.press('Backspace');
+  await editor.press('Shift+Tab');
   await expect(editor.locator(':scope > ul > li')).toHaveCount(2);
   await expect(editor.locator(':scope > ul > li').last()).toHaveText('Another');
   await expect(editor.locator(':scope > ul > li').first().locator('ul li')).toHaveText('Child');
@@ -113,6 +113,17 @@ test('a code block inside a two-digit numbered item keeps blank lines and follow
   expect(await item.evaluate((el) => Array.from(el.children, (child) => child.tagName))).toEqual(['P', 'PRE', 'P']);
   expect(await item.locator('pre code').textContent()).toBe(code);
   await expect(item.locator(':scope > p')).toHaveText(['Parent', 'Final paragraph edited']);
+});
+
+test('repeated Backspace after a list joins text instead of cycling between list and paragraph', async ({ page }) => {
+  const editor = await prepareMemo(page, '- Earlier\n\nLater');
+  await editor.getByText('Later', { exact: true }).click();
+  await editor.press('Home');
+  for (let i = 0; i < 3; i += 1) await editor.press('Backspace');
+  await expect(editor.locator('li > p')).toHaveText('EarlierLater');
+  await expect(editor.locator(':scope > p')).toHaveCount(0);
+  await editor.press('Backspace');
+  await expect(editor.locator('li > p')).toHaveText('EarlieLater');
 });
 
 test('Shift+Enter stays inside a list and ordinary Backspace still deletes text or a selection', async ({ page }) => {

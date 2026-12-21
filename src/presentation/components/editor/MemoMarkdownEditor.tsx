@@ -79,16 +79,19 @@ export function MemoMarkdownEditor({
           if (!event.repeat) editor.commands.toggleStrike();
           return true;
         }
-        if (event.key === 'Backspace' && editor && !event.defaultPrevented &&
-          !event.isComposing && !view.composing && !event.shiftKey && !event.altKey &&
+        const removeEmptyListMarker = event.key === 'Backspace' && !event.shiftKey;
+        const outdentParagraph = event.key === 'Tab' && event.shiftKey;
+        if ((removeEmptyListMarker || outdentParagraph) && editor && !event.defaultPrevented &&
+          !event.isComposing && !view.composing && !event.altKey &&
           !event.ctrlKey && !event.metaKey && view.state.selection.empty) {
           const { $from } = view.state.selection;
-          if ($from.parent.type.name === 'paragraph' && $from.parentOffset === 0) {
+          if ($from.parent.type.name === 'paragraph' && (outdentParagraph ||
+            ($from.parentOffset === 0 && $from.parent.content.size === 0))) {
             const item = $from.node($from.depth - 1);
             if (item.type.name === 'listItem' || item.type.name === 'taskItem') {
-              // Keep input-rule undo, then remove one list level instead of joining
-              // this paragraph into the preceding item and leaving a hanging indent.
-              return editor.commands.undoInputRule() || ($from.index($from.depth - 1) === 0
+              // Backspace only removes empty markers; nonempty text keeps normal
+              // deletion semantics. Shift+Tab explicitly outdents one paragraph.
+              return (removeEmptyListMarker && editor.commands.undoInputRule()) || ($from.index($from.depth - 1) === 0
                 ? editor.commands.liftListItem(item.type.name)
                 : editor.commands.lift('paragraph'));
             }
