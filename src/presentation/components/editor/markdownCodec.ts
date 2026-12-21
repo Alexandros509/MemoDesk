@@ -77,7 +77,14 @@ export function markdownToTipTapHtml(md: string): string {
 function escapeInlineMarkdown(text: string): string {
   // Escape GFM inline syntax punctuation inside plain text nodes so literal text like `2*3*4`
   // or `~~raw~~` or `<div>` never mutates into formatting or HTML on reload.
-  return text.replace(/([\\*_~`[\]<])/g, '\\$1');
+  return text.replace(/&(?=#(?:\d+|x[\da-f]+);|[a-z][a-z0-9]+;)/gi, '&amp;')
+    .replace(/([\\*_~`[\]<])/g, '\\$1');
+}
+
+function codeFence(text: string, minimum: number): string {
+  let length = minimum;
+  for (const match of text.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1);
+  return '`'.repeat(length);
 }
 
 function escapeLeadingBlockSyntax(blockText: string): string {
@@ -106,13 +113,20 @@ function inlineNodeToMarkdown(node: ChildNode): string {
   if (tag === 'code') {
     const raw = el.textContent ?? '';
     if (!raw) return '';
-    if (raw.includes('`')) {
-      return `\`\` ${raw} \`\``;
-    }
-    return `\`${raw}\``;
+    const fence = codeFence(raw, 1);
+    // Markdown strips one pair of padding spaces except on all-space spans.
+    const pad = /^`|`$/.test(raw) || (/^ .* $/.test(raw) && raw.trim()) ? ' ' : '';
+    return fence + pad + raw + pad + fence;
   }
 
   const children = Array.from(el.childNodes).map(inlineNodeToMarkdown).join('');
+  // Markdown emphasis cannot open or close against whitespace. Emit only
+  // fixed tag names, never attributes from clipboard HTML.
+  if (/^\s|\s$/.test(children)) {
+    if (tag === 'strong' || tag === 'b') return `<strong>${children}</strong>`;
+    if (tag === 'em' || tag === 'i') return `<em>${children}</em>`;
+    if (['s', 'del', 'strike'].includes(tag)) return `<s>${children}</s>`;
+  }
 
   switch (tag) {
     case 'strong':
@@ -185,7 +199,9 @@ function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
     const text = escapeLeadingBlockSyntax(Array.from(el.childNodes).map(inlineNodeToMarkdown).join(''));
     // Markdown ignores surplus blank lines; keep intentional empty paragraphs
     // explicitly so reopening the editor recreates their exact number/location.
-    return text || '<p></p>';
+    // Encode boundary spaces so GFM cannot consume them as block indentation.
+    return text.replace(/^[ \t]+|[ \t]+$/g, spaces =>
+      spaces.replace(/ /g, '&#32;').replace(/\t/g, '&#9;')) || '<p></p>';
   }
 
   if (tag === 'hr') {
@@ -209,7 +225,8 @@ function blockNodeToMarkdown(node: ChildNode, indent = ''): string {
     const langMatch = codeEl?.className.match(/language-([^\s]+)/);
     const lang = langMatch?.[1] ?? '';
     const codeText = (codeEl?.textContent ?? el.textContent ?? '').replace(/\n$/, '');
-    return `\`\`\`${lang}\n${codeText}\n\`\`\``;
+    const fence = codeFence(codeText, 3);
+    return `${fence}${lang}\n${codeText}\n${fence}`;
   }
 
   if (tag === 'ul') {

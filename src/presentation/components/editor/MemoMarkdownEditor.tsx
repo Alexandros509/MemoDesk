@@ -67,6 +67,7 @@ export function MemoMarkdownEditor({
       }),
     ],
     content: markdownToTipTapHtml(contentMd),
+    parseOptions: { preserveWhitespace: true },
     editorProps: {
       handleKeyDown(view, event) {
         // Native body editing owns Ctrl+T (macOS: Command+T); browsers retain new tabs.
@@ -78,6 +79,15 @@ export function MemoMarkdownEditor({
           !event.shiftKey && !event.altKey && event.key.toLowerCase() === 't') {
           if (!event.repeat) editor.commands.toggleStrike();
           return true;
+        }
+        if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey &&
+          !event.metaKey && !event.defaultPrevented && !event.isComposing && !view.composing &&
+          view.state.selection.empty) {
+          const { $from } = view.state.selection;
+          // The first item has no preceding sibling to nest under. Keep focus
+          // in the editor instead of tabbing to an unrelated board control.
+          if ($from.depth >= 3 && $from.parent.type.name === 'paragraph' &&
+            $from.node(-1).type.name === 'listItem' && $from.index(-2) === 0) return true;
         }
         const removeEmptyListMarker = event.key === 'Backspace' && !event.shiftKey;
         const outdentParagraph = event.key === 'Tab' && event.shiftKey;
@@ -169,7 +179,7 @@ export function MemoMarkdownEditor({
     if (!editor) return;
     if (contentMd !== lastEmittedMdRef.current) {
       lastEmittedMdRef.current = contentMd;
-      editor.commands.setContent(markdownToTipTapHtml(contentMd), false);
+      editor.commands.setContent(markdownToTipTapHtml(contentMd), false, { preserveWhitespace: true });
     }
   }, [editor, contentMd]);
 

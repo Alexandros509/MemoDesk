@@ -140,3 +140,148 @@ test('Shift+Enter stays inside a list and ordinary Backspace still deletes text 
   await expect(editor.locator('li')).toHaveText('First');
   await expect(editor.locator(':scope > p')).toHaveCount(0);
 });
+
+test('plain text, padded marks and code delimiters survive two Markdown round trips', async ({ page }) => {
+  await page.goto('/');
+  const results = await page.evaluate(async () => {
+    const path = '/src/presentation/components/editor/markdownCodec.ts';
+    const { markdownToTipTapHtml, tipTapHtmlToMarkdown } = await import(path);
+    return [
+      '<p>    메모</p>', '<p>문자 &amp;copy; &amp;#65;</p>',
+      '<p>일정 <strong>확인 </strong>필요</p>', '<p><em> 내용 </em></p>',
+      '<p><s>취소 </s>완료</p>', '<p><code>a``b</code></p>',
+      '<p><code> x </code></p>', '<p><code>`x`</code></p>',
+      '<pre><code>abc\n```\n끝\n</code></pre>',
+    ].map(source => {
+      let html = source;
+      for (let i = 0; i < 2; i++) html = markdownToTipTapHtml(tipTapHtmlToMarkdown(html));
+      const root = new DOMParser().parseFromString(html, 'text/html').body;
+      return { source, result: root.innerHTML.trim() };
+    });
+  });
+  for (const { source, result } of results) expect.soft(result).toBe(source);
+});
+
+test('pasted indentation and entity text stay literal across a board switch and reload', async ({ page }) => {
+  const editor = await prepareMemo(page);
+  await editor.click();
+  const text = '    메모 &copy;  끝';
+  await editor.evaluate((el, value) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  expect(await editor.locator('p').textContent()).toBe(text);
+  await page.getByTestId('mode-canvas-btn').click();
+  const canvas = page.getByTestId('memo-editor-canvas-memo-seed-2');
+  await expect(canvas).toBeVisible();
+  await page.reload();
+  await expect(canvas.locator('pre')).toHaveCount(0);
+  expect(await canvas.locator('p').textContent()).toBe(text);
+});
+
+test('Tab on first bullet stays in place, second nests and Shift+Tab restores it', async ({ page }) => {
+  const editor = await prepareMemo(page, '- 첫째\n- 둘째');
+  await editor.getByText('첫째').click();
+  await editor.press('Tab');
+  await expect(editor).toBeFocused();
+  await expect(editor.locator(':scope > ul > li')).toHaveCount(2);
+  await editor.getByText('둘째').click();
+  await editor.press('Tab');
+  await expect(editor.locator('li li')).toHaveText('둘째');
+  await editor.press('Shift+Tab');
+  await expect(editor.locator(':scope > ul > li')).toHaveText(['첫째', '둘째']);
+});
+
+test('Delete at a paragraph boundary joins, undo and redo restore the expected structure', async ({ page }) => {
+  const editor = await prepareMemo(page, '앞\n\n뒤');
+  await editor.getByText('앞').click();
+  await editor.press('End');
+  await editor.press('Delete');
+  await expect(editor.locator('p')).toHaveText(['앞뒤']);
+  await editor.press('Control+z');
+  await expect(editor.locator('p')).toHaveText(['앞', '뒤']);
+  await editor.press('Control+y');
+  await expect(editor.locator('p')).toHaveText(['앞뒤']);
+});
+
+test('formatted clipboard selection keeps its spaces, link, inline code and paragraph boundary', async ({ page }) => {
+  const editor = await prepareMemo(page);
+  await editor.click();
+  await editor.evaluate(el => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<p>일정 <strong>확인 </strong>필요</p><p><code>a``b</code> <a href="https://example.org/a(b)">링크</a></p>');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  const check = async (target: Locator) => {
+    await expect(target.locator('p')).toHaveText(['일정 확인 필요', 'a``b 링크']);
+    expect(await target.locator('strong').textContent()).toBe('확인 ');
+    await expect(target.locator('code')).toHaveText('a``b');
+    await expect(target.locator('a')).toHaveAttribute('href', 'https://example.org/a(b)');
+  };
+  await check(editor);
+  await page.getByTestId('mode-canvas-btn').click();
+  const canvas = page.getByTestId('memo-editor-canvas-memo-seed-2');
+  await expect(canvas).toBeVisible();
+  await page.reload();
+  await check(canvas);
+});
+
+test('Korean selection from Home to End replaces only the active line and undo restores it', async ({ page }) => {
+  const editor = await prepareMemo(page, '보존\n\n교체 대상');
+  await editor.getByText('교체 대상').click();
+  await editor.press('Home');
+  await editor.press('Shift+End');
+  await page.keyboard.insertText('완료');
+  await expect(editor.locator('p')).toHaveText(['보존', '완료']);
+  await editor.press('Control+z');
+  await expect(editor.locator('p')).toHaveText(['보존', '교체 대상']);
+});
+
+test('IME composition keeps the caret in the body and commits the final Korean syllable', async ({ page }) => {
+  const editor = await prepareMemo(page);
+  await editor.click();
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 });
+  await editor.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'ArrowUp', bubbles: true, cancelable: true, isComposing: true,
+  })));
+  await expect(editor).toBeFocused();
+  await client.send('Input.insertText', { text: '한' });
+  await expect(editor).toHaveText('한');
+  await page.getByTestId('mode-canvas-btn').click();
+  const canvas = page.getByTestId('memo-editor-canvas-memo-seed-2');
+  await expect(canvas).toBeVisible();
+  await page.reload();
+  await expect(canvas).toHaveText('한');
+});
+
+test('cut then paste restores multiple paragraphs and their formatting without using the OS clipboard', async ({ page }) => {
+  const editor = await prepareMemo(page, '**첫 문단**\n\n둘째 문단');
+  await editor.click();
+  await editor.press('Control+a');
+  const result = await editor.evaluate(el => {
+    const clipboardData = new DataTransfer();
+    const dispatch = (name: string) => el.dispatchEvent(new ClipboardEvent(name, {
+      clipboardData, bubbles: true, cancelable: true,
+    }));
+    dispatch('cut');
+    const empty = el.textContent === '';
+    const copied = clipboardData.getData('text/plain');
+    dispatch('paste');
+    return { empty, copied };
+  });
+  expect(result.empty).toBe(true);
+  expect(result.copied).toContain('둘째 문단');
+  await expect(editor.locator('p')).toHaveText(['첫 문단', '둘째 문단']);
+  await expect(editor.locator('strong')).toHaveText('첫 문단');
+  await editor.press('Control+a');
+  await editor.press('Control+i');
+  await expect(editor.locator('em')).toHaveCount(2);
+  await page.getByTestId('mode-canvas-btn').click();
+  const canvas = page.getByTestId('memo-editor-canvas-memo-seed-2');
+  await expect(canvas).toBeVisible();
+  await page.reload();
+  await expect(canvas.locator('em')).toHaveCount(2);
+  await expect(canvas.locator('strong')).toHaveText('첫 문단');
+});

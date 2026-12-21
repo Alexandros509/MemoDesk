@@ -32,4 +32,5 @@
 - **계층 경계 엄수**: 경량 Hexagonal + DDD Lite (`src/domain` ← `src/application` ← `src/infrastructure` / `src/presentation`) 의존성 방향을 유지하며 `eslint.config.js` 경계 규칙을 우회하지 않는다.
 - **변경·피드백 이력 누적**: 주요 기능 추가, UI/UX 피드백 반영, 아키텍처 의사결정은 `CHANGELOG.md` 최상단(최신순)에 기록한다.
 - **검증 우선**: 코드 변경 후 `npm run verify`(TypeScript strict + ESLint + Vitest + Build) 및 `npm run test:e2e`(Playwright) 통과를 확인한다.
+- **릴리스 검증과 정리**: 서명 검증 결과(`verification.json`)와 배포 파일을 저장소 밖에 보관하고 공개 릴리스의 최종 검증은 `npm run release:verify -- "<보관 폴더>"`로 실행한다. 이 명령이 검증 성공 후에만 로컬 `src-tauri/target`을 자동 정리한다. 초안 검증에는 `--draft`를 붙인다. 실패 시 별도로 캐시를 지우지 않는다.
 - **로컬 외부 참조 자산 무수정**: 프로젝트 외부의 디자인 참고 자료(Figma 라이브러리 등)는 절대 수정하지 않는다.
