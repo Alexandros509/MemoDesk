@@ -34,6 +34,7 @@ test('mobile Done and list-back preserve folded tasks and their original order a
   const editor = page.getByTestId('memo-editor-mobile-focus-memo-seed-1');
   await editor.click(); await editor.press('Control+End'); await page.keyboard.type(' edited');
   await page.getByRole('button', { name: '카드 목록', exact: true }).click();
+  await expect(page.getByTestId('mobile-focused-view')).toHaveCount(0);
   const edited = await storedSource(page);
   expect(edited).toContain('B preserved');
   expect(edited.indexOf('B preserved')).toBeLessThan(edited.indexOf('C pending'));

@@ -362,6 +362,9 @@ const localMemoWrites = new Map<MemoId, Promise<void>>();
 const localMemoErrors = new Map<MemoId, unknown>();
 let accountQueue: Promise<void> = Promise.resolve();
 let accountSwitching = false;
+/** Bumped at every account change, so waiting work for the previous account can stop. */
+let accountGeneration = 0;
+let accountSwitchCancelledExports = false;
 
 function isCheckboxToggleOnly(prevMd: string, nextMd: string): boolean {
   if (prevMd === nextMd) return false;
@@ -722,11 +725,15 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           clearTimeout(autoSyncTimer);
           autoSyncTimer = null;
         }
+        accountSwitchCancelledExports = obsidianAutoTimers.size > 0;
         for (const timer of obsidianAutoTimers.values()) clearTimeout(timer);
         obsidianAutoTimers.clear();
+        // Cancels waiting Obsidian exports. A running one must record its file with the old account.
+        accountGeneration += 1;
         // Unmount the editors, then wait until their last edits are stored with the old account.
         set({ initialized: false });
         await new Promise((resolve) => setTimeout(resolve, 0));
+        await obsidianExportQueue;
         while (localMemoWrites.size > 0) await Promise.all(localMemoWrites.values());
         if (localMemoErrors.size > 0) throw new Error('저장하지 못한 메모가 있습니다.');
 
@@ -748,13 +755,14 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           focusedMemoId: null,
           conflictQueue: [],
           activeConflict: null,
+          pendingObsidianConflict: null,
           lastTrashUndo: null,
           lastArchiveUndo: null,
           pendingPermanentDeleteId: null,
           pendingBulkDelete: null,
         }));
         refreshPendingSyncCount();
-        showToast('계정을 바꿨습니다 · 이전 계정의 메모는 이 기기에 따로 보관되며, 그 계정으로 로그인하면 돌아옵니다.');
+        showToast(`계정을 바꿨습니다 · 이전 계정의 메모는 이 기기에 따로 보관되며, 그 계정으로 로그인하면 돌아옵니다.${accountSwitchCancelledExports ? ' 끝나지 않은 Obsidian 내보내기는 취소했습니다.' : ''}`);
       }
     } catch (error) {
       console.error('Account switch failed', error);
@@ -2821,6 +2829,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const mode = opts.mode ?? 'manual';
       const config = { ...get().obsidianConfig };
       const generation = obsidianGeneration;
+      const account = accountGeneration;
       const ports = requirePorts();
       const quiet = mode === 'auto' || mode === 'batch';
       const run = async (): Promise<ObsidianExportOutcome | null> => {
@@ -2831,6 +2840,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           const memo = state.memos[memoId];
           return generation === obsidianGeneration && Boolean(memo && shouldAutoExportMemo(memo, state.workspaces, state.obsidianConfig));
         };
+        if ((accountSwitching && !get().initialized) || account !== accountGeneration) {
+          accountSwitchCancelledExports = true;
+          return 'cancelled';
+        }
         if (mode === 'auto' && !autoAllowed()) return 'cancelled';
         if (!ports.vaultExport?.supportsDirectVault || !vaultId || !ports.exportLedger) {
           if (!quiet) showToast('먼저 PC 앱에서 Obsidian 볼트 폴더를 설정해주세요.');
@@ -2976,6 +2989,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         return summary;
       }
 
+      const account = accountGeneration;
       for (const memo of targets) {
         const outcome = await get().exportMemoToObsidian(memo.id, { mode: 'batch' });
         if (outcome === 'created') summary.created += 1;
@@ -2984,6 +2998,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         else if (outcome === 'unchanged') summary.unchanged += 1;
         else if (outcome === 'partial') summary.partial += 1;
         else summary.failed += 1;
+        if (account !== accountGeneration) {
+          accountSwitchCancelledExports ||= memo !== targets.at(-1);
+          return summary;
+        }
       }
 
       const parts: string[] = [];

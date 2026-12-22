@@ -36,11 +36,12 @@ vi.mock('@/infrastructure/sync/firebaseRuntime', () => ({ ensureFirebaseInstance
 
 import { configureMemoDeskPorts, useMemoDeskStore } from '@/application/store/useMemoDeskStore';
 import type { AuthUser, FirebaseConfigInput, Memo } from '@/domain/models/types';
-import type { AuthPort } from '@/domain/ports';
+import type { AuthPort, VaultExportPort } from '@/domain/ports';
 import { asDeviceId, asMemoId, asRevision } from '@/domain/value-objects/ids';
 import { MemoDeskDexieDb } from '@/infrastructure/persistence/dexieDb';
 import {
   DexieAccountDataAdapter,
+  DexieExportLedgerAdapter,
   DexieLayoutPresetRepository,
   DexieMemoRepository,
   DexieOutboxAdapter,
@@ -81,6 +82,7 @@ const cloudText = (uid: string) => JSON.stringify([...cloud.docs].filter(([k]) =
 describe('account separation and edits during sync', () => {
   let db: MemoDeskDexieDb;
   let auth: FakeAuth;
+  const writeVaultNote = vi.fn<VaultExportPort['writeVaultNote']>();
 
   const signIn = async (uid: string) => {
     auth.become(uid);
@@ -117,6 +119,16 @@ describe('account separation and edits during sync', () => {
     configureMemoDeskPorts({
       ...shared,
       accountData: new DexieAccountDataAdapter(db),
+      exportLedger: new DexieExportLedgerAdapter(db),
+      vaultExport: {
+        supportsDirectVault: true,
+        pickVaultFolder: async () => null,
+        writeVaultNote,
+        appendDailySeedLink: async () => 'linked',
+        openInObsidian: async () => undefined,
+        exportSingleMarkdown: async () => 'downloaded',
+        exportZipArchive: async () => undefined,
+      },
       auth,
       sync: new FirebaseSyncAdapter({ ...shared, remoteApply: new DexieRemoteApplyAdapter(db) }),
       platform: {
@@ -262,6 +274,70 @@ describe('account separation and edits during sync', () => {
     expect(await db.vaultExportLedger.count()).toBe(0);
     await signIn('A');
     expect((await db.vaultExportLedger.get('v:seed'))?.memoId).toBe(memoId);
+  });
+
+  it.each(['one memo', 'all of today'])('finishes a running Obsidian export (%s) before switching accounts', async (kind) => {
+    await signIn('A');
+    state().updateObsidianConfig({ vaultPath: 'C:/vault', enabled: true, linkDailyNote: false });
+    await state().updateMemo(memoId, { contentMd: 'A text' });
+    let finish!: () => void;
+    writeVaultNote.mockReset();
+    writeVaultNote.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { status: 'created', relativePath: 'from-A.md', contentHash: 'hash-A' };
+    });
+    const exporting = kind === 'one memo' ? state().exportMemoToObsidian(memoId) : state().exportTodayToObsidian();
+    const queued = state().exportMemoToObsidian(asMemoId('memo-seed-2'));
+    await vi.waitFor(() => expect(writeVaultNote).toHaveBeenCalledOnce());
+
+    auth.become('B');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await db.accountState.get('owner'))?.uid).toBe('A');
+    finish();
+    await exporting;
+    expect(await queued).toBe('cancelled');
+    await signIn('B');
+    expect(writeVaultNote).toHaveBeenCalledOnce();
+    expect(await db.vaultExportLedger.count()).toBe(0);
+    expect(state().exportLedger).toEqual({});
+
+    // The same memo id in B must not be written over the file that belongs to A.
+    await state().updateMemo(memoId, { contentMd: 'B text' });
+    writeVaultNote.mockResolvedValueOnce({ status: 'created', relativePath: 'from-B.md', contentHash: 'hash-B' });
+    await state().exportMemoToObsidian(memoId);
+    expect(writeVaultNote.mock.lastCall![0]).toMatchObject({ expectedHash: null });
+    expect(writeVaultNote.mock.lastCall![0].relativePath).not.toBe('from-A.md');
+
+    await signIn('A');
+    expect(Object.values(state().exportLedger)).toMatchObject([{ relativePath: 'from-A.md', contentHash: 'hash-A' }]);
+  });
+
+  it('does not offer to overwrite a file of the previous account', async () => {
+    await signIn('A');
+    state().updateObsidianConfig({ vaultPath: 'C:/vault', enabled: true, linkDailyNote: false });
+    await state().updateMemo(memoId, { contentMd: 'A text' });
+    writeVaultNote.mockReset();
+    writeVaultNote.mockResolvedValueOnce({ status: 'created', relativePath: 'from-A.md', contentHash: 'hash-A' });
+    await state().exportMemoToObsidian(memoId);
+    let finish!: () => void;
+    writeVaultNote.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { status: 'modified_in_obsidian', relativePath: 'from-A.md', contentHash: 'edited' };
+    });
+    await state().updateMemo(memoId, { contentMd: 'A text 2' });
+    const exporting = state().exportMemoToObsidian(memoId);
+    const queued = state().exportMemoToObsidian(asMemoId('memo-seed-2'));
+    await vi.waitFor(() => expect(writeVaultNote).toHaveBeenCalledTimes(2));
+
+    auth.become('B');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    finish();
+    expect(await exporting).toBe('modified_in_obsidian');
+    expect(await queued).toBe('cancelled');
+    await vi.waitFor(async () => expect((await db.accountState.get('owner'))?.uid).toBe('B'));
+    await vi.waitFor(() => expect(state().initialized).toBe(true));
+    expect(state().pendingObsidianConflict).toBeNull();
+    expect(state().toast?.message).toContain('Obsidian 내보내기는 취소');
   });
 
   it('keeps an offline theme change instead of the cloud copy', async () => {
