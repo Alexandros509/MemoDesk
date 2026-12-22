@@ -368,12 +368,12 @@ describe('Phase 2 Auth & Cloud Sync Store Integration', () => {
 
   it('waits for queued memo persistence before switching boards', async () => {
     const id = asMemoId('memo-seed-1');
-    const original = DexieMemoRepository.prototype.upsert;
+    const original = DexieWorkspaceRepository.prototype.commitChanges;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    const pending = vi.spyOn(DexieMemoRepository.prototype, 'upsert').mockImplementation(async function (this: DexieMemoRepository, memo: Memo) {
-      await gate;
-      await original.call(this, memo);
+    const pending = vi.spyOn(DexieWorkspaceRepository.prototype, 'commitChanges').mockImplementation(async function (this: DexieWorkspaceRepository, change) {
+      if (change.memos?.length) await gate;
+      await original.call(this, change);
     });
     try {
       const writing = useMemoDeskStore.getState().updateMemo(id, { contentMd: 'latest complete text' });

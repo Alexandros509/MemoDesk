@@ -8,15 +8,19 @@ import type {
   Workspace,
 } from '@/domain/models/types';
 import type {
+  AccountDataPort,
   ExportLedgerPort,
   LayoutPresetRepository,
   MemoRepository,
   OutboxPort,
+  RemoteApplyPort,
   SettingsRepository,
+  SyncedEntity,
   SyncMetaPort,
   WorkspaceRepository,
 } from '@/domain/ports';
 import type { LayoutPresetId, MemoId, WorkspaceId } from '@/domain/value-objects/ids';
+import type { Table } from 'dexie';
 import { exportLedgerKey } from '@/domain/services/obsidianExport';
 import { MemoDeskDexieDb } from './dexieDb';
 
@@ -200,6 +204,166 @@ export class DexieSyncMetaAdapter implements SyncMetaPort {
 
   async clear(): Promise<void> {
     await this.db.syncMeta.clear();
+  }
+}
+
+function isSameVersion(change: SyncedEntity, current: Memo | Workspace | SavedLayoutPreset | undefined): boolean {
+  const { expected } = change;
+  if (!expected || !current) return !expected && !current;
+  // Revision and timestamps alone can collide when two edits land in the same millisecond.
+  return JSON.stringify(expected) === JSON.stringify(current);
+}
+
+export class DexieRemoteApplyAdapter implements RemoteApplyPort {
+  constructor(private readonly db: MemoDeskDexieDb) {}
+
+  async apply(change: SyncedEntity, expectedOpCreatedAt: number | undefined): Promise<boolean> {
+    const { db } = this;
+    const table = { memo: db.memos, workspace: db.workspaces, preset: db.presets }[
+      change.entityType
+    ] as Table<Memo | Workspace | SavedLayoutPreset, string>;
+    return db.transaction('rw', table, db.outbox, db.syncMeta, async () => {
+      const op = await db.outbox
+        .where('entityId')
+        .equals(change.entityId)
+        .filter((item) => item.entityType === change.entityType)
+        .first();
+      if (op?.createdAt !== expectedOpCreatedAt) return false;
+      if (!isSameVersion(change, await table.get(change.entityId))) return false;
+
+      const meta = new DexieSyncMetaAdapter(db);
+      if (!change.remote) {
+        await table.delete(change.entityId);
+        await meta.remove(change.entityType, change.entityId);
+        return true;
+      }
+      await table.put(change.remote);
+      await meta.set({
+        entityType: change.entityType,
+        entityId: change.entityId,
+        lastSyncedRevision: change.entityType === 'memo' ? (change.remote as Memo).revision : 1,
+        lastSyncedAt: Date.now(),
+      });
+      return true;
+    });
+  }
+
+  async replaceSeed(
+    expectedMemos: Memo[],
+    remote: Parameters<RemoteApplyPort['replaceSeed']>[1],
+  ): Promise<boolean> {
+    const { db } = this;
+    return db.transaction(
+      'rw',
+      [db.memos, db.workspaces, db.presets, db.settings, db.outbox, db.syncMeta],
+      async () => {
+        const pending = await db.outbox.toArray();
+        if (pending.some((op) => op.entityType === 'memo' || op.entityType === 'workspace')) return false;
+        if (JSON.stringify(await db.memos.toArray()) !== JSON.stringify(expectedMemos)) return false;
+
+        // A theme or preset changed before the first sign-in stays, and is uploaded by the next flush.
+        const pendingPresets = new Set(pending.filter((op) => op.entityType === 'preset').map((op) => op.entityId));
+        const settingsPending = pending.some((op) => op.entityType === 'settings');
+        const keptPresets = (await db.presets.toArray()).filter((p) => pendingPresets.has(p.id));
+
+        await Promise.all([db.memos.clear(), db.workspaces.clear(), db.presets.clear(), db.syncMeta.clear()]);
+        await db.memos.bulkPut(remote.memos);
+        await db.workspaces.bulkPut(remote.workspaces);
+        await db.presets.bulkPut([...remote.presets.filter((p) => !pendingPresets.has(p.id)), ...keptPresets]);
+        if (remote.settings && !settingsPending) await db.settings.put({ key: 'appearance', value: remote.settings });
+
+        const meta = new DexieSyncMetaAdapter(db);
+        const lastSyncedAt = Date.now();
+        for (const memo of remote.memos) {
+          await meta.set({ entityType: 'memo', entityId: memo.id, lastSyncedRevision: memo.revision, lastSyncedAt });
+        }
+        for (const ws of remote.workspaces) {
+          await meta.set({ entityType: 'workspace', entityId: ws.id, lastSyncedRevision: 1, lastSyncedAt });
+        }
+        for (const preset of remote.presets) {
+          await meta.set({ entityType: 'preset', entityId: preset.id, lastSyncedRevision: 1, lastSyncedAt });
+        }
+        return true;
+      },
+    );
+  }
+}
+
+export class DexieAccountDataAdapter implements AccountDataPort {
+  private readonly channel: BroadcastChannel | null = null;
+
+  /**
+   * `onReplaced` runs when another tab replaced this database's data with another account's. The memos
+   * on this tab's screen are then the previous account's, so its database is closed to block writes.
+   */
+  constructor(private readonly db: MemoDeskDexieDb, onReplaced?: () => void) {
+    if (!onReplaced || typeof BroadcastChannel === 'undefined') return;
+    this.channel = new BroadcastChannel(`${db.name}-account`);
+    this.channel.onmessage = () => {
+      db.close();
+      onReplaced();
+    };
+  }
+
+  async claim(uid: string): Promise<boolean> {
+    const { accountState, accountArchives, syncMeta } = this.db;
+    return this.db.transaction('rw', accountState, accountArchives, syncMeta, async () => {
+      const owner = await accountState.get('owner');
+      if (owner && owner.uid !== uid) {
+        if (!owner.released || (await accountArchives.get(uid))) return false;
+        // The sync history describes another cloud; keeping it would read as "deleted remotely".
+        await syncMeta.clear();
+      }
+      await accountState.put({ key: 'owner', uid });
+      return true;
+    });
+  }
+
+  async switchTo(uid: string, seed: Parameters<AccountDataPort['switchTo']>[1]): Promise<void> {
+    const { db } = this;
+    const data = [db.memos, db.workspaces, db.presets, db.settings, db.outbox, db.syncMeta, db.vaultExportLedger];
+    const replaced = await db.transaction('rw', [...data, db.accountState, db.accountArchives], async () => {
+      const owner = await db.accountState.get('owner');
+      if (!owner || owner.uid === uid) return false;
+      const next = await db.accountArchives.get(uid);
+      await db.accountArchives.put({
+        uid: owner.uid,
+        savedAt: Date.now(),
+        memos: await db.memos.toArray(),
+        workspaces: await db.workspaces.toArray(),
+        presets: await db.presets.toArray(),
+        settings: await db.settings.toArray(),
+        outbox: await db.outbox.toArray(),
+        syncMeta: await db.syncMeta.toArray(),
+        exportLedger: await db.vaultExportLedger.toArray(),
+      });
+      await Promise.all([
+        db.memos.clear(),
+        db.workspaces.clear(),
+        db.presets.clear(),
+        db.outbox.clear(),
+        db.syncMeta.clear(),
+        // Seed memos share ids across accounts; a kept record would let one overwrite the other's note.
+        db.vaultExportLedger.clear(),
+      ]);
+      await db.memos.bulkPut(next?.memos ?? seed.memos);
+      await db.workspaces.bulkPut(next?.workspaces ?? seed.workspaces);
+      await db.presets.bulkPut(next?.presets ?? seed.savedLayouts);
+      if (next) {
+        await db.settings.bulkPut(next.settings);
+        await db.outbox.bulkPut(next.outbox);
+        await db.syncMeta.bulkPut(next.syncMeta);
+        await db.vaultExportLedger.bulkPut(next.exportLedger);
+        await db.accountArchives.delete(uid);
+      }
+      await db.accountState.put({ key: 'owner', uid });
+      return true;
+    });
+    if (replaced) this.channel?.postMessage(uid);
+  }
+
+  async release(): Promise<void> {
+    await this.db.accountState.where('key').equals('owner').modify({ released: true });
   }
 }
 

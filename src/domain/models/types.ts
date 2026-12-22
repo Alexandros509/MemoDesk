@@ -146,8 +146,9 @@ export type RemoteChangeEvent =
       presets: SavedLayoutPreset[];
       settings: AppearanceSettings | null;
     }
-  | { entityType: 'memo'; op: 'upsert'; memo: Memo }
-  | { entityType: 'memo'; op: 'delete'; memoId: MemoId }
+  /** `replaces`: the local memo the sync decision was based on. */
+  | { entityType: 'memo'; op: 'upsert'; memo: Memo; replaces?: Memo }
+  | { entityType: 'memo'; op: 'delete'; memoId: MemoId; replaces?: Memo }
   | { entityType: 'workspace'; op: 'upsert'; workspace: Workspace }
   | { entityType: 'workspace'; op: 'delete'; workspaceId: WorkspaceId }
   | { entityType: 'preset'; op: 'upsert'; preset: SavedLayoutPreset }

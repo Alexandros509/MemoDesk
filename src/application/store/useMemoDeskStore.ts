@@ -31,6 +31,7 @@ import {
 } from '@/domain/models/types';
 import type {
   AppUpdaterPort,
+  AccountDataPort,
   AuthPort,
   BackupPort,
   ExportLedgerPort,
@@ -133,6 +134,7 @@ export interface MemoDeskPorts {
   outbox: OutboxPort;
   syncMeta: SyncMetaPort;
   exportLedger?: ExportLedgerPort;
+  accountData?: AccountDataPort;
   auth: AuthPort;
   sync: SyncPort;
   platform: PlatformWindowPort;
@@ -358,6 +360,8 @@ let toastSeq = 0;
 let lastTypedAt = 0;
 const localMemoWrites = new Map<MemoId, Promise<void>>();
 const localMemoErrors = new Map<MemoId, unknown>();
+let accountQueue: Promise<void> = Promise.resolve();
+let accountSwitching = false;
 
 function isCheckboxToggleOnly(prevMd: string, nextMd: string): boolean {
   if (prevMd === nextMd) return false;
@@ -492,6 +496,8 @@ function requirePorts(): MemoDeskPorts {
 export function configureMemoDeskPorts(ports: MemoDeskPorts): void {
   localMemoWrites.clear();
   localMemoErrors.clear();
+  accountQueue = Promise.resolve();
+  accountSwitching = false;
   cleanupRuntimeHandles();
   portsRef = ports;
 }
@@ -593,7 +599,17 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     }, delayMs);
   };
 
-  const applyRemoteEvent = (event: RemoteChangeEvent) => {
+  /** Returns false, changing nothing, when the memo on screen is newer than the one sync judged. */
+  const applyRemoteEvent = (event: RemoteChangeEvent): boolean => {
+    if (event.entityType === 'memo') {
+      const memoId = event.op === 'delete' ? event.memoId : event.memo.id;
+      const shown = get().memos[memoId];
+      const edited =
+        event.replaces !== undefined &&
+        shown !== undefined &&
+        (shown.revision !== event.replaces.revision || shown.updatedAt !== event.replaces.updatedAt);
+      if (edited || localMemoWrites.has(memoId)) return false;
+    }
     set((s) => {
       if (event.entityType === 'snapshot') {
         const memoRecord: Record<string, Memo> = {};
@@ -672,6 +688,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
 
       return { settings: event.settings };
     });
+    return true;
   };
 
   const enqueueConflict = (conflict: ConflictRecord) => {
@@ -683,6 +700,74 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         activeConflict: nextQueue[0] ?? null,
       };
     });
+  };
+
+  const startAccountSync = (uid: string) => {
+    const policy = get().syncPolicy;
+    void requirePorts().sync.startRealtime(uid, {
+      subscribeRealtime: policy.realtimePull,
+      initialSync: policy.onLifecycle || policy.realtimePull,
+    });
+  };
+
+  /** Swaps this device's local data before syncing, so one account's memos never reach another's cloud. */
+  const enterAccount = async (uid: string, isCurrent: () => boolean) => {
+    const { accountData, sync, auth, memoRepo, workspaceRepo, presetRepo, settingsRepo, exportLedger } = requirePorts();
+    if (!accountData || !isCurrent()) return;
+    accountSwitching = true;
+    try {
+      if (!(await accountData.claim(uid))) {
+        sync.stopRealtime();
+        if (autoSyncTimer) {
+          clearTimeout(autoSyncTimer);
+          autoSyncTimer = null;
+        }
+        for (const timer of obsidianAutoTimers.values()) clearTimeout(timer);
+        obsidianAutoTimers.clear();
+        // Unmount the editors, then wait until their last edits are stored with the old account.
+        set({ initialized: false });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        while (localMemoWrites.size > 0) await Promise.all(localMemoWrites.values());
+        if (localMemoErrors.size > 0) throw new Error('저장하지 못한 메모가 있습니다.');
+
+        await accountData.switchTo(uid, createSeedData(get().deviceId));
+        const [memos, workspaces, savedLayouts, settings, ledger] = await Promise.all([
+          memoRepo.getAll(),
+          workspaceRepo.getAll(),
+          presetRepo.getAll(),
+          settingsRepo.get(),
+          exportLedger?.getAll() ?? [],
+        ]);
+        set((s) => ({
+          exportLedger: Object.fromEntries(ledger.map((r) => [exportLedgerKey(r.vaultId, r.memoId), r])),
+          memos: Object.fromEntries(memos.map((m) => [m.id, m])),
+          workspaces,
+          savedLayouts,
+          settings: settings ?? s.settings,
+          activeWorkspaceId: workspaces[0]?.id ?? null,
+          focusedMemoId: null,
+          conflictQueue: [],
+          activeConflict: null,
+          lastTrashUndo: null,
+          lastArchiveUndo: null,
+          pendingPermanentDeleteId: null,
+          pendingBulkDelete: null,
+        }));
+        refreshPendingSyncCount();
+        showToast('계정을 바꿨습니다 · 이전 계정의 메모는 이 기기에 따로 보관되며, 그 계정으로 로그인하면 돌아옵니다.');
+      }
+    } catch (error) {
+      console.error('Account switch failed', error);
+      if (isCurrent()) {
+        await auth.signOut().catch(() => undefined);
+        set({ authUser: null, authError: '이전 계정의 메모를 안전하게 보관하지 못해 로그인을 취소했습니다. 다시 시도해 주세요.' });
+      }
+      return;
+    } finally {
+      accountSwitching = false;
+      set({ initialized: true });
+    }
+    if (isCurrent()) startAccountSync(uid);
   };
 
   const scheduleObsidianAutoExport = (memoId: MemoId, delayMs = 2000) => {
@@ -957,7 +1042,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           refreshPendingSyncCount();
         }),
         ports.sync.onRemoteChange((event) => {
-          applyRemoteEvent(event);
+          if (!applyRemoteEvent(event)) return false;
           if (event.entityType === 'memo' && event.op === 'upsert') {
             scheduleObsidianAutoExport(event.memo.id, 1200);
           } else if (event.entityType === 'snapshot') {
@@ -965,6 +1050,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
               scheduleObsidianAutoExport(memo.id, 1800);
             }
           }
+          return true;
         }),
         ports.sync.onConflictDetected((conflict) => {
           enqueueConflict(conflict);
@@ -972,12 +1058,13 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         ports.auth.onAuthStateChanged((user) => {
           set({ authUser: user, authError: null });
           if (user && activeRealtimeUid !== user.uid) {
-            activeRealtimeUid = user.uid;
-            const policy = get().syncPolicy;
-            void ports.sync.startRealtime(user.uid, {
-              subscribeRealtime: policy.realtimePull,
-              initialSync: policy.onLifecycle || policy.realtimePull,
-            });
+            const uid = user.uid;
+            activeRealtimeUid = uid;
+            if (ports.accountData) {
+              accountQueue = accountQueue.then(() => enterAccount(uid, () => activeRealtimeUid === uid));
+            } else {
+              startAccountSync(uid);
+            }
             reconfigureSyncInterval();
           } else if (!user && activeRealtimeUid !== null) {
             activeRealtimeUid = null;
@@ -1049,7 +1136,10 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         } else if (!parsed.googleWebClientId && existingClientId) {
           parsed.googleWebClientId = existingClientId;
         }
+        const previousProjectId = ports.auth.getConfig()?.projectId;
         await ports.auth.saveConfig(parsed);
+        // The same person's memos follow them to a new Firebase project.
+        if (previousProjectId && previousProjectId !== parsed.projectId) await ports.accountData?.release();
         set({
           firebaseConfigured: true,
           firebaseProjectId: parsed.projectId,
@@ -1073,6 +1163,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       }
       ports.sync.stopRealtime();
       await ports.auth.clearConfig();
+      await ports.accountData?.release();
       const cfg = ports.auth.getConfig();
       set({
         authUser: null,
@@ -1301,8 +1392,11 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       const previous = localMemoWrites.get(memoId) ?? Promise.resolve();
       let writeFailed = false;
       const writing = previous.then(async () => {
-        await ports.memoRepo.upsert(updated);
-        await ports.outbox.enqueue({ entityType: 'memo', entityId: memoId, op: 'upsert' });
+        await ports.workspaceRepo.commitChanges({
+          workspaces: [],
+          memos: [updated],
+          operations: [{ entityType: 'memo', entityId: memoId, op: 'upsert' }],
+        });
         localMemoErrors.delete(memoId);
       }).catch(error => {
         writeFailed = true;
@@ -2459,7 +2553,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       reconfigureSyncInterval();
 
       const authUser = get().authUser;
-      if (authUser && portsRef && prev.realtimePull !== next.realtimePull) {
+      // An account switch in progress starts sync with the new policy by itself.
+      if (authUser && portsRef && !accountSwitching && prev.realtimePull !== next.realtimePull) {
         void portsRef.sync.startRealtime(authUser.uid, {
           subscribeRealtime: next.realtimePull,
           initialSync: false,

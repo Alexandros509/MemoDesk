@@ -5,10 +5,12 @@ import { BrowserBackupAdapter } from './infrastructure/backup/browserBackupAdapt
 import { CrossPlatformVaultExportAdapter } from './infrastructure/export/vaultExportAdapter';
 import { defaultDexieDb } from './infrastructure/persistence/dexieDb';
 import {
+  DexieAccountDataAdapter,
   DexieExportLedgerAdapter,
   DexieLayoutPresetRepository,
   DexieMemoRepository,
   DexieOutboxAdapter,
+  DexieRemoteApplyAdapter,
   DexieSettingsRepository,
   DexieSyncMetaAdapter,
   DexieWorkspaceRepository,
@@ -37,6 +39,7 @@ configureMemoDeskPorts({
   outbox,
   syncMeta,
   exportLedger,
+  accountData: new DexieAccountDataAdapter(defaultDexieDb, () => window.location.reload()),
   auth: new FirebaseAuthAdapter(),
   sync: new FirebaseSyncAdapter({
     memoRepo,
@@ -45,6 +48,7 @@ configureMemoDeskPorts({
     settingsRepo,
     outbox,
     syncMeta,
+    remoteApply: new DexieRemoteApplyAdapter(defaultDexieDb),
   }),
   platform: new TauriOrWebWindowAdapter(),
   backup: new BrowserBackupAdapter(),

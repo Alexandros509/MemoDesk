@@ -71,6 +71,37 @@ export interface SyncMetaPort {
   clear(): Promise<void>;
 }
 
+export type SyncedEntity =
+  | { entityType: 'memo'; entityId: MemoId; expected?: Memo; remote: Memo | null }
+  | { entityType: 'workspace'; entityId: WorkspaceId; expected?: Workspace; remote: Workspace | null }
+  | { entityType: 'preset'; entityId: LayoutPresetId; expected?: SavedLayoutPreset; remote: SavedLayoutPreset | null };
+
+export interface RemoteApplyPort {
+  /**
+   * Writes (or, when `remote` is null, deletes) one entity in a single transaction, only if neither
+   * the stored row nor its outbox entry changed since the sync decision. Returns false otherwise.
+   */
+  apply(change: SyncedEntity, expectedOpCreatedAt: number | undefined): Promise<boolean>;
+  /** Replaces untouched seed data with the cloud copy. Returns false if anything was edited meanwhile. */
+  replaceSeed(
+    expectedMemos: Memo[],
+    remote: { memos: Memo[]; workspaces: Workspace[]; presets: SavedLayoutPreset[]; settings: AppearanceSettings | null },
+  ): Promise<boolean>;
+}
+
+/** Keeps each cloud account's local data apart on a shared device. */
+export interface AccountDataPort {
+  /** Returns true if the current local data already belongs, or can be assigned, to this account. */
+  claim(uid: string): Promise<boolean>;
+  /** Stores the current account's data on this device and loads this account's stored data or the seed. */
+  switchTo(
+    uid: string,
+    seed: { memos: Memo[]; workspaces: Workspace[]; savedLayouts: SavedLayoutPreset[] },
+  ): Promise<void>;
+  /** Lets the next account take over the current data, e.g. when moving to another Firebase project. */
+  release(): Promise<void>;
+}
+
 export interface AuthPort {
   isConfigured(): boolean;
   getConfig(): FirebaseConfigInput | null;
@@ -97,7 +128,8 @@ export interface SyncPort {
   getLastSyncedAt(): number | null;
   getLastError(): string | null;
   onStatusChange(listener: (status: SyncStatus, error: string | null) => void): () => void;
-  onRemoteChange(listener: (event: RemoteChangeEvent) => void): () => void;
+  /** A listener returns false to refuse a memo that was edited after the sync decision. */
+  onRemoteChange(listener: (event: RemoteChangeEvent) => boolean | void): () => void;
   onConflictDetected(listener: (conflict: ConflictRecord) => void): () => void;
   startRealtime(userId: string, options?: SyncStartOptions): Promise<void>;
   stopRealtime(): void;

@@ -14,6 +14,24 @@ export interface StoredSettingRow {
   value: AppearanceSettings;
 }
 
+export interface AccountStateRow {
+  key: 'owner';
+  uid: string;
+  released?: boolean;
+}
+
+export interface AccountArchiveRow {
+  uid: string;
+  savedAt: number;
+  memos: Memo[];
+  workspaces: Workspace[];
+  presets: SavedLayoutPreset[];
+  settings: StoredSettingRow[];
+  outbox: OutboxOperation[];
+  syncMeta: SyncMetaRecord[];
+  exportLedger: Array<ObsidianExportRecord & { key: string }>;
+}
+
 export class MemoDeskDexieDb extends Dexie {
   memos!: Table<Memo, string>;
   workspaces!: Table<Workspace, string>;
@@ -23,6 +41,8 @@ export class MemoDeskDexieDb extends Dexie {
   syncMeta!: Table<SyncMetaRecord, string>;
   exportLedger!: Table<Omit<ObsidianExportRecord, 'vaultId' | 'ownership'>, string>;
   vaultExportLedger!: Table<ObsidianExportRecord & { key: string }, string>;
+  accountState!: Table<AccountStateRow, string>;
+  accountArchives!: Table<AccountArchiveRow, string>;
 
   constructor(dbName: string = 'MemoDeskDB') {
     super(dbName);
@@ -52,6 +72,7 @@ export class MemoDeskDexieDb extends Dexie {
     });
     // Keep legacy rows until they can be bound to the configured original vault.
     this.version(4).stores({ vaultExportLedger: 'key, vaultId, memoId, exportedAt' });
+    this.version(5).stores({ accountState: 'key', accountArchives: 'uid' });
   }
 }
 
