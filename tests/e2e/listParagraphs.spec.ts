@@ -115,6 +115,23 @@ test('a code block inside a two-digit numbered item keeps blank lines and follow
   await expect(item.locator(':scope > p')).toHaveText(['Parent', 'Final paragraph edited']);
 });
 
+for (const previous of ['Earlier', '- Earlier']) {
+  test(`Backspace removes an empty bullet and returns to "${previous}"`, async ({ page }) => {
+    const editor = await prepareMemo(page);
+    await editor.click();
+    await page.keyboard.type(previous);
+    await editor.press('Enter');
+    if (previous === 'Earlier') await page.keyboard.type('- ');
+    await expect(editor.locator('li').last()).toHaveText('');
+    await editor.press('Backspace');
+    await expect(editor.locator(':scope > p').last()).toHaveText('');
+    await editor.press('Backspace');
+    await expect(editor.locator('p')).toHaveText(['Earlier']);
+    await editor.press('Backspace');
+    await expect(editor.locator('p')).toHaveText(['Earlie']);
+  });
+}
+
 test('repeated Backspace after a list joins text instead of cycling between list and paragraph', async ({ page }) => {
   const editor = await prepareMemo(page, '- Earlier\n\nLater');
   await editor.getByText('Later', { exact: true }).click();

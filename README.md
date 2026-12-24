@@ -28,7 +28,7 @@ Alt+Tab 창 난립 없이 Windows(`.exe`)·macOS(`.dmg`)·Android(`.apk`)에서 
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_NC_1.0-6366F1?style=flat-square" alt="PolyForm Noncommercial 1.0.0" /></a>
   <img src="https://img.shields.io/badge/Vitest-110%2F110_PASS-16A34A?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 110/110 PASS" />
   <img src="https://img.shields.io/badge/Cargo_Test-5%2F5_PASS-CE422B?style=flat-square&logo=rust&logoColor=white" alt="Rust cargo test 5/5 PASS" />
-  <img src="https://img.shields.io/badge/Playwright_E2E-59%2F59_PASS-059669?style=flat-square" alt="Playwright E2E 59/59 PASS" />
+  <img src="https://img.shields.io/badge/Playwright_E2E-61%2F61_PASS-059669?style=flat-square" alt="Playwright E2E 61/61 PASS" />
   <a href="#download"><img src="https://img.shields.io/badge/macOS_11%2B-Universal-374151?style=flat-square" alt="macOS 11 이상 Apple Silicon·Intel 지원" /></a>
 </p>
 
@@ -62,11 +62,11 @@ Alt+Tab 창 난립 없이 Windows(`.exe`)·macOS(`.dmg`)·Android(`.apk`)에서 
 
 <!-- 직접 다운로드 CTA 버튼 -->
 <p>
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk_0.4.11_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.11_.exe-0078D4?style=for-the-badge" alt="Windows 다운로드 v0.4.11 .exe" /></a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk_0.4.12_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.12_.exe-0078D4?style=for-the-badge" alt="Windows 다운로드 v0.4.12 .exe" /></a>
   &nbsp;
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk_0.4.11_universal.dmg"><img src="https://img.shields.io/badge/Mac_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.11_.dmg-374151?style=for-the-badge" alt="Mac 다운로드 v0.4.11 .dmg" /></a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk_0.4.12_universal.dmg"><img src="https://img.shields.io/badge/Mac_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.12_.dmg-374151?style=for-the-badge" alt="Mac 다운로드 v0.4.12 .dmg" /></a>
   &nbsp;
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk-v0.4.11-android.apk"><img src="https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.11_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android 다운로드 v0.4.11 .apk" /></a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk-v0.4.12-android.apk"><img src="https://img.shields.io/badge/Android_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-v0.4.12_.apk-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android 다운로드 v0.4.12 .apk" /></a>
   &nbsp;
   <a href="https://github.com/Alexandros509/MemoDesk/releases/latest"><img src="https://img.shields.io/badge/%EC%A0%84%EC%B2%B4_%EB%A6%B4%EB%A6%AC%EC%8A%A4-MSI_%C2%B7_SHA256-374151?style=for-the-badge&logo=github&logoColor=white" alt="전체 릴리스 MSI SHA256" /></a>
 </p>
@@ -99,7 +99,7 @@ Alt+Tab 창 난립 없이 Windows(`.exe`)·macOS(`.dmg`)·Android(`.apk`)에서 
 <!-- 프로젝트 한눈에 보기 메타 요약 표 -->
 | 🚀 최신 릴리스 | 💻 지원 플랫폼 | 📦 설치 용량 | 🧪 자동 검증 | 🧠 저메모리 실측 |
 | :---: | :---: | :---: | :---: | :---: |
-| **v0.4.11**<br/><sub>2026.12.23</sub> | **Win x64 · macOS 11+ · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **약 3.6 MiB** <sub>(NSIS)</sub><br/><sub>Mac DMG 약 10.3 MiB · APK 약 5.6 MiB</sub> | **174 / 174 PASS**<br/><sub>Unit 110 · Rust 5 · E2E 59</sub> | **110.2 MB**<br/><sub>이전 버전 실측 · GPU ON 대비 -50.3%</sub> |
+| **v0.4.12**<br/><sub>2026.12.24</sub> | **Win x64 · macOS 11+ · Android 7+ · Web**<br/><sub>단일 코드베이스</sub> | **약 3.6 MiB** <sub>(NSIS)</sub><br/><sub>Mac DMG 약 10.3 MiB · APK 약 5.6 MiB</sub> | **176 / 176 PASS**<br/><sub>Unit 110 · Rust 5 · E2E 61</sub> | **110.2 MB**<br/><sub>이전 버전 실측 · GPU ON 대비 -50.3%</sub> |
 
 > [!IMPORTANT]
 > **공식 배포처 및 무결성 확인** — MemoDesk 설치 파일은 반드시 공식 저장소 [**Alexandros509/MemoDesk Releases**](https://github.com/Alexandros509/MemoDesk/releases/latest)에서만 다운로드하세요. 배포 바이너리에는 개발자 키나 개인 데이터가 전혀 포함되지 않으며, 함께 제공되는 `SHA256SUMS.txt`로 파일 변조 여부를 직접 검증할 수 있습니다.
@@ -129,7 +129,7 @@ Alt+Tab 창 난립 없이 Windows(`.exe`)·macOS(`.dmg`)·Android(`.apk`)에서 
 
 ### 기존 메모 앱과 무엇이 다른가요?
 
-| 비교 항목 | OS 기본 스티커 메모 | Notion / Obsidian / xTiles | Google Keep | **MemoDesk v0.4.11** |
+| 비교 항목 | OS 기본 스티커 메모 | Notion / Obsidian / xTiles | Google Keep | **MemoDesk v0.4.12** |
 | :--- | :--- | :--- | :--- | :--- |
 | **다중 메모 동시 편집** | 창 난립 (`Alt+Tab` 혼잡) | 탭 전환 / 투클릭 진입 마찰 | 팝업 모달 1개씩만 편집 | **단일 창 분할 + 비겹침 자유 보드 1클릭** |
 | **닫기 시 메모 보존** | 삭제 시 영구 유실 위험 | 문서 트리 탐색 필요 | 보관 처리 별도 클릭 | **닫아도 보관함 자동 유지 · 휴지통 복구** |
@@ -164,7 +164,7 @@ Alt+Tab 창 난립 없이 Windows(`.exe`)·macOS(`.dmg`)·Android(`.apk`)에서 
 | **Phase 1** | PC 로컬 코어 (분할·자유 크기 보드, TipTap, Dexie, Tauri 2.0 `.exe`) | ✅ 완료 |
 | **Phase 2** | Google 로그인 (시스템 브라우저 Loopback) + Firestore 기기별 동기화 정책 &amp; 충돌 해결 | ✅ 완료 |
 | **Phase 3** | Capacitor 8 Android `.apk` + 네이티브 Google 로그인 + 키보드 툴바/제스처 + PC/Android 인앱 업데이터 | ✅ 완료 |
-| **v0.3 ~ v0.4.11** | 상시 비겹침 자유 보드 · PC 저메모리 · 상단 고정 · 완료 접기 · **보관됨 유지 열기 & 직방 보관/Undo** · **Obsidian 볼트 브리지 &amp; UTF-8 ZIP** | ✅ 완료 |
+| **v0.3 ~ v0.4.12** | 상시 비겹침 자유 보드 · PC 저메모리 · 상단 고정 · 완료 접기 · **보관됨 유지 열기 & 직방 보관/Undo** · **Obsidian 볼트 브리지 &amp; UTF-8 ZIP** | ✅ 완료 |
 
 ---
 
@@ -285,7 +285,7 @@ MemoDesk/
 │   └── presentation/    # PC(shadcn+Untitled UI SVG+TipTap) · Freeform 보드 · Mobile Material 3 + 키보드 툴바
 ├── src-tauri/           # Rust 프레임리스 창 · 단일 인스턴스 · 저메모리 · 트레이 · Obsidian 안전 브리지 · Loopback OAuth · Ed25519
 ├── android/             # Capacitor 8 Android 프로젝트 · ApkUpdaterPlugin.java · Adaptive Icon
-├── tests/               # Vitest 단위/통합 (110개) + Playwright E2E (59개) + Rust cargo test (5개)
+├── tests/               # Vitest 단위/통합 (110개) + Playwright E2E (61개) + Rust cargo test (5개)
 └── firestore.rules      # UID 본인 격리 Firestore 보안 규칙
 ```
 
@@ -312,14 +312,14 @@ MemoDesk/
 <a id="download"></a>
 ## 🚀 다운로드 & 빠른 시작
 
-### 1. 일반 사용자 설치 ([GitHub Releases v0.4.11](https://github.com/Alexandros509/MemoDesk/releases/latest))
+### 1. 일반 사용자 설치 ([GitHub Releases v0.4.12](https://github.com/Alexandros509/MemoDesk/releases/latest))
 
 | 플랫폼 | 권장 파일 | 설치 및 자동 업데이트 안내 |
 | :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | [`MemoDesk_0.4.11_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk_0.4.11_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.11_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk_0.4.11_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
-| **macOS 11+ (Apple Silicon · Intel)** | [`MemoDesk_0.4.11_universal.dmg`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk_0.4.11_universal.dmg) | DMG를 열고 앱을 Applications로 복사합니다. App Store 등록 없이 배포하는 Universal 앱이며 ad-hoc 서명만 적용했습니다. Apple 공증이 없어 첫 실행 시 macOS에서 차단될 수 있습니다. |
-| **Android (7.0 이상)** | [`MemoDesk-v0.4.11-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/MemoDesk-v0.4.11-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
-| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.11/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
+| **Windows 10/11 (x64)** | [`MemoDesk_0.4.12_x64-setup.exe`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk_0.4.12_x64-setup.exe)<br/><sub>(또는 [`MemoDesk_0.4.12_x64_en-US.msi`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk_0.4.12_x64_en-US.msi))</sub> | 더블클릭 1회 설치(관리자 권한 불필요). 개인 오픈소스 빌드 특성상 첫 실행 시 SmartScreen 경고가 표시되면 **추가 정보 → 실행**으로 진행할 수 있습니다. 이후 새 버전은 앱 내 1클릭 자동 다운로드·재시작을 지원합니다. |
+| **macOS 11+ (Apple Silicon · Intel)** | [`MemoDesk_0.4.12_universal.dmg`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk_0.4.12_universal.dmg) | DMG를 열고 앱을 Applications로 복사합니다. App Store 등록 없이 배포하는 Universal 앱이며 ad-hoc 서명만 적용했습니다. Apple 공증이 없어 첫 실행 시 macOS에서 차단될 수 있습니다. |
+| **Android (7.0 이상)** | [`MemoDesk-v0.4.12-android.apk`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/MemoDesk-v0.4.12-android.apk) | APK 다운로드 후 실행(최초 1회 **알 수 없는 앱 설치 허용** 필요). 이후 새 버전은 앱 내 `지금 업데이트`로 자동 다운로드 및 설치 창을 바로 열어 기존 데이터를 유지한 채 업데이트합니다. |
+| **무결성 검증** | [`SHA256SUMS.txt`](https://github.com/Alexandros509/MemoDesk/releases/download/v0.4.12/SHA256SUMS.txt) | PowerShell `Get-FileHash <파일>` 또는 `sha256sum`으로 배포 해시를 직접 대조할 수 있습니다. |
 
 Mac 배포는 `.github/workflows/macos-build.yml`에서 저장소 읽기 권한으로 빌드하고, 업데이트 개인키는 CI로 보내지 않습니다. 내려받은 `.app.tar.gz`를 릴리스 작업 환경에서 서명해 Windows·Mac 공용 `latest.json`으로 배포합니다.
 
@@ -464,7 +464,7 @@ Set-Location android
 
 <sub>2회 측정 평균 기준. PC 저메모리 모드 설정은 해당 PC 로컬 `pc_prefs.json`에만 저장되며 클라우드에 동기화되지 않습니다.</sub>
 
-### 2. 자동 검증 현황 &amp; 릴리스 번들 실측 (`v0.4.11`)
+### 2. 자동 검증 현황 &amp; 릴리스 번들 실측 (`v0.4.12`)
 
 | 검증 항목 | 실측 결과 | 비고 |
 | :--- | :---: | :--- |
@@ -472,13 +472,13 @@ Set-Location android
 | **ESLint 4계층 경계** | **0 errors · 0 warnings** | `domain` 순수성 및 역방향 import 자동 차단 |
 | **Vitest 단위 · 통합** | **13개 파일 · 110/110 PASS** | 기존 검증 + 보관됨 상태 유지 열기·편집·이동·닫기, 직방 보관/Undo, 명시적 보관 해제, 빈 메모 자동 정리, 계정 전환·동기화 중 편집·첫 로그인 동기화, 계정 전환 중 Obsidian 내보내기 |
 | **Rust 단위 테스트 (`cargo test`)** | **5/5 PASS** | FIPS SHA-256 벡터, 볼트 경로 탈출 차단(Path Traversal), Obsidian 수정본·미소유 동일 파일 보호, 사라진 파일 재생성 보류, 데일리 링크 1회 삽입 |
-| **Playwright E2E** | **59/59 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 보관됨 유지 열기·직방 보관·Undo·보관 해제, PC 분할·자유 보드·확대 편집 취소선, PC 전용 Ctrl+T·Mac ⌘+T DOM 처리·웹 미가로채기, 보드 전환 시 빈 줄·Shift+Enter·코드 공백 보존·자유 크기 접촉 저항, 빈 목록 Backspace·Shift+Tab 내어쓰기·반복 삭제·문단/중첩 순서·번호 목록 코드 보존, 모바일 새 메모 즉시 편집·하단 취소선 저장·320px 도구 모음, 모바일 원문 보존, 세 테마 대비, 한글 조합·클립보드·들여쓰기·코드 구분자·실행 취소 |
+| **Playwright E2E** | **61/61 PASS** | Microsoft Edge 기준 기존 UI 회귀 + 보관됨 유지 열기·직방 보관·Undo·보관 해제, PC 분할·자유 보드·확대 편집 취소선, PC 전용 Ctrl+T·Mac ⌘+T DOM 처리·웹 미가로채기, 보드 전환 시 빈 줄·Shift+Enter·코드 공백 보존·자유 크기 접촉 저항, 빈 목록 Backspace·Shift+Tab 내어쓰기·빈 줄 삭제 후 윗줄 이동·문단/중첩 순서·번호 목록 코드 보존, 모바일 새 메모 즉시 편집·하단 취소선 저장·320px 도구 모음, 모바일 원문 보존, 세 테마 대비, 한글 조합·클립보드·들여쓰기·코드 구분자·실행 취소 |
 | **Windows 릴리스 번들** | **NSIS 약 3.6 MiB · MSI 약 5.3 MiB** | Tauri 2.0 최적화 릴리스 + Obsidian 안전 볼트 브리지 + 단일 인스턴스 잠금 + 저메모리 모드 토글 + Ed25519 자동 업데이터 서명 (Rust 경고 0건) |
 | **macOS Universal 번들** | **DMG 약 10.3 MiB · 업데이트 약 10.2 MiB** | [macOS CI](https://github.com/Alexandros509/MemoDesk/actions/workflows/macos-build.yml)에서 Apple Silicon·Intel 코드 포함, codesign·DMG 검사, 5초 네이티브 시작 검사 통과. ad-hoc 서명·Apple 공증 미적용, 실기기 UI 미검증 |
 | **Android 릴리스 APK** | **서명 APK 약 5.6 MiB** | Capacitor 8 + Credential Manager 네이티브 Google 로그인 + `ApkUpdaterPlugin` (`apksigner` v2 검증 완료) |
 
-- **검증 누적 추이**: `v0.2.0` (`45` tests) → `v0.3.1` (`81` tests) → `v0.4.0` (`93` tests) → `v0.4.1` (`110` tests) → `v0.4.2` (`113/113 PASS`) → `v0.4.3` (`116/116 PASS`) → `v0.4.4` (`118/118 PASS`) → `v0.4.5` (`121/121 PASS`) → `v0.4.6` (`124/124 PASS`) → **`v0.4.7` (`140/140 PASS`)** → **`v0.4.8` (`154/154 PASS`)** → **`v0.4.9` (`162/162 PASS`)** → **`v0.4.10` (`171/171 PASS`)** → **`v0.4.11` (`174/174 PASS`)**
-- **v0.4.11 검증 한계 (투명 공개)**: 단축키 회귀 검사는 Windows·Mac 플래그를 모의한 DOM 입력 기준입니다. Mac GitHub Actions의 Universal 빌드·서명·기본 시작 검사 결과와 별개로 실제 Mac의 키 입력·Dock·볼트 선택·로그인·업데이트 설치는 실기기 미검증입니다. Apple Developer ID 서명·공증은 미적용입니다. 실제 Android IME·시스템 뒤로가기도 연결 기기 부재로 미검증입니다. 계정 전환과 동기화 중 편집은 모의 Firestore로, 계정 전환 중 Obsidian 내보내기는 모의 볼트로 검사했고, 실제 Firebase에 연결한 두 기기에서는 확인하지 않았습니다. v3 내보내기 이력은 볼트 출처가 없어 수동 새 사본·강제 덮어쓰기 선택 전까지 보호합니다.
+- **검증 누적 추이**: `v0.2.0` (`45` tests) → `v0.3.1` (`81` tests) → `v0.4.0` (`93` tests) → `v0.4.1` (`110` tests) → `v0.4.2` (`113/113 PASS`) → `v0.4.3` (`116/116 PASS`) → `v0.4.4` (`118/118 PASS`) → `v0.4.5` (`121/121 PASS`) → `v0.4.6` (`124/124 PASS`) → **`v0.4.7` (`140/140 PASS`)** → **`v0.4.8` (`154/154 PASS`)** → **`v0.4.9` (`162/162 PASS`)** → **`v0.4.10` (`171/171 PASS`)** → **`v0.4.11` (`174/174 PASS`)** → **`v0.4.12` (`176/176 PASS`)**
+- **v0.4.12 검증 한계 (투명 공개)**: 단축키 회귀 검사는 Windows·Mac 플래그를 모의한 DOM 입력 기준입니다. Mac GitHub Actions의 Universal 빌드·서명·기본 시작 검사 결과와 별개로 실제 Mac의 키 입력·Dock·볼트 선택·로그인·업데이트 설치는 실기기 미검증입니다. Apple Developer ID 서명·공증은 미적용입니다. 실제 Android IME·시스템 뒤로가기도 연결 기기 부재로 미검증입니다. 계정 전환과 동기화 중 편집은 모의 Firestore로, 계정 전환 중 Obsidian 내보내기는 모의 볼트로 검사했고, 실제 Firebase에 연결한 두 기기에서는 확인하지 않았습니다. v3 내보내기 이력은 볼트 출처가 없어 수동 새 사본·강제 덮어쓰기 선택 전까지 보호합니다.
 
 ---
 
@@ -728,7 +728,7 @@ MemoDesk 본체 소스 코드는 [**PolyForm Noncommercial License 1.0.0**](./LI
 
 <p align="center">
   <a href="#top">⬆️ 맨 위로 돌아가기</a> &nbsp;·&nbsp;
-  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest">🚀 최신 릴리스 v0.4.11 다운로드</a>
+  <a href="https://github.com/Alexandros509/MemoDesk/releases/latest">🚀 최신 릴리스 v0.4.12 다운로드</a>
 </p>
 
 <!-- 하단 푸터 배너 (capsule-render · 라이트/다크 자동 전환) -->

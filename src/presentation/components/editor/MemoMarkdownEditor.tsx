@@ -101,9 +101,21 @@ export function MemoMarkdownEditor({
             if (item.type.name === 'listItem' || item.type.name === 'taskItem') {
               // Backspace only removes empty markers; nonempty text keeps normal
               // deletion semantics. Shift+Tab explicitly outdents one paragraph.
-              return (removeEmptyListMarker && editor.commands.undoInputRule()) || ($from.index($from.depth - 1) === 0
+              return $from.index($from.depth - 1) === 0
                 ? editor.commands.liftListItem(item.type.name)
-                : editor.commands.lift('paragraph'));
+                : editor.commands.lift('paragraph');
+            }
+            // Default joinBackward can pull the empty paragraph back into the
+            // preceding list, where the next Backspace would lift it again.
+            if (removeEmptyListMarker) {
+              const start = $from.before();
+              const previous = view.state.doc.resolve(start).nodeBefore;
+              if (previous && ['bulletList', 'orderedList', 'taskList'].includes(previous.type.name)) {
+                const tr = view.state.tr.delete(start, $from.after());
+                tr.setSelection(Selection.near(tr.doc.resolve(start), -1));
+                view.dispatch(tr.scrollIntoView());
+                return true;
+              }
             }
           }
         }
