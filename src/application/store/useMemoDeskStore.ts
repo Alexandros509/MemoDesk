@@ -814,16 +814,28 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
     if (prev) clearTimeout(prev);
     const timer = setTimeout(() => {
       obsidianAutoTimers.delete(memoId);
-      if (isFirst) saveWaitingFirstExports(loadWaitingFirstExports().filter((id) => id !== memoId));
-      void get().exportMemoToObsidian(memoId, { mode: 'auto' });
+      void get().exportMemoToObsidian(memoId, { mode: 'auto' }).then((outcome) => {
+        // Keep waiting if nothing was written, or if the memo was edited again meanwhile.
+        if (outcome === 'failed' || outcome === 'cancelled' || obsidianAutoTimers.has(memoId)) return;
+        const waiting = loadWaitingFirstExports();
+        if (waiting.includes(memoId)) saveWaitingFirstExports(waiting.filter((id) => id !== memoId));
+      });
     }, isFirst ? Math.max(delayMs, OBSIDIAN_FIRST_EXPORT_DELAY_MS) : delayMs);
     obsidianAutoTimers.set(memoId, timer);
   };
 
-  /** Restarts the wait after a relaunch or a settings change; memos that no longer qualify are dropped. */
-  const resumeWaitingFirstExports = () => {
-    const waiting = loadWaitingFirstExports();
-    saveWaitingFirstExports([]);
+  /**
+   * Restarts the wait after a relaunch or a settings change. Settings change one click or keystroke at a time, so a
+   * memo they exclude for a moment keeps waiting; it is dropped only if it is still excluded at the next launch.
+   */
+  const resumeWaitingFirstExports = (atLaunch = false) => {
+    const { memos, workspaces, obsidianConfig } = get();
+    const autoExportOn = obsidianConfig.enabled && obsidianConfig.autoMode !== 'off';
+    const waiting = loadWaitingFirstExports().filter((id) => {
+      const memo = memos[id];
+      return autoExportOn && memo && (!atLaunch || shouldAutoExportMemo(memo, workspaces, obsidianConfig));
+    });
+    saveWaitingFirstExports(waiting);
     for (const memoId of waiting) scheduleObsidianAutoExport(memoId);
   };
 
@@ -1116,7 +1128,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         }),
       );
 
-      resumeWaitingFirstExports();
+      resumeWaitingFirstExports(true);
 
       if (!initialUser) {
         const status = await ports.sync.triggerSync();

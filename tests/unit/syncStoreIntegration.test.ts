@@ -1091,6 +1091,71 @@ describe('v0.4.1 vault ownership, queue cancellation, and staged recovery', () =
     }
   });
 
+  describe('waiting first exports', () => {
+    const settle = () => state().exportMemoToObsidian(asMemoId('missing-memo'));
+    const waitForFirstExport = async () => { await vi.advanceTimersByTimeAsync(60_000); await settle(); };
+
+    beforeEach(() => {
+      const saved = new Map<string, string>();
+      vi.stubGlobal('window', {
+        localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) },
+        addEventListener: () => {}, removeEventListener: () => {},
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      state().updateObsidianConfig({});
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('survives settings that exclude the memo for a moment', async () => {
+      await state().updateMemo(id, { title: '첫 메모' });
+      state().updateObsidianConfig({ autoMode: 'filtered', autoWorkspaceIds: [], autoTags: [] });
+      state().updateObsidianConfig({ autoWorkspaceIds: [state().memos[id]!.originWorkspaceId] });
+      state().updateObsidianConfig({ vaultPath: '' });
+      state().updateObsidianConfig({ vaultPath: 'D:/VaultA' });
+      await waitForFirstExport();
+      expect(writes).toBe(1);
+      expect(record().relativePath).toBe('Seeds/첫 메모.md');
+    });
+
+    it('forgets a memo that is still excluded at the next launch', async () => {
+      await state().updateMemo(id, { title: '첫 메모' });
+      state().updateObsidianConfig({ autoMode: 'filtered', autoWorkspaceIds: [], autoTags: [] });
+      const config = state().obsidianConfig;
+      await state().bootstrap();
+      state().updateObsidianConfig({ ...config, autoMode: 'all' });
+      await waitForFirstExport();
+      expect(writes).toBe(0);
+    });
+
+    it('tries again at the next launch when the write failed', async () => {
+      failWrite = true;
+      await state().updateMemo(id, { title: '첫 메모' });
+      await waitForFirstExport();
+      expect(record().status).toBe('failed');
+      failWrite = false;
+      await state().bootstrap();
+      await waitForFirstExport();
+      expect(record().status).toBe('created');
+      const before = writes;
+      await state().bootstrap();
+      await waitForFirstExport();
+      expect(writes).toBe(before);
+    });
+
+    it('tries again at the next launch when the export ledger could not be read', async () => {
+      const getAll = ledger.getAll.bind(ledger);
+      ledger.getAll = async () => { throw new Error('ledger unavailable'); };
+      await state().bootstrap();
+      await state().updateMemo(id, { title: '첫 메모' });
+      await waitForFirstExport();
+      expect(writes).toBe(0);
+      ledger.getAll = getAll;
+      await state().bootstrap();
+      await waitForFirstExport();
+      expect(writes).toBe(1);
+    });
+  });
+
   it('finishes an in-flight write but cancels queued writes and leaves the daily stage retryable', async () => {
     let release!: () => void;
     let signalStarted!: () => void;
