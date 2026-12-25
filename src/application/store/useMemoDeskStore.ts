@@ -376,9 +376,32 @@ const SYNC_POLICY_STORAGE_KEY = 'memodesk_sync_policy_v1';
 const MOBILE_PREFS_STORAGE_KEY = 'memodesk_mobile_prefs_v1';
 const OBSIDIAN_CONFIG_STORAGE_KEY = 'memodesk_obsidian_config_v1';
 const CHECKLIST_COLLAPSE_STORAGE_KEY = 'memodesk_collapse_completed_v1';
+const OBSIDIAN_FIRST_EXPORT_STORAGE_KEY = 'memodesk_obsidian_first_export_v1';
+/** The first export fixes the note's file name, so wait until the user has stopped writing for a while. */
+const OBSIDIAN_FIRST_EXPORT_DELAY_MS = 60_000;
 let obsidianGeneration = 0;
 let obsidianExportQueue: Promise<unknown> = Promise.resolve();
 const obsidianAutoTimers = new Map<MemoId, ReturnType<typeof setTimeout>>();
+
+/** Memos still waiting for their first export, kept so that closing the app does not drop them. */
+function loadWaitingFirstExports(): MemoId[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(OBSIDIAN_FIRST_EXPORT_STORAGE_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is MemoId => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveWaitingFirstExports(ids: MemoId[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(OBSIDIAN_FIRST_EXPORT_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadLocalObsidianConfig(): ObsidianExportConfig {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -728,6 +751,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
         accountSwitchCancelledExports = obsidianAutoTimers.size > 0;
         for (const timer of obsidianAutoTimers.values()) clearTimeout(timer);
         obsidianAutoTimers.clear();
+        saveWaitingFirstExports([]);
         // Cancels waiting Obsidian exports. A running one must record its file with the old account.
         accountGeneration += 1;
         // Unmount the editors, then wait until their last edits are stored with the old account.
@@ -781,16 +805,26 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
   const scheduleObsidianAutoExport = (memoId: MemoId, delayMs = 2000) => {
     const ports = portsRef;
     if (!ports?.vaultExport?.supportsDirectVault) return;
-    const { memos, workspaces, obsidianConfig } = get();
+    const { memos, workspaces, obsidianConfig, exportLedger } = get();
     const memo = memos[memoId];
     if (!memo || !shouldAutoExportMemo(memo, workspaces, obsidianConfig)) return;
+    const isFirst = !exportLedger[exportLedgerKey(obsidianConfig.vaultPath, memoId)];
+    if (isFirst) saveWaitingFirstExports([...new Set([...loadWaitingFirstExports(), memoId])]);
     const prev = obsidianAutoTimers.get(memoId);
     if (prev) clearTimeout(prev);
     const timer = setTimeout(() => {
       obsidianAutoTimers.delete(memoId);
+      if (isFirst) saveWaitingFirstExports(loadWaitingFirstExports().filter((id) => id !== memoId));
       void get().exportMemoToObsidian(memoId, { mode: 'auto' });
-    }, delayMs);
+    }, isFirst ? Math.max(delayMs, OBSIDIAN_FIRST_EXPORT_DELAY_MS) : delayMs);
     obsidianAutoTimers.set(memoId, timer);
+  };
+
+  /** Restarts the wait after a relaunch or a settings change; memos that no longer qualify are dropped. */
+  const resumeWaitingFirstExports = () => {
+    const waiting = loadWaitingFirstExports();
+    saveWaitingFirstExports([]);
+    for (const memoId of waiting) scheduleObsidianAutoExport(memoId);
   };
 
   return {
@@ -1081,6 +1115,8 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
           }
         }),
       );
+
+      resumeWaitingFirstExports();
 
       if (!initialUser) {
         const status = await ports.sync.triggerSync();
@@ -2806,6 +2842,7 @@ export const useMemoDeskStore = create<MemoDeskState>((set, get) => {
       };
       saveLocalObsidianConfig(next);
       set({ obsidianConfig: next, pendingObsidianConflict: normalizeVaultIdentity(next.vaultPath) !== normalizeVaultIdentity(get().obsidianConfig.vaultPath) ? null : get().pendingObsidianConflict });
+      resumeWaitingFirstExports();
     },
 
     pickObsidianVaultFolder: async () => {

@@ -1039,6 +1039,58 @@ describe('v0.4.1 vault ownership, queue cancellation, and staged recovery', () =
     expect(await state().exportMemoToObsidian(id, { mode: 'auto' })).toBe('cancelled');
   });
 
+  it('names a new note only after typing has stopped for a minute, then updates it promptly', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const settle = () => state().exportMemoToObsidian(asMemoId('missing-memo'));
+    await state().updateMemo(id, { title: '쓰다 만' });
+    await vi.advanceTimersByTimeAsync(59_000);
+    await state().updateMemo(id, { title: '다 쓴 제목' });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(writes).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    expect(writes).toBe(1);
+    expect(record().relativePath).toBe('Seeds/다 쓴 제목.md');
+    await state().updateMemo(id, { contentMd: '이어 쓴 내용' });
+    await vi.advanceTimersByTimeAsync(2_200);
+    await settle();
+    expect(writes).toBe(2);
+  });
+
+  it('keeps a waiting first export across a settings change and a relaunch', async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) },
+      addEventListener: () => {}, removeEventListener: () => {},
+    });
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const settle = () => state().exportMemoToObsidian(asMemoId('missing-memo'));
+      state().updateObsidianConfig({});
+      await state().updateMemo(id, { title: '첫 메모' });
+      state().updateObsidianConfig({ linkDailyNote: false });
+      await state().bootstrap();
+      expect(writes).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settle();
+      expect(writes).toBe(1);
+      expect(record().relativePath).toBe('Seeds/첫 메모.md');
+      await state().bootstrap();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settle();
+      expect(writes).toBe(1);
+
+      await state().updateMemo(asMemoId('memo-seed-2'), { title: '끈 뒤' });
+      state().updateObsidianConfig({ autoMode: 'off' });
+      state().updateObsidianConfig({ autoMode: 'all' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settle();
+      expect(writes).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('finishes an in-flight write but cancels queued writes and leaves the daily stage retryable', async () => {
     let release!: () => void;
     let signalStarted!: () => void;

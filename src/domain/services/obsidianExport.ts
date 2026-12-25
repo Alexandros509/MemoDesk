@@ -117,6 +117,62 @@ function escapeYamlScalar(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
+/** Escapes text that would turn into a heading, quote, list, or rule once it starts its own line. */
+function escapeLineStart(text: string): string {
+  return text
+    .replace(/^(?=#{1,6}(?:\s|$)|>|[-+](?:\s|$)|-+\s*$|=+\s*$)/, '\\')
+    .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2');
+}
+
+/**
+ * The editor stores line breaks, empty paragraphs, and edge spaces as `<br>`, `<p></p>`, and `&#32;` so that
+ * reopening a memo is lossless. An exported note is read as plain Markdown, so write real line breaks instead.
+ * Code, escaped literals (`\<br>`), table rows, and headings are left as they are.
+ */
+export function toReadableMarkdown(md: string): string {
+  const out: string[] = [];
+  let fence = '';
+  for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
+    const [prefix = '', quote = '', marker = ''] =
+      /^((?:[ \t]|>)*)((?:(?:[-*+]|\d+[.)])[ \t]+)*)(?:\[[ xX]\][ \t]+)?/.exec(line) ?? [];
+    const text = line.slice(prefix.length);
+    const mark = /^(`{3,}|~{3,})(.*)$/.exec(text);
+    if (fence) {
+      if (mark?.[1]?.startsWith(fence) && !mark[2]?.trim()) fence = '';
+      out.push(line);
+      continue;
+    }
+    if (mark?.[1] && !(mark[1].startsWith('`') && mark[2]?.includes('`'))) {
+      fence = mark[1];
+      out.push(line);
+      continue;
+    }
+    if (/^(?:\||#{1,6}\s)/.test(text)) {
+      out.push(line);
+      continue;
+    }
+    if (text === '<p></p>') {
+      out.push(prefix.trimEnd() ? prefix : '');
+      continue;
+    }
+
+    // Emphasis cannot span a blank line, so keep consecutive breaks inside formatted text.
+    const formatted = /(?:^|[^\\])(?:\*|~~)|<(?:strong|em|s)>/.test(text);
+    const continuation = quote + ' '.repeat(marker.length);
+    const pieces = text
+      .replace(/^(?:&#(?:32|9);)+|(?:&#(?:32|9);)+$/g, '')
+      .replace(/\\.|(`+)(?!`).*?[^`]\1(?!`)|(?:<br>)+/g, (token) =>
+        token.startsWith('<br>') && !(formatted && token.length > 4) ? token.replace(/<br>/g, '\n') : token,
+      )
+      .split('\n');
+    pieces.forEach((piece, i) => {
+      if (i === 0) out.push(prefix + piece.trimEnd());
+      else out.push((continuation + escapeLineStart(piece.trim())).trimEnd());
+    });
+  }
+  return out.join('\n').trimEnd();
+}
+
 /**
  * Renders an Obsidian-compatible Seed / Fleeting Markdown document matching standard YAML frontmatter.
  */
@@ -142,9 +198,11 @@ export function renderObsidianSeedMarkdown(
       frontmatter.push(`  - ${escapeYamlScalar(tag)}`);
     }
   }
+  // Lets a person or tool trace the note back to its memo. The app itself keeps using the export ledger.
+  frontmatter.push(`origin: ${escapeYamlScalar(`memodesk:${memo.id}`)}`);
   frontmatter.push('---');
 
-  const body = memo.contentMd.replace(/\r\n/g, '\n').trimEnd();
+  const body = toReadableMarkdown(memo.contentMd);
   if (!body) {
     return `${frontmatter.join('\n')}\n# ${displayTitle}\n`;
   }

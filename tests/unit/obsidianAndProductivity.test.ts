@@ -15,6 +15,7 @@ import {
   renderObsidianSeedMarkdown,
   sanitizeObsidianFilename,
   shouldAutoExportMemo,
+  toReadableMarkdown,
 } from '@/domain/services/obsidianExport';
 import { asDeviceId, asLeafId, asWorkspaceId } from '@/domain/value-objects/ids';
 
@@ -141,9 +142,32 @@ describe('Obsidian seed export, daily link insertion, auto-rules, and pure ZIP b
     expect(dailyRel).toBe('02.Daily/2026-12-01.md');
 
     const md = renderObsidianSeedMarkdown(memo, DEFAULT_OBSIDIAN_EXPORT_CONFIG);
-    expect(md).toContain('---\ntype: seed\ncreated: 2026-12-01\ndescription: ""\ntags:\n  - 씨앗\n  - 기획\n---\n');
+    expect(md).toContain('---\ntype: seed\ncreated: 2026-12-01\ndescription: ""\ntags:\n  - 씨앗\n  - 기획\norigin: ');
+    expect(md).toContain(`\norigin: "memodesk:${memo.id}"\n---\n`);
     expect(md).toContain('# 아이디어: [테스트] #1\n\n첫 번째 생각');
     expect(md).not.toContain('memodesk_id');
+  });
+
+  it('writes real line breaks in exported notes without touching code, literals, tables, or headings', () => {
+    const cases: Array<[string, string]> = [
+      ['질문 하나? <br>둘?&#32;', '질문 하나?\n둘?'],
+      ['&#32;&#32;앞 공백', '앞 공백'],
+      ['가\n\n<p></p>\n\n나', '가\n\n\n\n나'],
+      ['- 가<br>나\n- [ ] 다<br>라', '- 가\n  나\n- [ ] 다\n  라'],
+      ['10. 가<br>나', '10. 가\n    나'],
+      ['> 가<br>나', '> 가\n> 나'],
+      ['가<br># 나<br>- 다<br>1. 라<br>---', '가\n\\# 나\n\\- 다\n1\\. 라\n\\---'],
+      ['가<br><br>나<br>', '가\n\n나'],
+      ['**가<br>나**', '**가\n나**'],
+      ['**가<br><br>나**', '**가<br><br>나**'],
+      ['글자 \\<br> 그대로', '글자 \\<br> 그대로'],
+      ['코드 `<br>` 와 ``a`<br>`` 는<br>유지', '코드 `<br>` 와 ``a`<br>`` 는\n유지'],
+      ['```html\n가<br>나\n<p></p>\n```\n다<br>라', '```html\n가<br>나\n<p></p>\n```\n다\n라'],
+      ['- ```\n  가<br>나\n  ```', '- ```\n  가<br>나\n  ```'],
+      ['| 가<br>나 | 다 |', '| 가<br>나 | 다 |'],
+      ['## 가<br>나', '## 가<br>나'],
+    ];
+    for (const [input, expected] of cases) expect(toReadableMarkdown(input), input).toBe(expected);
   });
 
   it('inserts daily seed wikilink once without disturbing human sections', () => {

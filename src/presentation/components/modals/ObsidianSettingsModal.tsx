@@ -244,6 +244,12 @@ export function ObsidianSettingsModal() {
                   </div>
                 </div>
 
+                {config.autoMode !== 'off' && (
+                  <p className="text-[11px] text-[var(--fg-muted)]">
+                    새 메모는 입력을 멈추고 1분 뒤에 처음 보냅니다. 파일 이름은 그때의 제목으로 정해집니다.
+                  </p>
+                )}
+
                 {config.autoMode === 'filtered' && (
                   <div className="space-y-2 rounded-md bg-[var(--bg-muted)]/45 p-2.5">
                     <div>
