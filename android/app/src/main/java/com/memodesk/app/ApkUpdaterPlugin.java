@@ -12,11 +12,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -29,6 +31,39 @@ public class ApkUpdaterPlugin extends Plugin {
         return rawUrl.startsWith("https://github.com/Alexandros509/MemoDesk/")
                 || rawUrl.startsWith("https://objects.githubusercontent.com/")
                 || rawUrl.startsWith("https://release-assets.githubusercontent.com/");
+    }
+
+    @PluginMethod
+    public void readLatestManifest(PluginCall call) {
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = openFollowingRedirects(
+                        "https://github.com/Alexandros509/MemoDesk/releases/latest/download/latest.json", 5);
+                int status = conn.getResponseCode();
+                if (status != HttpURLConnection.HTTP_OK) {
+                    call.reject("업데이트 정보 조회 실패 (HTTP " + status + ")");
+                    return;
+                }
+                try (InputStream in = conn.getInputStream();
+                     ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[4096];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) {
+                        if (bytes.size() + count > 256 * 1024) {
+                            call.reject("업데이트 정보가 너무 큽니다.");
+                            return;
+                        }
+                        bytes.write(buffer, 0, count);
+                    }
+                    call.resolve(new JSObject(bytes.toString(StandardCharsets.UTF_8.name())));
+                }
+            } catch (Exception e) {
+                call.reject("업데이트 정보를 읽지 못했습니다. 네트워크 연결을 확인해주세요.", e);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
     }
 
     @PluginMethod
@@ -131,6 +166,7 @@ public class ApkUpdaterPlugin extends Plugin {
         for (int i = 0; i <= maxRedirects; i++) {
             HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
             conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
             conn.setConnectTimeout(15_000);
             conn.setReadTimeout(30_000);
             conn.setRequestProperty("User-Agent", "MemoDesk-Android-Updater");
@@ -142,7 +178,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     || code == 308) {
                 String location = conn.getHeaderField("Location");
                 conn.disconnect();
-                if (location == null || !location.startsWith("https://")) {
+                if (!isAllowedDownloadUrl(location)) {
                     throw new IllegalStateException("안전하지 않은 리다이렉트 주소입니다.");
                 }
                 current = location;

@@ -16,6 +16,7 @@ import {
 } from '@/domain/services/semver';
 
 interface ApkUpdaterPluginContract {
+  readLatestManifest(): Promise<{ version?: unknown; notes?: unknown; pub_date?: unknown }>;
   downloadAndInstall(options: { url: string }): Promise<{
     status: 'installer-launched' | 'permission-required';
   }>;
@@ -86,7 +87,31 @@ export class CrossPlatformUpdaterAdapter implements AppUpdaterPort {
       };
     }
 
-    // Android & Web: query GitHub Releases latest endpoint (no auth required for public repo)
+    if (this.platform === 'android') {
+      // Native HTTP follows GitHub asset redirects without WebView CORS restrictions.
+      const manifest = await ApkUpdater.readLatestManifest();
+      const version = manifest?.version;
+      if (typeof version !== 'string' || !/^v?\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(version)) {
+        throw new Error('업데이트 정보의 버전이 올바르지 않습니다.');
+      }
+      const latestVersion = normalizeVersion(version);
+      if (!isNewerVersion(latestVersion, this.currentVersion)) return null;
+      // The published manifest contains desktop assets only. Keep the APK
+      // pinned to the same release and filename enforced by verify-release.py.
+      const tag = `v${latestVersion}`;
+      const releases = GITHUB_RELEASES_PAGE_URL.replace(/\/latest$/, '');
+      return {
+        currentVersion: this.currentVersion,
+        latestVersion,
+        notes: typeof manifest.notes === 'string' ? manifest.notes : '',
+        publishedAt: typeof manifest.pub_date === 'string' ? manifest.pub_date : null,
+        downloadUrl: `${releases}/download/${tag}/MemoDesk-${tag}-android.apk`,
+        releaseUrl: `${releases}/tag/${tag}`,
+        platform: 'android',
+      };
+    }
+
+    // Browser only: release assets do not provide WebView/browser CORS access.
     const response = await fetch(GITHUB_LATEST_RELEASE_API, {
       headers: { Accept: 'application/vnd.github+json' },
     });
